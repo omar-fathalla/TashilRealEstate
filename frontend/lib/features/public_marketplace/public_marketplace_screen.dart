@@ -827,6 +827,50 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
       );
     }
 
+    // TAQ-240: no fake listings fill an empty marketplace. While the published listings load,
+    // show progress; when none are published for this country, say so instead of "no matches".
+    final repository = PropertyRepository();
+    final marketplaceIsEmpty = properties.isEmpty &&
+        !_isSemanticSearchActive &&
+        repository.getPropertiesByCountry(CountryController.countryCode).isEmpty;
+    if (marketplaceIsEmpty && !repository.isLoaded.value) {
+      return Center(
+        key: const ValueKey('marketplaceLoading'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: TashilCircularProgressIndicator.standard(
+            shape: TashilProgressShape.wavy,
+            color: colorScheme.primary,
+          ),
+        ),
+      );
+    }
+    if (marketplaceIsEmpty) {
+      return Center(
+        key: const ValueKey('marketplaceEmpty'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: Column(
+            children: [
+              Icon(Icons.home_work_outlined, size: 64, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
+              const SizedBox(height: 16),
+              Text(
+                loc.tr('marketplaceEmptyTitle'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                loc.tr('marketplaceEmptySub'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (properties.isEmpty) {
       return Center(
         child: Padding(
