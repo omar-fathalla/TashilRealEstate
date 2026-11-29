@@ -36,10 +36,15 @@ class SuperAdminAgencyCounts {
 /// `verified_badge`, which the rules allow to a SuperAdmin only. Agency registration requests are
 /// reviewed in [AgencyApplicationsReviewPanel] (the `reviewAgencyApplication` callable), shown on top.
 class SuperAdminAgenciesPanel extends StatefulWidget {
-  const SuperAdminAgenciesPanel({super.key, this.data, this.applicationsPanel, this.isMobile = false});
+  const SuperAdminAgenciesPanel({super.key, this.data, this.agencies, this.applicationsPanel, this.isMobile = false});
 
   /// Tests pass a fake. By default the panel reads Firestore.
   final AdminDataSource? data;
+
+  /// The agencies list to show, per language. [SuperAdminDashboard] passes its own subscription to
+  /// [AdminDataSource.watchAgencies] here, so the sidebar badge and this panel read one query and
+  /// cannot disagree (TAQ-250). Without it the panel calls [data]'s `watchAgencies` itself.
+  final Stream<List<AdminAgencyRow>> Function(String langCode)? agencies;
 
   /// Tests may replace the registration-requests panel; by default it is [AgencyApplicationsReviewPanel].
   final Widget? applicationsPanel;
@@ -77,7 +82,7 @@ class _SuperAdminAgenciesPanelState extends State<SuperAdminAgenciesPanel> {
     if (_stream == null || _streamLang != lang) {
       _streamLang = lang;
       try {
-        _stream = _data.watchAgencies(lang);
+        _stream = widget.agencies?.call(lang) ?? _data.watchAgencies(lang);
       } catch (e) {
         // No Firebase app (or no access): show the error state rather than failing the build.
         _stream = Stream<List<AdminAgencyRow>>.error(e);
