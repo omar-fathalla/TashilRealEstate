@@ -292,6 +292,8 @@ class AppLocalizations {
       // Owner Portal
       'ownerPortal': 'بوابة مالك العقار',
       'ownerSubtitle': 'إدارة المحفظة العقارية والمستحقات المالية',
+      'noPropertiesFound': 'لا توجد عقارات في هذه الدولة',
+      'noPropertiesOtherCountryHint': 'لديك عقارات في دولة أخرى. غيّر الدولة من الإعدادات لعرضها.',
       'portfolioOverview': 'المحفظة',
       'myProperties': 'عقاراتي',
       'financialsAndPayouts': 'المالية',
@@ -2628,6 +2630,8 @@ class AppLocalizations {
       // Owner Portal
       'ownerPortal': 'Owner Portal',
       'ownerSubtitle': 'Portfolio Management & Financial Payouts',
+      'noPropertiesFound': 'No properties in this country',
+      'noPropertiesOtherCountryHint': 'You have properties in another country. Change the country in Settings to see them.',
       'portfolioOverview': 'Portfolio',
       'myProperties': 'Properties',
       'financialsAndPayouts': 'Financials',
@@ -4964,6 +4968,8 @@ class AppLocalizations {
       // Owner Portal
       'ownerPortal': 'संपत्ति मालिक पोर्टल',
       'ownerSubtitle': 'पोर्टफोलियो प्रबंधन और वित्तीय भुगतान',
+      'noPropertiesFound': 'इस देश में कोई संपत्ति नहीं है',
+      'noPropertiesOtherCountryHint': 'आपकी संपत्तियाँ किसी दूसरे देश में हैं। उन्हें देखने के लिए सेटिंग्स में देश बदलें।',
       'portfolioOverview': 'पोर्टफोलियो',
       'myProperties': 'संपत्तियां',
       'financialsAndPayouts': 'वित्तीय',

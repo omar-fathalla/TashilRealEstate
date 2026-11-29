@@ -11,6 +11,7 @@ import 'package:tashil_real_estate/features/smart_valuation/smart_valuation_dial
 import 'package:tashil_real_estate/features/investor_dashboard/widgets/investment_simulator_dialog.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
+import 'package:tashil_real_estate/features/owner_portal/utils/owner_country_filter.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/monthly_payment_schedule_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
@@ -635,12 +636,29 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
               const SizedBox(height: 16),
               Text(
                 loc.tr('noPropertiesFound'),
+                key: const ValueKey('ownerOverviewEmptyTitle'),
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: colorScheme.onSurface,
                 ),
               ),
+              if (hasPropertiesInOtherCountry(
+                PropertyLifecycleService().propertiesNotifier.value,
+                CountryController.isUAE ? 'AE' : 'EG',
+              )) ...[
+                const SizedBox(height: 6),
+                Text(
+                  loc.tr('noPropertiesOtherCountryHint'),
+                  key: const ValueKey('ownerOverviewOtherCountryHint'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const SizedBox(height: 6),
               Text(
                 loc.tr('ownerSubtitle'),
