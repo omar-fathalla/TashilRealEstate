@@ -184,6 +184,25 @@ service cloud.firestore {
         allow delete: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor'));
       }
 
+      // Saved listings (TAQ-249): Users/{uid}/favorites/{propertyId}. Private to the user, Investor
+      // included (saving is not listing, so the Investor block on properties above does not apply).
+      // A favorite is a bookmark of a public listing: only `property_id` (equal to the doc id) and
+      // `created_at` (server time), and only for a listing that exists in Properties. It is never
+      // edited, only added or removed. An anonymous session keeps its hearts on the device.
+      match /favorites/{propertyId} {
+        allow read: if isAuthenticated() && request.auth.uid == userId;
+        allow create: if isAuthenticated() && request.auth.uid == userId
+          && !isAnonymousSession()
+          && propertyId.size() <= 128
+          && request.resource.data.keys().hasOnly(['property_id', 'created_at'])
+          && request.resource.data.keys().hasAll(['property_id', 'created_at'])
+          && request.resource.data.property_id == propertyId
+          && request.resource.data.created_at == request.time
+          && exists(/databases/$(database)/documents/Properties/$(propertyId));
+        allow update: if false;
+        allow delete: if isAuthenticated() && request.auth.uid == userId;
+      }
+
       // Written by Cloud Functions only.
       // The recipient may only flip `read` (TAQ-110); content, ids and timestamps stay server-owned.
       match /notifications/{notificationId} {
