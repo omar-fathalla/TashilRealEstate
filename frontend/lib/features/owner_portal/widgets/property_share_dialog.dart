@@ -9,6 +9,7 @@ import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
+import 'package:tashil_real_estate/features/owner_portal/widgets/delete_property_flow.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/marketplace_visitor_preview_dialog.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
@@ -25,6 +26,10 @@ class PropertyShareDialog extends StatefulWidget {
   final String Function(String lang) locationGetter;
   final String? countryCode;
 
+  /// Owner portal only: starts the delete-property flow (TAQ-245). The public
+  /// marketplace share dialog leaves it null and shows no delete action.
+  final VoidCallback? onDelete;
+
   const PropertyShareDialog({
     super.key,
     required this.id,
@@ -33,10 +38,13 @@ class PropertyShareDialog extends StatefulWidget {
     required this.titleGetter,
     required this.locationGetter,
     this.countryCode,
+    this.onDelete,
   });
 
   /// Factory helper for ManagedPropertyModel (Owner Portal)
   static Future<void> show(BuildContext context, ManagedPropertyModel property) {
+    // The flow outlives this dialog and the card that opened it.
+    final hostContext = Navigator.of(context, rootNavigator: true).context;
     return TashilTransitions.showM3Dialog(
       context: context,
       builder: (_) => PropertyShareDialog(
@@ -46,6 +54,7 @@ class PropertyShareDialog extends StatefulWidget {
         titleGetter: (lang) => property.getTitle(lang),
         locationGetter: (lang) => property.getLocation(lang),
         countryCode: property.countryCode,
+        onDelete: () => DeletePropertyFlow.run(hostContext, property),
       ),
     );
   }
@@ -371,6 +380,21 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
                   ),
                 ],
               ),
+              if (widget.onDelete != null) ...[
+                const SizedBox(height: 12),
+                Center(
+                  child: TashilButton.text(
+                    key: const ValueKey('propertyDeleteAction'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onDelete!();
+                    },
+                    icon: Icons.delete_outline_rounded,
+                    label: loc.tr('propDeleteAction'),
+                    customColor: colorScheme.error,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

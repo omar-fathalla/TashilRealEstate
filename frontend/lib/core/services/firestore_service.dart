@@ -233,7 +233,8 @@ class FirestoreService {
     });
   }
 
-  /// Deletes a property from owner tree and marketplace
+  /// Deletes a property from owner tree and marketplace.
+  /// Throws when the delete fails, so the caller can tell the owner (TAQ-245).
   Future<void> deleteOwnerProperty({
     required String ownerId,
     required String propertyId,
@@ -248,6 +249,7 @@ class FirestoreService {
       // The sync trigger removes the public listing once the private doc is gone.
     } catch (e) {
       debugPrint('Error deleting property from Firestore: $e');
+      rethrow;
     }
   }
 
