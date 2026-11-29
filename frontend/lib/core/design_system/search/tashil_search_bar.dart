@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../localization/app_localizations.dart';
 import '../buttons/tashil_split_button.dart';
 
 /// Official Google Material Design 3 (M3) Search Bar Component.
@@ -362,7 +363,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
                 color: colorScheme.onSurface,
               ),
               decoration: InputDecoration(
-                hintText: widget.hintText ?? 'ابحث بالمنطقة أو اسم العقار...',
+                hintText: widget.hintText ?? AppLocalizations.of(context).tr('searchPlaceholder'),
                 hintStyle: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.normal,
@@ -385,7 +386,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
           if (_hasText)
             IconButton(
               icon: const Icon(Icons.close_rounded, size: 20),
-              tooltip: 'مسح',
+              tooltip: AppLocalizations.of(context).tr('searchClearTooltip'),
               color: colorScheme.onSurfaceVariant,
               onPressed: () {
                 widget.controller.clear();
@@ -397,7 +398,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
           // Trailing Action 2: Visual Camera Search Button
           if (widget.onVisualSearch != null)
             Tooltip(
-              message: 'البحث بالصور والطراز',
+              message: AppLocalizations.of(context).tr('visualSearchTooltip'),
               child: InkWell(
                 onTap: widget.onVisualSearch,
                 borderRadius: BorderRadius.circular(20),
@@ -422,7 +423,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: Tooltip(
-                message: 'البحث الدلالي الذكي بالذكاء الاصطناعي',
+                message: AppLocalizations.of(context).tr('semanticSearchTooltip'),
                 child: InkWell(
                   onTap: widget.onToggleSemantic,
                   borderRadius: BorderRadius.circular(20),
@@ -491,7 +492,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
               ),
             ),
             child: PopupMenuButton<String>(
-              tooltip: 'خيارات البحث / Search options',
+              tooltip: AppLocalizations.of(context).tr('searchOptionsTooltip'),
               enabled: widget.splitMenuItems!.isNotEmpty,
               borderRadius: _isSplitMenuOpen ? BorderRadius.circular(outerRadius) : menuBorderRadius,
               offset: const Offset(0, 58),
