@@ -107,6 +107,7 @@ class AdminAgencyRow {
     this.orn = '',
     this.rera = '',
     this.licenceStatus = 'unverified',
+    this.countryCode = '',
   });
 
   final String id;
@@ -123,6 +124,9 @@ class AdminAgencyRow {
   final String licenceStatus;
 
   static const licenceStatuses = ['unverified', 'pending', 'verified', 'rejected'];
+
+  /// `EG`, `AE` or empty when the agency doc has none.
+  final String countryCode;
 }
 
 /// What the Admin dashboard reads and writes. Every write here is one firestore.rules allow
@@ -256,6 +260,7 @@ class FirebaseAdminDataSource implements AdminDataSource {
               orn: data['orn'] is String ? data['orn'] as String : '',
               rera: data['rera'] is String ? data['rera'] as String : '',
               licenceStatus: AdminAgencyRow.licenceStatuses.contains(status) ? status as String : 'unverified',
+              countryCode: data['countryCode'] is String ? data['countryCode'] as String : '',
             );
           }).toList(),
         );

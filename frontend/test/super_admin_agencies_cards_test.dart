@@ -33,12 +33,13 @@ void main() {
     );
   }
 
+  // TAQ-250: these cards are the sample agencies, which only demo builds (DEMO_DATA=true) show.
   group('Super Admin Agencies & Subscribers 8-Cards Architecture Tests', () {
     testWidgets('Renders all 4 Top Metric Cards with unified M3 tokens and values', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Verify the 4 Top Metric Cards
@@ -71,7 +72,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap Egypt Connected Button Segment
@@ -103,7 +104,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap "إضافة وكالة جديدة"
@@ -135,7 +136,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap first "عرض السجل والتحقق"
@@ -159,7 +160,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap first shield icon button

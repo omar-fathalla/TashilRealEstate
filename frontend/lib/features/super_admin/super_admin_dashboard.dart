@@ -29,6 +29,9 @@ import 'package:tashil_real_estate/features/investor_dashboard/views/investor_da
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/views/ai_engine_hub_view.dart';
 import 'package:tashil_real_estate/core/design_system/firebase_hub/firebase_enterprise_hub_dialog.dart';
+import 'package:tashil_real_estate/core/config/demo_data.dart';
+import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
+import 'package:tashil_real_estate/features/super_admin/widgets/super_admin_agencies_panel.dart';
 
 class SuperAdminDashboard extends StatefulWidget {
   final int initialIndex;
@@ -37,7 +40,21 @@ class SuperAdminDashboard extends StatefulWidget {
   /// dashboard reads the platform scope, which the rules allow to a SuperAdmin only.
   final PortfolioController? portfolio;
 
-  const SuperAdminDashboard({super.key, this.initialIndex = 0, this.portfolio});
+  /// The real `Agencies` collection for the agencies tab (TAQ-250). Tests pass a fake; by default
+  /// the tab reads Firestore.
+  final AdminDataSource? agencyData;
+
+  /// Shows the built-in sample agencies instead of real data. Only demo builds
+  /// (`--dart-define=DEMO_DATA=true`) do this by default.
+  final bool demoAgencies;
+
+  const SuperAdminDashboard({
+    super.key,
+    this.initialIndex = 0,
+    this.portfolio,
+    this.agencyData,
+    this.demoAgencies = DemoData.enabled,
+  });
 
   @override
   State<SuperAdminDashboard> createState() => _SuperAdminDashboardState();
@@ -55,7 +72,12 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex;
-    _initSampleAgencies();
+    // TAQ-250: the sample agencies (and their made-up 48 / 1,420 counts) are demo-build only.
+    if (widget.demoAgencies) {
+      _initSampleAgencies();
+    } else {
+      _agencies = [];
+    }
     _portfolio = widget.portfolio ?? PortfolioController(platform: true, includeRequests: false);
     _portfolio.start();
   }
@@ -1025,6 +1047,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   // VIEW 1: إدارة الوكالات والمشتركين (Agencies & Subscribers Management)
   // =========================================================================
   Widget _buildAgenciesAndTenantsView(AppLocalizations loc, bool isMobile, ColorScheme colorScheme) {
+    if (!widget.demoAgencies) {
+      return SuperAdminAgenciesPanel(data: widget.agencyData, isMobile: isMobile);
+    }
     final filteredAgencies = _selectedCountryFilter == 'ALL'
         ? _agencies
         : _agencies.where((a) => a['country'] == _selectedCountryFilter).toList();
