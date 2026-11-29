@@ -17,6 +17,7 @@ import '../semantic_search/widgets/visual_search_modal.dart';
 import 'models/property_item.dart';
 import 'repositories/property_repository.dart';
 import 'widgets/property_card.dart';
+import '../favorites/widgets/saved_listings_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/menus/tashil_menus.dart';
 import 'package:tashil_real_estate/core/design_system/sliders/tashil_sliders.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -189,11 +190,22 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            '${loc.tr('availableUnits')} (${filteredList.length})',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
+                          Flexible(
+                            child: Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${loc.tr('availableUnits')} (${filteredList.length})',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                                // TAQ-249: the saved listings and compare.
+                                const SavedListingsButton(),
+                              ],
                             ),
                           ),
                           if (_selectedCityCode != 'all' || _selectedTypeCode != 'all' || _searchController.text.isNotEmpty || _propertyQuickFilter != 'all')

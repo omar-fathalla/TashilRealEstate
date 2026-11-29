@@ -9,6 +9,7 @@ import '../../../core/design_system/cards/tashil_cards.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../owner_portal/widgets/property_share_dialog.dart';
 import '../models/property_item.dart';
+import '../../favorites/favorites_controller.dart';
 import 'property_details_dialog.dart';
 import '../../../core/design_system/carousel/tashil_carousels.dart';
 import '../../../core/design_system/dividers/tashil_dividers.dart';
@@ -29,8 +30,24 @@ class PropertyCard extends StatefulWidget {
 }
 
 class _PropertyCardState extends State<PropertyCard> {
-  bool _isFavorite = false;
   String _selectedAction = 'details';
+
+  @override
+  void initState() {
+    super.initState();
+    // TAQ-249: the heart is the user's saved list, kept on the account when signed in.
+    FavoritesController.instance.ensureStarted();
+  }
+
+  Future<void> _toggleFavorite() async {
+    final loc = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await FavoritesController.instance.toggle(widget.property.id);
+    } catch (_) {
+      messenger?.showSnackBar(SnackBar(content: Text(loc.tr('favSaveFailed')), behavior: SnackBarBehavior.floating));
+    }
+  }
 
   void _openDetails(BuildContext context) {
     TashilTransitions.showContainerTransformDialog(
@@ -491,11 +508,18 @@ class _PropertyCardState extends State<PropertyCard> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _HeaderIconButton(
-                icon: _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                iconColor: _isFavorite ? Colors.red : colorScheme.onSurfaceVariant,
-                tooltip: loc.tr('favorite'),
-                onTap: () => setState(() => _isFavorite = !_isFavorite),
+              ListenableBuilder(
+                listenable: FavoritesController.instance,
+                builder: (context, _) {
+                  final saved = FavoritesController.instance.isSaved(widget.property.id);
+                  return _HeaderIconButton(
+                    key: Key('fav-heart-${widget.property.id}'),
+                    icon: saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    iconColor: saved ? Colors.red : colorScheme.onSurfaceVariant,
+                    tooltip: loc.tr(saved ? 'favRemove' : 'favorite'),
+                    onTap: _toggleFavorite,
+                  );
+                },
               ),
               const SizedBox(width: 2),
               _HeaderIconButton(
@@ -602,6 +626,7 @@ class _HeaderIconButton extends StatefulWidget {
   final VoidCallback onTap;
 
   const _HeaderIconButton({
+    super.key,
     required this.icon,
     required this.iconColor,
     required this.tooltip,
