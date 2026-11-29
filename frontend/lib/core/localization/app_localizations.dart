@@ -257,6 +257,9 @@ class AppLocalizations {
       // Footer
       'footerCopyright': '© 2026 Tashil Real Estate. جميع الحقوق محفوظة.',
       'footerTerms': 'الشروط والأحكام',
+      'footerPrivacy': 'سياسة الخصوصية',
+      'legalTextPending': 'النص المعتمد لهذه الصفحة قيد الإعداد وسيُنشر هنا.',
+      'legalBackToMarketplace': 'العودة إلى العقارات',
       'managementPortal': 'لوحة التحكم والإدارة',
       
       // Agency Dashboard & Overview
@@ -2583,6 +2586,9 @@ class AppLocalizations {
       // Footer
       'footerCopyright': '© 2026 Tashil Real Estate. All rights reserved.',
       'footerTerms': 'Terms & Conditions',
+      'footerPrivacy': 'Privacy Policy',
+      'legalTextPending': 'The approved text for this page is being prepared and will be published here.',
+      'legalBackToMarketplace': 'Back to listings',
       'managementPortal': 'Management Dashboard',
       
       // Agency Dashboard & Overview
@@ -4909,6 +4915,9 @@ class AppLocalizations {
       // Footer
       'footerCopyright': '© 2026 Tashil Real Estate. सर्वाधिकार सुरक्षित।',
       'footerTerms': 'नियम और शर्तें',
+      'footerPrivacy': 'गोपनीयता नीति',
+      'legalTextPending': 'इस पृष्ठ का स्वीकृत पाठ तैयार किया जा रहा है और यहाँ प्रकाशित किया जाएगा।',
+      'legalBackToMarketplace': 'लिस्टिंग पर वापस जाएँ',
       'managementPortal': 'प्रबंधन डैशबोर्ड',
       
       // Agency Dashboard & Overview

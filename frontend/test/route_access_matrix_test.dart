@@ -19,6 +19,8 @@ const Map<String, Set<String>?> expectedAccess = {
   '/investor-dashboard': public,
   '/market-index': public,
   '/financial-dashboard': public,
+  '/privacy': public, // TAQ-239
+  '/terms': public, // TAQ-239
   '/super-admin': {'SuperAdmin'},
   '/admin': {'Admin', 'SuperAdmin'},
   '/agency': {'AgencyAdmin', 'AgencyAgent'},
