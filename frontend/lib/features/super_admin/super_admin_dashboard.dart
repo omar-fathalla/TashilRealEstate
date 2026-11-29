@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/features/agency_mandates/widgets/agency_application_widgets.dart';
 import 'package:go_router/go_router.dart';
@@ -68,6 +70,16 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
 
   late final PortfolioController _portfolio;
 
+  // TAQ-250: outside demo builds the agencies badge (rail and drawer) counts the real `Agencies`
+  // documents. One subscription to [AdminDataSource.watchAgencies] (same query and 200 limit the
+  // panel shows) feeds both the badge and [SuperAdminAgenciesPanel], so they cannot disagree.
+  AdminDataSource? _agencyData;
+  StreamSubscription<List<AdminAgencyRow>>? _agencySub;
+  final StreamController<List<AdminAgencyRow>> _agencyEvents = StreamController<List<AdminAgencyRow>>.broadcast();
+  String? _agencyLang;
+  List<AdminAgencyRow>? _agencyRows;
+  Object? _agencyError;
+
   @override
   void initState() {
     super.initState();
@@ -85,7 +97,63 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   @override
   void dispose() {
     if (widget.portfolio == null) _portfolio.dispose();
+    _agencySub?.cancel();
+    _agencyEvents.close();
     super.dispose();
+  }
+
+  /// Starts (or, after a language change, restarts) the one agencies subscription. Demo builds keep
+  /// the sample list and never read Firestore here.
+  void _watchAgencies(String lang) {
+    if (widget.demoAgencies || _agencyLang == lang) return;
+    _agencyLang = lang;
+    _agencySub?.cancel();
+    _agencyRows = null;
+    _agencyError = null;
+    _agencyData ??= widget.agencyData ?? FirebaseAdminDataSource();
+    Stream<List<AdminAgencyRow>> stream;
+    try {
+      stream = _agencyData!.watchAgencies(lang);
+    } catch (e) {
+      // No Firebase app (or no access): no badge, and the panel shows its error state.
+      stream = Stream<List<AdminAgencyRow>>.error(e);
+    }
+    _agencySub = stream.listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _agencyRows = rows;
+          _agencyError = null;
+        });
+        _agencyEvents.add(rows);
+      },
+      onError: (Object e, StackTrace st) {
+        if (!mounted) return;
+        setState(() {
+          _agencyRows = null;
+          _agencyError = e;
+        });
+        _agencyEvents.addError(e, st);
+      },
+    );
+  }
+
+  /// The panel's view of the shared subscription: the latest list (or error) first, then updates.
+  Stream<List<AdminAgencyRow>> _sharedAgencies(String lang) async* {
+    _watchAgencies(lang);
+    final error = _agencyError;
+    if (error != null) throw error;
+    final rows = _agencyRows;
+    if (rows != null) yield rows;
+    yield* _agencyEvents.stream;
+  }
+
+  /// Agencies badge for the rail and the drawer. Demo builds keep the sample 48. Otherwise the real
+  /// count, and no badge (null) while the list is loading or failed to load.
+  String? get _agenciesBadge {
+    if (widget.demoAgencies) return '48';
+    final rows = _agencyRows;
+    return rows == null ? null : '${rows.length}';
   }
 
   void _initSampleAgencies() {
@@ -194,6 +262,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           valueListenable: CountryController.currentCountry,
           builder: (context, countryCode, _) {
             final loc = AppLocalizations.of(context);
+            _watchAgencies(Localizations.localeOf(context).languageCode);
 
             return ResponsiveLayout(
               mobileBody: _buildMobileLayout(context, loc),
@@ -394,7 +463,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           icon: Icons.business_outlined,
           selectedIcon: Icons.business_rounded,
           label: loc.tr('agenciesCompact'),
-          badgeCount: '48',
+          badgeCount: _agenciesBadge,
           isSelected: _selectedIndex == 1,
           isExpanded: isExpanded,
           onTap: () => setState(() => _selectedIndex = 1),
@@ -917,7 +986,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           icon: Icons.business_outlined,
           selectedIcon: Icons.business_rounded,
           label: loc.tr('agenciesCompact'),
-          badgeCount: '48',
+          badgeCount: _agenciesBadge,
           isSelected: _selectedIndex == 1,
           onTap: () {
             Navigator.pop(context);
@@ -1048,7 +1117,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   // =========================================================================
   Widget _buildAgenciesAndTenantsView(AppLocalizations loc, bool isMobile, ColorScheme colorScheme) {
     if (!widget.demoAgencies) {
-      return SuperAdminAgenciesPanel(data: widget.agencyData, isMobile: isMobile);
+      return SuperAdminAgenciesPanel(data: _agencyData, agencies: _sharedAgencies, isMobile: isMobile);
     }
     final filteredAgencies = _selectedCountryFilter == 'ALL'
         ? _agencies
