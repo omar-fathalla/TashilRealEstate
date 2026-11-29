@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/routing/navigation_lock.dart';
 import 'package:tashil_real_estate/core/routing/role_gate.dart';
 import 'package:tashil_real_estate/core/routing/route_access.dart';
+import 'package:tashil_real_estate/core/routing/browser_address_stub.dart'
+    if (dart.library.js_interop) 'package:tashil_real_estate/core/routing/browser_address_web.dart';
 import 'package:tashil_real_estate/features/public_marketplace/public_marketplace_screen.dart';
 import 'package:tashil_real_estate/features/auth/login_screen.dart';
 import 'package:tashil_real_estate/features/super_admin/super_admin_dashboard.dart';
@@ -22,6 +25,7 @@ import 'package:tashil_real_estate/features/financial_kpi_dashboard/financial_kp
 import 'package:tashil_real_estate/features/rent_collection/tenant_checkout_screen.dart';
 import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/owner_portal/payment_schedule_screen.dart';
+import 'package:tashil_real_estate/features/legal/legal_page_screen.dart';
 
 /// Decides where a navigation to [uri] should go, using [RouteAccess]:
 /// - protected routes wait on `/auth-check` while the role is still loading,
@@ -52,6 +56,23 @@ String? guardRedirect(Uri uri, RoleSessionStatus status, String role) {
     case RoleSessionStatus.signedIn:
       return RouteAccess.canAccess(path, role) ? null : RouteAccess.homeFor(role);
   }
+}
+
+/// TAQ-239: where the router starts for the address the browser opened.
+///
+/// The app uses hash URLs (`/#/privacy`), but `/privacy` and `/terms` are the plain addresses
+/// people, signup consent links and app stores use. Hosting answers every path with index.html,
+/// so those arrive with an empty hash and would open the marketplace. Start on the matching legal
+/// page instead. Only an empty fragment counts: after navigating, the URL becomes `/privacy#/...`
+/// and a reload must follow the hash, not the path.
+String initialLocationFor(Uri browserUrl) {
+  if (browserUrl.fragment.isNotEmpty) return '/';
+  var path = browserUrl.path;
+  if (path.length > 1 && path.endsWith('/')) path = path.substring(0, path.length - 1);
+  for (final document in LegalDocument.values) {
+    if (path == document.route) return document.route;
+  }
+  return '/';
 }
 
 GoRouter buildAppRouter({
@@ -94,6 +115,8 @@ GoRouter buildAppRouter({
         );
       }),
       route('/financial-dashboard', (_) => const FinancialKpiScreen()),
+      route(LegalDocument.privacy.route, (_) => const LegalPageScreen(document: LegalDocument.privacy)),
+      route(LegalDocument.terms.route, (_) => const LegalPageScreen(document: LegalDocument.terms)),
       route(RouteAccess.login, (_) => const LoginScreen()),
       route(RouteAccess.authCheck, (_) => const RoleCheckingView()),
       route('/super-admin', (_) => const SuperAdminDashboard()),
@@ -105,4 +128,10 @@ GoRouter buildAppRouter({
   );
 }
 
-final GoRouter appRouter = buildAppRouter(session: RoleSession.instance);
+final GoRouter appRouter = _buildMainRouter();
+
+GoRouter _buildMainRouter() {
+  final start = kIsWeb ? initialLocationFor(Uri.base) : '/';
+  if (start != '/') showHashRouteInAddressBar(start);
+  return buildAppRouter(session: RoleSession.instance, initialLocation: start);
+}

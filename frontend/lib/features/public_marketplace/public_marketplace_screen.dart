@@ -1015,11 +1015,32 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
       width: double.infinity,
       color: colorScheme.surfaceContainerLowest,
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
-      child: Center(
-        child: Text(
-          loc.tr('footerCopyright'),
-          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
-        ),
+      child: Column(
+        children: [
+          // TAQ-239: public legal pages.
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              TextButton(
+                key: const ValueKey('footerPrivacyLink'),
+                onPressed: () => context.go('/privacy'),
+                child: Text(loc.tr('footerPrivacy'), style: const TextStyle(fontSize: 12)),
+              ),
+              TextButton(
+                key: const ValueKey('footerTermsLink'),
+                onPressed: () => context.go('/terms'),
+                child: Text(loc.tr('footerTerms'), style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            loc.tr('footerCopyright'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
+          ),
+        ],
       ),
     );
   }

@@ -22,6 +22,8 @@ class RouteAccess {
     '/investor-dashboard': null,
     '/market-index': null,
     '/financial-dashboard': null,
+    '/privacy': null, // TAQ-239
+    '/terms': null, // TAQ-239
     '/super-admin': {TrustedRole.superAdmin},
     '/admin': {TrustedRole.admin, TrustedRole.superAdmin},
     '/agency': {TrustedRole.agencyAdmin, TrustedRole.agencyAgent},
