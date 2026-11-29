@@ -45,7 +45,17 @@ async function applyUserRole({ uid, role, agencyId, actorUid, allowAgencyAgent =
     }
   }
 
-  const user = await getAuth().getUser(uid);
+  // TAQ-251: an unknown uid is the caller's mistake, not a server fault. Without this the
+  // Admin SDK's auth/user-not-found reached the client as INTERNAL.
+  let user;
+  try {
+    user = await getAuth().getUser(uid);
+  } catch (err) {
+    if (err && err.code === "auth/user-not-found") {
+      throw new HttpsError("not-found", "No user with this uid.", { reason: "user_not_found" });
+    }
+    throw err;
+  }
   const before = user.customClaims || {};
   const claims = { ...(user.customClaims || {}), role };
   if (needsAgency) {
