@@ -15,7 +15,8 @@ import '../services/tenant_lease_service.dart';
 import '../widgets/tenant_ui.dart';
 
 /// The tenant's overview: lease offers to answer, the active lease, or a welcome screen when the
-/// tenant has no lease yet. Everything comes from the tenant's own records (TAQ-110).
+/// tenant has no lease yet, then the tenant's viewing requests and rental applications (always,
+/// TAQ-243). Everything comes from the tenant's own records (TAQ-110).
 class TenantHomeView extends StatefulWidget {
   final TenantLeaseService? service;
   final RequestsService? requests;
@@ -93,7 +94,10 @@ class _TenantHomeViewState extends State<TenantHomeView> {
                 children: [
                   for (final offer in offers) _offerCard(context, loc, offer),
                   for (final lease in active) _leaseCard(context, loc, lease),
-                  if (active.isEmpty && offers.isEmpty) _welcome(context, loc, locale),
+                  if (active.isEmpty && offers.isEmpty) _welcome(context, loc),
+                  // TAQ-243: viewing requests and rental applications are always listed, so a
+                  // tenant with a lease or an offer can still follow what they asked for.
+                  ..._myRequests(context, loc, locale),
                   if (history.isNotEmpty) ...[
                     TenantSectionTitle(loc.tr('tnLeaseHistory')),
                     for (final lease in history) _leaseCard(context, loc, lease, compact: true),
@@ -168,50 +172,53 @@ class _TenantHomeViewState extends State<TenantHomeView> {
     );
   }
 
-  Widget _welcome(BuildContext context, AppLocalizations loc, Locale locale) {
+  Widget _welcome(BuildContext context, AppLocalizations loc) {
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TashilCard.filled(
-          color: scheme.primaryContainer.withValues(alpha: 0.6),
-          padding: const EdgeInsetsDirectional.all(24),
-          child: Column(
-            children: [
-              Icon(Icons.home_work_outlined, size: 44, color: scheme.onPrimaryContainer),
-              const SizedBox(height: 12),
-              Text(loc.tr('tnWelcomeTitle'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: scheme.onPrimaryContainer)),
-              const SizedBox(height: 8),
-              Text(loc.tr('tnWelcomeBody'), textAlign: TextAlign.center, style: TextStyle(color: scheme.onPrimaryContainer)),
-              const SizedBox(height: 16),
-              TashilButton(label: loc.tr('tnFindProperty'), icon: Icons.search_rounded, onPressed: _findProperty),
-            ],
-          ),
-        ),
-        TenantSectionTitle(loc.tr('tnMyViewings')),
-        StreamBuilder<List<ViewingRequestItem>>(
-          stream: _viewings,
-          builder: (context, snapshot) {
-            final items = [...?snapshot.data]..sort((a, b) => (b.createdAt ?? DateTime.now()).compareTo(a.createdAt ?? DateTime.now()));
-            if (items.isEmpty) return _hint(context, loc.tr('tnNoViewings'));
-            return Column(children: [
-              for (final v in items) _requestTile(context, loc, v.titleFor(locale.languageCode), v.status, v.preferredDate, v.responseNote),
-            ]);
-          },
-        ),
-        TenantSectionTitle(loc.tr('tnMyApplications')),
-        StreamBuilder<List<RentalApplicationItem>>(
-          stream: _applications,
-          builder: (context, snapshot) {
-            final items = [...?snapshot.data]..sort((a, b) => (b.createdAt ?? DateTime.now()).compareTo(a.createdAt ?? DateTime.now()));
-            if (items.isEmpty) return _hint(context, loc.tr('tnNoApplications'));
-            return Column(children: [
-              for (final a in items) _requestTile(context, loc, a.titleFor(locale.languageCode), a.status, a.moveInDate, a.responseNote),
-            ]);
-          },
-        ),
-      ],
+    return TashilCard.filled(
+      color: scheme.primaryContainer.withValues(alpha: 0.6),
+      padding: const EdgeInsetsDirectional.all(24),
+      child: Column(
+        children: [
+          Icon(Icons.home_work_outlined, size: 44, color: scheme.onPrimaryContainer),
+          const SizedBox(height: 12),
+          Text(loc.tr('tnWelcomeTitle'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: scheme.onPrimaryContainer)),
+          const SizedBox(height: 8),
+          Text(loc.tr('tnWelcomeBody'), textAlign: TextAlign.center, style: TextStyle(color: scheme.onPrimaryContainer)),
+          const SizedBox(height: 16),
+          TashilButton(label: loc.tr('tnFindProperty'), icon: Icons.search_rounded, onPressed: _findProperty),
+        ],
+      ),
     );
+  }
+
+  List<Widget> _myRequests(BuildContext context, AppLocalizations loc, Locale locale) {
+    return [
+      TenantSectionTitle(loc.tr('tnMyViewings')),
+      // Keyed so the subscription survives offers and leases appearing above it.
+      StreamBuilder<List<ViewingRequestItem>>(
+        key: const ValueKey('tnMyViewings'),
+        stream: _viewings,
+        builder: (context, snapshot) {
+          final items = [...?snapshot.data]..sort((a, b) => (b.createdAt ?? DateTime.now()).compareTo(a.createdAt ?? DateTime.now()));
+          if (items.isEmpty) return _hint(context, loc.tr('tnNoViewings'));
+          return Column(children: [
+            for (final v in items) _requestTile(context, loc, v.titleFor(locale.languageCode), v.status, v.preferredDate, v.responseNote),
+          ]);
+        },
+      ),
+      TenantSectionTitle(loc.tr('tnMyApplications')),
+      StreamBuilder<List<RentalApplicationItem>>(
+        key: const ValueKey('tnMyApplications'),
+        stream: _applications,
+        builder: (context, snapshot) {
+          final items = [...?snapshot.data]..sort((a, b) => (b.createdAt ?? DateTime.now()).compareTo(a.createdAt ?? DateTime.now()));
+          if (items.isEmpty) return _hint(context, loc.tr('tnNoApplications'));
+          return Column(children: [
+            for (final a in items) _requestTile(context, loc, a.titleFor(locale.languageCode), a.status, a.moveInDate, a.responseNote),
+          ]);
+        },
+      ),
+    ];
   }
 
   Widget _hint(BuildContext context, String text) {
