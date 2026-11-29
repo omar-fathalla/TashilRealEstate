@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../models/property_item.dart';
 import '../../../core/utils/search_tokenizer.dart';
 import '../../../core/services/firestore_service.dart';
+import '../../../core/config/demo_data.dart';
 
 class PaginatedResult {
   final List<PropertyItem> items;
@@ -18,9 +19,26 @@ class PaginatedResult {
 class PropertyRepository {
   static final PropertyRepository _instance = PropertyRepository._internal();
   factory PropertyRepository() => _instance;
-  PropertyRepository._internal() {
+  PropertyRepository._internal() : _countryCache = initialCache(demo: DemoData.enabled) {
     _loadFromFirestore();
   }
+
+  /// TAQ-240: the marketplace starts empty and lists only what Firestore returns as published
+  /// (`Properties` where `is_published == true`). The hard-coded [PropertyItem.sampleProperties]
+  /// are fake listings with a fake agency and working contact/booking buttons, so they are seeded
+  /// only in a local demo build (`--dart-define=DEMO_DATA=true`), never by default.
+  @visibleForTesting
+  static Map<String, List<PropertyItem>> initialCache({required bool demo}) {
+    final samples = demo ? PropertyItem.sampleProperties : const <PropertyItem>[];
+    return {
+      'EG': samples.where((p) => p.countryCode == 'EG').toList(),
+      'AE': samples.where((p) => p.countryCode == 'AE').toList(),
+    };
+  }
+
+  /// False until the first published-listings load from Firestore finishes (or fails), so the
+  /// marketplace can show a loading state instead of an empty one.
+  final ValueNotifier<bool> isLoaded = ValueNotifier<bool>(false);
 
   Future<void> _loadFromFirestore() async {
     try {
@@ -35,16 +53,18 @@ class PropertyRepository {
       }
     } catch (e) {
       debugPrint('Marketplace hydration note: $e');
+    } finally {
+      if (!isLoaded.value) {
+        isLoaded.value = true;
+        updatesNotifier.value++;
+      }
     }
   }
 
   final ValueNotifier<int> updatesNotifier = ValueNotifier<int>(0);
 
-  // In-Memory Country Caches for instant sub-millisecond retrieval
-  final Map<String, List<PropertyItem>> _countryCache = {
-    'EG': PropertyItem.sampleProperties.where((p) => p.countryCode == 'EG').toList(),
-    'AE': PropertyItem.sampleProperties.where((p) => p.countryCode == 'AE').toList(),
-  };
+  // In-memory per-country caches of published listings.
+  final Map<String, List<PropertyItem>> _countryCache;
 
   /// Retrieves cached properties for a specific country
   List<PropertyItem> getPropertiesByCountry(String countryCode) {
