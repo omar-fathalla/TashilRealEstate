@@ -11,22 +11,65 @@ String formatMoney(BuildContext context, double amount, String currencyCode) {
   return '${CurrencyFormatter.formatAmount(amount, langCode: LocaleController.languageCode)} $word';
 }
 
-/// TAQ-244: a lease period that always paints the start date to the left of the end date, with
-/// localized "from … to …" words so it cannot be read backwards: "من 2026-12-01 إلى 2027-11-30" in
-/// Arabic, "From 2026-12-01 to 2027-11-30" in English, "2026-12-01 से 2027-11-30 तक" in Hindi.
+/// TAQ-244: one date of a lease period, in its own left-to-right isolate (U+2066 … U+2069) so the
+/// bidi algorithm can never reorder its digits. A missing date shows as "—".
+String _isolatedDate(String date) => date.isEmpty ? '—' : '\u2066$date\u2069';
+
+/// TAQ-244: the one-line lease period for left-to-right layouts: "From 2026-12-01 to 2027-11-30",
+/// "2026-12-01 से 2027-11-30 तक". The start date paints left of the end date; no arrows.
+String leasePeriodText(AppLocalizations loc, String start, String end) => loc
+    .tr('leasePeriodRange')
+    .replaceAll('{0}', _isolatedDate(start))
+    .replaceAll('{1}', _isolatedDate(end));
+
+/// TAQ-244: the two lines of the lease period for right-to-left layouts, start line first:
+/// ("من 2026-12-01", "إلى 2027-11-30"). Each line is a natural RTL line; only the date is isolated.
+(String, String) leasePeriodLines(AppLocalizations loc, String start, String end) => (
+      loc.tr('leasePeriodFrom').replaceAll('{0}', _isolatedDate(start)),
+      loc.tr('leasePeriodTo').replaceAll('{0}', _isolatedDate(end)),
+    );
+
+/// TAQ-244: the logical sentence screen readers get, "من 2026-12-01 إلى 2027-11-30" (no isolates).
+String leasePeriodSemantics(AppLocalizations loc, String start, String end) => loc
+    .tr('leasePeriodRange')
+    .replaceAll('{0}', start.isEmpty ? '—' : start)
+    .replaceAll('{1}', end.isEmpty ? '—' : end);
+
+/// TAQ-244: the value of the «مدة العقد» / "Lease Period" row.
 ///
-/// The whole phrase sits in a left-to-right isolate (U+2066 … U+2069) and each date in its own
-/// isolate, so an RTL paragraph cannot swap the dates or the digits inside one. Every space is
-/// wrapped in left-to-right marks (U+200E): without them the spaces and dates between two Arabic
-/// words would resolve right-to-left and the words would trade places with the start date.
-String leasePeriodText(AppLocalizations loc, String start, String end) {
-  String isolate(String date) => date.isEmpty ? '—' : '\u2066$date\u2069';
-  final phrase = loc
-      .tr('leasePeriodRange')
-      .replaceAll(' ', '\u200E \u200E')
-      .replaceAll('{0}', isolate(start))
-      .replaceAll('{1}', isolate(end));
-  return '\u2066$phrase\u2069';
+/// In RTL (Arabic) it is two natural right-to-left lines, "من start" above "إلى end". A
+/// left-to-right scan of the screen then meets the start before the end (top to bottom), and an
+/// Arabic reader reads each line in its natural order. Forcing one Arabic sentence LTR was rejected:
+/// read right to left it meets the end date first. In LTR it is one line, start left of end.
+class LeasePeriodValue extends StatelessWidget {
+  final String start;
+  final String end;
+  const LeasePeriodValue({super.key, required this.start, required this.end});
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final Widget value;
+    if (Directionality.of(context) == TextDirection.rtl) {
+      final (from, to) = leasePeriodLines(loc, start, end);
+      value = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(from, textAlign: TextAlign.end, style: TenantDetailRow.valueStyle),
+          Text(to, textAlign: TextAlign.end, style: TenantDetailRow.valueStyle),
+        ],
+      );
+    } else {
+      value = Text(leasePeriodText(loc, start, end), textAlign: TextAlign.end, style: TenantDetailRow.valueStyle);
+    }
+    return Semantics(
+      container: true,
+      label: leasePeriodSemantics(loc, start, end),
+      excludeSemantics: true,
+      child: value,
+    );
+  }
 }
 
 enum TenantTone { good, warn, bad, neutral }
@@ -89,7 +132,14 @@ class TenantSectionTitle extends StatelessWidget {
 class TenantDetailRow extends StatelessWidget {
   final String label;
   final String value;
-  const TenantDetailRow(this.label, this.value, {super.key});
+
+  /// Replaces the [value] text when set (TAQ-244: the two-line lease period).
+  final Widget? valueWidget;
+
+  static const valueStyle = TextStyle(fontWeight: FontWeight.bold, fontSize: 13);
+
+  const TenantDetailRow(this.label, this.value, {super.key}) : valueWidget = null;
+  const TenantDetailRow.custom(this.label, Widget this.valueWidget, {super.key}) : value = '';
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +151,7 @@ class TenantDetailRow extends StatelessWidget {
         children: [
           Text(label, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
           const SizedBox(width: 12),
-          Flexible(child: Text(value, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+          Flexible(child: valueWidget ?? Text(value, textAlign: TextAlign.end, style: valueStyle)),
         ],
       ),
     );

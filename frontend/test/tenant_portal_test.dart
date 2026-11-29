@@ -385,67 +385,115 @@ void main() {
       expect(find.text('Secret Draft'), findsNothing);
     });
 
-    test('TAQ-244: lease period uses localized from/to words, start first, and no arrows', () {
+    test('TAQ-244: lease period strings: two RTL lines in Arabic, one LTR line otherwise, no arrows', () {
+      final ar = AppLocalizations(const Locale('ar'));
+      final (from, to) = leasePeriodLines(ar, '2026-12-01', '2027-11-30');
+      expect(from, 'من \u20662026-12-01\u2069');
+      expect(to, 'إلى \u20662027-11-30\u2069');
+      expect(from, isNot(contains('2027-11-30')));
+      expect(to, isNot(contains('2026-12-01')));
+      expect(leasePeriodSemantics(ar, '2026-12-01', '2027-11-30'), 'من 2026-12-01 إلى 2027-11-30');
+      expect(leasePeriodLines(ar, '', '2027-11-30').$1, 'من —');
+      expect(leasePeriodText(AppLocalizations(const Locale('en')), '2026-12-01', '2027-11-30'),
+          'From \u20662026-12-01\u2069 to \u20662027-11-30\u2069');
+      expect(leasePeriodText(AppLocalizations(const Locale('hi')), '2026-12-01', '2027-11-30'),
+          '\u20662026-12-01\u2069 से \u20662027-11-30\u2069 तक');
       for (final lang in ['ar', 'en', 'hi']) {
-        final text = leasePeriodText(AppLocalizations(Locale(lang)), '2026-12-01', '2027-11-30');
-        expect(text.indexOf('2026-12-01'), lessThan(text.indexOf('2027-11-30')), reason: lang);
-        expect(text, isNot(contains('→')), reason: lang);
-        expect(text, isNot(contains('←')), reason: lang);
-        expect(text, isNot(contains('{')), reason: lang);
-      }
-      final ar = leasePeriodText(AppLocalizations(const Locale('ar')), '2026-12-01', '2027-11-30');
-      expect(ar.indexOf('من'), lessThan(ar.indexOf('2026-12-01')));
-      expect(ar.indexOf('إلى'), allOf(greaterThan(ar.indexOf('2026-12-01')), lessThan(ar.indexOf('2027-11-30'))));
-      expect(leasePeriodText(AppLocalizations(const Locale('en')), '2026-12-01', '2027-11-30'), contains('From'));
-      expect(leasePeriodText(AppLocalizations(const Locale('ar')), '', '2027-11-30'), contains('—'));
-    });
-
-    testWidgets('TAQ-244: start paints left of end in ar, en and hi, in both RTL and LTR', (tester) async {
-      for (final lang in ['ar', 'en', 'hi']) {
-        for (final dir in TextDirection.values) {
-          final text = leasePeriodText(AppLocalizations(Locale(lang)), '2026-12-01', '2027-11-30');
-          await tester.pumpWidget(Directionality(
-            textDirection: dir,
-            child: Center(child: SizedBox(width: 500, child: Text(text, textAlign: TextAlign.end))),
-          ));
-          final p = tester.renderObject<RenderParagraph>(find.text(text));
-          final reason = '$lang $dir';
-          expect(paintedLeft(p, '2026-12-01'), lessThan(paintedLeft(p, '2027-11-30')), reason: reason);
-          if (lang == 'ar') {
-            expect(paintedLeft(p, 'من'), lessThan(paintedLeft(p, '2026-12-01')), reason: reason);
-            expect(paintedLeft(p, 'إلى'), greaterThan(paintedLeft(p, '2026-12-01')), reason: reason);
-            expect(paintedLeft(p, 'إلى'), lessThan(paintedLeft(p, '2027-11-30')), reason: reason);
-          }
+        final loc = AppLocalizations(Locale(lang));
+        final all = [leasePeriodText(loc, 'a', 'b'), leasePeriodLines(loc, 'a', 'b').$1, leasePeriodLines(loc, 'a', 'b').$2];
+        for (final t in all) {
+          expect(t, isNot(contains('→')), reason: lang);
+          expect(t, isNot(contains('←')), reason: lang);
+          expect(t, isNot(contains('{')), reason: lang);
         }
       }
     });
 
-    testWidgets('TAQ-244: in Arabic the offer and active lease rows read من start إلى end, start left of end', (tester) async {
+    Future<void> expectArabicTwoLines(WidgetTester tester, String start, String end) async {
+      final (from, to) = leasePeriodLines(AppLocalizations(const Locale('ar')), start, end);
+      final line1 = find.text(from);
+      final line2 = find.text(to);
+      expect(line1, findsOneWidget, reason: from);
+      expect(line2, findsOneWidget, reason: to);
+      for (final line in [line1, line2]) {
+        expect(find.ancestor(of: line, matching: find.byType(TenantDetailRow)), findsOneWidget);
+        expect(tester.widget<Text>(line).textAlign, TextAlign.end);
+        expect(Directionality.of(tester.element(line)), TextDirection.rtl);
+      }
+      // Start line above end line.
+      expect(tester.getRect(line1).top, lessThan(tester.getRect(line2).top));
+      // On each RTL line the word paints right of its date.
+      final p1 = tester.renderObject<RenderParagraph>(line1);
+      final p2 = tester.renderObject<RenderParagraph>(line2);
+      if (start.isNotEmpty) expect(paintedLeft(p1, 'من'), greaterThan(paintedLeft(p1, start)));
+      expect(paintedLeft(p2, 'إلى'), greaterThan(paintedLeft(p2, end)));
+      // Screen readers get the logical sentence.
+      final value = find.ancestor(of: line1, matching: find.byType(LeasePeriodValue));
+      expect(value, findsOneWidget);
+      final sentence = 'من ${start.isEmpty ? '—' : start} إلى $end';
+      final semanticsWidget = tester.widget<Semantics>(find.descendant(of: value, matching: find.byType(Semantics)).first);
+      expect(semanticsWidget.properties.label, sentence);
+      expect(semanticsWidget.excludeSemantics, isTrue);
+      expect(tester.getSemantics(value).label, sentence);
+      expect(find.bySemanticsLabel(sentence), findsOneWidget);
+    }
+
+    testWidgets('TAQ-244: in Arabic the period row is two RTL lines, من start above إلى end (offer and active lease)', (tester) async {
+      final semantics = tester.ensureSemantics();
       final backend = FakeTenantBackend()..leases = const [offer, activeLease];
       await pump(tester, home(backend), locale: const Locale('ar'));
-      final loc = AppLocalizations(const Locale('ar'));
-      for (final (start, end) in [('2026-12-01', '2027-11-30'), ('2026-01-01', '2027-12-31')]) {
-        final finder = find.text(leasePeriodText(loc, start, end));
-        expect(finder, findsOneWidget);
-        expect(find.ancestor(of: finder, matching: find.byType(TenantDetailRow)), findsOneWidget);
-        final p = tester.renderObject<RenderParagraph>(finder);
-        expect(paintedLeft(p, start), lessThan(paintedLeft(p, end)));
-        expect(paintedLeft(p, 'من'), lessThan(paintedLeft(p, start)));
-        expect(paintedLeft(p, 'إلى'), greaterThan(paintedLeft(p, start)));
-        expect(paintedLeft(p, 'إلى'), lessThan(paintedLeft(p, end)));
-      }
+      await expectArabicTwoLines(tester, '2026-12-01', '2027-11-30');
+      await expectArabicTwoLines(tester, '2026-01-01', '2027-12-31');
       expect(find.textContaining('→'), findsNothing);
       expect(find.textContaining('←'), findsNothing);
+      semantics.dispose();
     });
 
-    testWidgets('TAQ-244: in English and Hindi the lease row paints start left of end', (tester) async {
+    testWidgets('TAQ-244: at 390 px wide Arabic still puts the start line above the end line', (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final backend = FakeTenantBackend()..leases = const [offer, activeLease];
+      await pump(tester, home(backend), locale: const Locale('ar'));
+      await expectArabicTwoLines(tester, '2026-12-01', '2027-11-30');
+      await expectArabicTwoLines(tester, '2026-01-01', '2027-12-31');
+      semantics.dispose();
+    });
+
+    testWidgets('TAQ-244: a missing start date shows — on the من line', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final backend = FakeTenantBackend()
+        ..leases = const [
+          TenantLease(id: 'l9', status: 'active', propertyTitle: 'No Start', monthlyRent: 1000, currencyCode: 'AED', endDate: '2027-12-31'),
+        ];
+      await pump(tester, home(backend), locale: const Locale('ar'));
+      expect(find.text('من —'), findsOneWidget);
+      await expectArabicTwoLines(tester, '', '2027-12-31');
+      semantics.dispose();
+    });
+
+    testWidgets('TAQ-244: in English and Hindi the period is one line, start left of end, no arrows', (tester) async {
       for (final lang in ['en', 'hi']) {
         final backend = FakeTenantBackend()..leases = const [activeLease];
         await pump(tester, home(backend), locale: Locale(lang));
-        final finder = find.text(leasePeriodText(AppLocalizations(Locale(lang)), '2026-01-01', '2027-12-31'));
+        final loc = AppLocalizations(Locale(lang));
+        final finder = find.text(leasePeriodText(loc, '2026-01-01', '2027-12-31'));
         expect(finder, findsOneWidget, reason: lang);
+        expect(find.text(leasePeriodLines(loc, '2026-01-01', '2027-12-31').$1), findsNothing, reason: lang);
         final p = tester.renderObject<RenderParagraph>(finder);
         expect(paintedLeft(p, '2026-01-01'), lessThan(paintedLeft(p, '2027-12-31')), reason: lang);
+        final text = p.text.toPlainText();
+        if (lang == 'en') {
+          expect(text, allOf(contains('From'), contains(' to ')));
+        } else {
+          expect(text, allOf(contains('से'), contains('तक')));
+        }
+        expect(find.textContaining('→'), findsNothing);
+        expect(find.textContaining('←'), findsNothing);
       }
     });
 
