@@ -46,3 +46,10 @@ app.*.map.json
 
 # Firebase secrets
 # (firebase_options.dart is tracked to allow immediate compilation on new developer machines)
+
+# TAQ-252: the dev Android Firebase config is fetched at build time by tool/build_android_dev.sh.
+/android/app/src/dev/google-services.json
+
+# Patrol (TAQ-252)
+**/test_bundle.dart
+.patrol.env

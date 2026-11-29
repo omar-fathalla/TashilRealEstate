@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_real_estate/app_firebase_options.dart';
 import 'package:tashil_real_estate/firebase_options.dart';
@@ -35,7 +36,42 @@ void main() {
     }
   });
 
-  test('dev is web only; mobile builds do not fall back to prod', () {
+  test('TAQ-252: FIREBASE_ENV=dev on Android points at tashil-aqar-dev with the dev Android app', () {
+    final options = DevFirebaseOptions.forPlatform(
+      isWeb: false,
+      webApiKey: '',
+      platform: TargetPlatform.android,
+      androidApiKey: 'android-test-key',
+    );
+    expect(options.apiKey, 'android-test-key');
+    expect(options.projectId, 'tashil-aqar-dev');
+    expect(options.appId, '1:169661829655:android:03dad92a24d52b2a4c4252');
+    expect(options.appId, contains(':android:'));
+    expect(options.messagingSenderId, '169661829655');
+    expect(options.storageBucket, 'tashil-aqar-dev.firebasestorage.app');
+    expect(DevFirebaseOptions.androidPackageName, 'com.tashil.aqar.dev');
+    expect(options.projectId, isNot(DefaultFirebaseOptions.android.projectId));
+    expect(options.appId, isNot(DefaultFirebaseOptions.android.appId));
+    expect(options.messagingSenderId, isNot(DefaultFirebaseOptions.android.messagingSenderId));
+  });
+
+  test('TAQ-252: a dev Android build without the Android API key fails loudly instead of using prod', () {
+    for (final key in ['', '   ']) {
+      expect(
+        () => DevFirebaseOptions.forPlatform(isWeb: false, webApiKey: 'w', platform: TargetPlatform.android, androidApiKey: key),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('DEV_FIREBASE_ANDROID_API_KEY'))),
+      );
+    }
+  });
+
+  test('dev has no iOS or desktop app; those builds do not fall back to prod', () {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
+      expect(
+        () => DevFirebaseOptions.forPlatform(isWeb: false, webApiKey: 'k', platform: platform, androidApiKey: 'a'),
+        throwsUnsupportedError,
+        reason: platform.name,
+      );
+    }
     expect(() => DevFirebaseOptions.forPlatform(isWeb: false, webApiKey: 'k'), throwsUnsupportedError);
   });
 
