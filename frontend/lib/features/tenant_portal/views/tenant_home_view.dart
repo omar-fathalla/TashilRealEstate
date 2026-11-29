@@ -117,7 +117,7 @@ class _TenantHomeViewState extends State<TenantHomeView> {
         if (showTitle && lease.propertyTitle.isNotEmpty) TenantDetailRow(loc.tr('unit'), lease.propertyTitle),
         TenantDetailRow(loc.tr('monthlyRent'), formatMoney(context, lease.monthlyRent, lease.currencyCode)),
         if (lease.startDate.isNotEmpty || lease.endDate.isNotEmpty)
-          TenantDetailRow(loc.tr('leasePeriod'), leasePeriodText(lease.startDate, lease.endDate, Directionality.of(context))),
+          TenantDetailRow(loc.tr('leasePeriod'), leasePeriodText(loc, lease.startDate, lease.endDate)),
       ],
     );
   }

@@ -137,6 +137,16 @@ TenantHomeView home(FakeTenantBackend backend, {FakeRequestsBackend? requests, V
       onFindProperty: onFind,
     );
 
+/// Left edge of the painted glyph boxes of [part] inside [p] (TAQ-244).
+double paintedLeft(RenderParagraph p, String part) {
+  final text = p.text.toPlainText();
+  final i = text.indexOf(part);
+  expect(i, isNonNegative, reason: 'missing "$part"');
+  final boxes = p.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + part.length));
+  expect(boxes, isNotEmpty);
+  return boxes.map((b) => b.left).reduce((x, y) => x < y ? x : y);
+}
+
 void main() {
   group('models and service', () {
     test('leases read the new fields and the legacy rent fields, and hide drafts', () {
@@ -186,7 +196,8 @@ void main() {
       await pump(tester, home(backend));
       expect(find.text('Marina Apartment'), findsOneWidget);
       expect(find.textContaining('8,500'), findsOneWidget);
-      expect(find.text('\u20662026-01-01\u2069 → \u20662027-12-31\u2069'), findsOneWidget);
+      expect(find.text(leasePeriodText(AppLocalizations(const Locale('en')), '2026-01-01', '2027-12-31')), findsOneWidget);
+      expect(find.textContaining('From'), findsOneWidget);
       expect(find.textContaining('Karim'), findsNothing);
       expect(find.textContaining('Beverly'), findsNothing);
       expect(find.text('2026-11-01'), findsNothing);
@@ -374,30 +385,68 @@ void main() {
       expect(find.text('Secret Draft'), findsNothing);
     });
 
-    test('TAQ-244: lease period keeps start before end in both directions', () {
-      expect(leasePeriodText('2026-12-01', '2027-11-30', TextDirection.ltr), '\u20662026-12-01\u2069 → \u20662027-11-30\u2069');
-      expect(leasePeriodText('2026-12-01', '2027-11-30', TextDirection.rtl), '\u20662026-12-01\u2069 ← \u20662027-11-30\u2069');
-      expect(leasePeriodText('', '2027-11-30', TextDirection.rtl), '— ← \u20662027-11-30\u2069');
+    test('TAQ-244: lease period uses localized from/to words, start first, and no arrows', () {
+      for (final lang in ['ar', 'en', 'hi']) {
+        final text = leasePeriodText(AppLocalizations(Locale(lang)), '2026-12-01', '2027-11-30');
+        expect(text.indexOf('2026-12-01'), lessThan(text.indexOf('2027-11-30')), reason: lang);
+        expect(text, isNot(contains('→')), reason: lang);
+        expect(text, isNot(contains('←')), reason: lang);
+        expect(text, isNot(contains('{')), reason: lang);
+      }
+      final ar = leasePeriodText(AppLocalizations(const Locale('ar')), '2026-12-01', '2027-11-30');
+      expect(ar.indexOf('من'), lessThan(ar.indexOf('2026-12-01')));
+      expect(ar.indexOf('إلى'), allOf(greaterThan(ar.indexOf('2026-12-01')), lessThan(ar.indexOf('2027-11-30'))));
+      expect(leasePeriodText(AppLocalizations(const Locale('en')), '2026-12-01', '2027-11-30'), contains('From'));
+      expect(leasePeriodText(AppLocalizations(const Locale('ar')), '', '2027-11-30'), contains('—'));
     });
 
-    testWidgets('TAQ-244: in Arabic the offer and the active lease show start ← end, each date isolated LTR', (tester) async {
+    testWidgets('TAQ-244: start paints left of end in ar, en and hi, in both RTL and LTR', (tester) async {
+      for (final lang in ['ar', 'en', 'hi']) {
+        for (final dir in TextDirection.values) {
+          final text = leasePeriodText(AppLocalizations(Locale(lang)), '2026-12-01', '2027-11-30');
+          await tester.pumpWidget(Directionality(
+            textDirection: dir,
+            child: Center(child: SizedBox(width: 500, child: Text(text, textAlign: TextAlign.end))),
+          ));
+          final p = tester.renderObject<RenderParagraph>(find.text(text));
+          final reason = '$lang $dir';
+          expect(paintedLeft(p, '2026-12-01'), lessThan(paintedLeft(p, '2027-11-30')), reason: reason);
+          if (lang == 'ar') {
+            expect(paintedLeft(p, 'من'), lessThan(paintedLeft(p, '2026-12-01')), reason: reason);
+            expect(paintedLeft(p, 'إلى'), greaterThan(paintedLeft(p, '2026-12-01')), reason: reason);
+            expect(paintedLeft(p, 'إلى'), lessThan(paintedLeft(p, '2027-11-30')), reason: reason);
+          }
+        }
+      }
+    });
+
+    testWidgets('TAQ-244: in Arabic the offer and active lease rows read من start إلى end, start left of end', (tester) async {
       final backend = FakeTenantBackend()..leases = const [offer, activeLease];
       await pump(tester, home(backend), locale: const Locale('ar'));
-      expect(find.text('\u20662026-12-01\u2069 ← \u20662027-11-30\u2069'), findsOneWidget);
-      expect(find.text('\u20662026-01-01\u2069 ← \u20662027-12-31\u2069'), findsOneWidget);
+      final loc = AppLocalizations(const Locale('ar'));
+      for (final (start, end) in [('2026-12-01', '2027-11-30'), ('2026-01-01', '2027-12-31')]) {
+        final finder = find.text(leasePeriodText(loc, start, end));
+        expect(finder, findsOneWidget);
+        expect(find.ancestor(of: finder, matching: find.byType(TenantDetailRow)), findsOneWidget);
+        final p = tester.renderObject<RenderParagraph>(finder);
+        expect(paintedLeft(p, start), lessThan(paintedLeft(p, end)));
+        expect(paintedLeft(p, 'من'), lessThan(paintedLeft(p, start)));
+        expect(paintedLeft(p, 'إلى'), greaterThan(paintedLeft(p, start)));
+        expect(paintedLeft(p, 'إلى'), lessThan(paintedLeft(p, end)));
+      }
       expect(find.textContaining('→'), findsNothing);
-      expect(find.textContaining('2027-11-30 → 2026-12-01'), findsNothing);
+      expect(find.textContaining('←'), findsNothing);
     });
 
-    testWidgets('TAQ-244: in Arabic the period paints start date on the right, end date on the left', (tester) async {
-      final backend = FakeTenantBackend()..leases = const [activeLease];
-      await pump(tester, home(backend), locale: const Locale('ar'));
-      final finder = find.text('\u20662026-01-01\u2069 ← \u20662027-12-31\u2069');
-      final paragraph = tester.renderObject<RenderParagraph>(finder);
-      final text = paragraph.text.toPlainText();
-      final startBox = paragraph.getBoxesForSelection(TextSelection(baseOffset: text.indexOf('2026'), extentOffset: text.indexOf('2026') + 10)).first;
-      final endBox = paragraph.getBoxesForSelection(TextSelection(baseOffset: text.indexOf('2027'), extentOffset: text.indexOf('2027') + 10)).first;
-      expect(startBox.left, greaterThan(endBox.left));
+    testWidgets('TAQ-244: in English and Hindi the lease row paints start left of end', (tester) async {
+      for (final lang in ['en', 'hi']) {
+        final backend = FakeTenantBackend()..leases = const [activeLease];
+        await pump(tester, home(backend), locale: Locale(lang));
+        final finder = find.text(leasePeriodText(AppLocalizations(Locale(lang)), '2026-01-01', '2027-12-31'));
+        expect(finder, findsOneWidget, reason: lang);
+        final p = tester.renderObject<RenderParagraph>(finder);
+        expect(paintedLeft(p, '2026-01-01'), lessThan(paintedLeft(p, '2027-12-31')), reason: lang);
+      }
     });
 
     testWidgets('renders in Arabic and Hindi', (tester) async {

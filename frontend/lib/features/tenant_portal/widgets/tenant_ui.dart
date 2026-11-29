@@ -11,14 +11,22 @@ String formatMoney(BuildContext context, double amount, String currencyCode) {
   return '${CurrencyFormatter.formatAmount(amount, langCode: LocaleController.languageCode)} $word';
 }
 
-/// TAQ-244: a lease period that reads correctly in both directions: "start → end" in LTR and
-/// "start ← end" in RTL. Each date sits in a left-to-right isolate (U+2066 … U+2069), so the bidi
-/// algorithm can never swap the two dates or the digits inside one, and the arrow always points
-/// from the start date to the end date.
-String leasePeriodText(String start, String end, TextDirection direction) {
+/// TAQ-244: a lease period that always paints the start date to the left of the end date, with
+/// localized "from … to …" words so it cannot be read backwards: "من 2026-12-01 إلى 2027-11-30" in
+/// Arabic, "From 2026-12-01 to 2027-11-30" in English, "2026-12-01 से 2027-11-30 तक" in Hindi.
+///
+/// The whole phrase sits in a left-to-right isolate (U+2066 … U+2069) and each date in its own
+/// isolate, so an RTL paragraph cannot swap the dates or the digits inside one. Every space is
+/// wrapped in left-to-right marks (U+200E): without them the spaces and dates between two Arabic
+/// words would resolve right-to-left and the words would trade places with the start date.
+String leasePeriodText(AppLocalizations loc, String start, String end) {
   String isolate(String date) => date.isEmpty ? '—' : '\u2066$date\u2069';
-  final arrow = direction == TextDirection.rtl ? '←' : '→';
-  return '${isolate(start)} $arrow ${isolate(end)}';
+  final phrase = loc
+      .tr('leasePeriodRange')
+      .replaceAll(' ', '\u200E \u200E')
+      .replaceAll('{0}', isolate(start))
+      .replaceAll('{1}', isolate(end));
+  return '\u2066$phrase\u2069';
 }
 
 enum TenantTone { good, warn, bad, neutral }
