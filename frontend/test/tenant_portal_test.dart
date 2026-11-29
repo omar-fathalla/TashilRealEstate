@@ -213,6 +213,46 @@ void main() {
       expect(find.text('You have not applied to rent anything yet.'), findsOneWidget);
     });
 
+    testWidgets('TAQ-243: a tenant with an active lease and an offer still sees their viewings and applications with statuses', (tester) async {
+      final backend = FakeTenantBackend()..leases = const [offer, activeLease];
+      final requests = FakeRequestsBackend()
+        ..viewings = const [
+          ViewingRequestItem(id: 'v1', listingId: 'p3', status: 'confirmed', listingTitles: {'en': 'Downtown Studio'}, preferredDate: '2026-12-02', responseNote: 'See you at 5pm'),
+        ]
+        ..applications = const [
+          RentalApplicationItem(id: 'a1', listingId: 'p4', status: 'rejected', listingTitles: {'en': 'JLT Loft'}, responseNote: 'Already rented'),
+        ];
+      await pump(tester, home(backend, requests: requests));
+      expect(find.text('Palm Villa'), findsOneWidget);
+      expect(find.text('Marina Apartment'), findsOneWidget);
+      expect(find.text('Welcome to your tenant account'), findsNothing);
+      expect(find.text('Find a property'), findsNothing);
+      final loc = AppLocalizations(const Locale('en'));
+      expect(find.text(loc.tr('tnMyViewings')), findsOneWidget);
+      expect(find.text(loc.tr('tnMyApplications')), findsOneWidget);
+      expect(find.text('Downtown Studio'), findsOneWidget);
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(find.text('See you at 5pm'), findsOneWidget);
+      expect(find.text('JLT Loft'), findsOneWidget);
+      expect(find.text(loc.tr('rqStatus_rejected')), findsOneWidget);
+      expect(find.text('Already rented'), findsOneWidget);
+    });
+
+    testWidgets('TAQ-243: a tenant with only an active lease and nothing sent sees the empty request hints', (tester) async {
+      final backend = FakeTenantBackend()..leases = const [activeLease];
+      await pump(tester, home(backend));
+      expect(find.text('You have not requested any viewings yet.'), findsOneWidget);
+      expect(find.text('You have not applied to rent anything yet.'), findsOneWidget);
+    });
+
+    testWidgets('TAQ-243: same in Arabic for a tenant with an offer', (tester) async {
+      final backend = FakeTenantBackend()..leases = const [offer];
+      await pump(tester, home(backend), locale: const Locale('ar'));
+      final loc = AppLocalizations(const Locale('ar'));
+      expect(find.text(loc.tr('tnMyViewings')), findsOneWidget);
+      expect(find.text(loc.tr('tnMyApplications')), findsOneWidget);
+    });
+
     testWidgets('a lease offer can be approved after confirming', (tester) async {
       final backend = FakeTenantBackend()..leases = const [offer];
       await pump(tester, home(backend));
