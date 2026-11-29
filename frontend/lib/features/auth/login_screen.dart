@@ -41,6 +41,12 @@ String postLoginDestination({required String role, String? redirect, bool hasDra
   return RouteAccess.homeFor(role);
 }
 
+/// TAQ-242: the role to write for an account that has no role claim and no profile role: the
+/// self-service role the person explicitly picked, or null to write none. Never a default, and
+/// never AgencyAdmin, Admin or SuperAdmin (those come only from setUserRole custom claims).
+String? selfServiceRoleToAssign(String? pickedRole) =>
+    pickedRole != null && TrustedRole.selfServiceRoles.contains(pickedRole) ? pickedRole : null;
+
 enum AuthMethod {
   google,
   apple,
@@ -68,7 +74,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   static const selfServiceRoles = TrustedRole.selfServiceRoles;
 
   AuthMethod _selectedAuthMethod = AuthMethod.email;
-  String _selectedRole = 'Owner';
+
+  /// The self-service role the person picked for a new account. Null until they tap one: no role
+  /// is ever pre-selected or written on their behalf (TAQ-242).
+  String? _selectedRole;
   bool _isSignUpMode = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -150,14 +159,22 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   /// [fullName] is the name typed at email sign-up: the [user]'s displayName is not reloaded
   /// after updateDisplayName, so it would still be empty here (TAQ-172).
-  Future<void> _handlePostAuthNavigation(User user, String role, {String? fullName}) async {
+  ///
+  /// [pickedRole] is the self-service role the person explicitly chose for a new account, or null.
+  /// TAQ-242: an account with no role claim and no profile role gets a role only from that explicit
+  /// choice. Without one it stays role-less (public marketplace and public AI tools only) instead
+  /// of silently becoming an Owner, which the mirrorSelfServiceRole trigger would then make a claim.
+  Future<void> _handlePostAuthNavigation(User user, String? pickedRole, {String? fullName}) async {
     final uid = user.uid;
     final photoUrl = UserAvatarUtils.getPhotoUrl(user);
     final claimRole = await TrustedRole.claimRole(user);
     String? profileRole = claimRole == null ? await _firestoreService.getUserRole(uid) : null;
+    final roleToWrite = (claimRole == null && (profileRole == null || profileRole.isEmpty))
+        ? selfServiceRoleToAssign(pickedRole)
+        : null;
 
-    if (claimRole == null && (profileRole == null || profileRole.isEmpty)) {
-      profileRole = selfServiceRoles.contains(role) ? role : 'Owner';
+    if (roleToWrite != null) {
+      profileRole = roleToWrite;
       await _firestoreService.setUserRole(
         uid: uid,
         email: user.email ?? 'user@tashil.com',
@@ -206,6 +223,14 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       );
       return;
     }
+    // TAQ-242: a new account needs an explicit role choice; nothing is pre-selected.
+    if (_isSignUpMode && selfServiceRoleToAssign(_selectedRole) == null) {
+      TashilSnackBar.showWarning(
+        context: context,
+        message: loc.tr('selectRoleToSignUp'),
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
     try {
@@ -220,7 +245,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       }
 
       if (creds?.user != null) {
-        await _handlePostAuthNavigation(creds!.user!, _selectedRole, fullName: _isSignUpMode ? name : null);
+        // Signing in to an existing account never assigns a role, whatever chip was last tapped.
+        await _handlePostAuthNavigation(
+          creds!.user!,
+          _isSignUpMode ? _selectedRole : null,
+          fullName: _isSignUpMode ? name : null,
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -500,18 +530,29 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                               ),
                               const SizedBox(height: 22),
 
-                              // 2. Role Selector (Official TashilConnectedButtonGroup)
-                              Text(
-                                loc.tr('selectAccountRoleTitle'),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.onSurface,
+                              // 2. Role Selector (Official TashilConnectedButtonGroup).
+                              // TAQ-242: only where it can create an account. Email sign-in never
+                              // assigns a role, so the picker is hidden there.
+                              if (_showsRolePicker) ...[
+                                Text(
+                                  loc.tr('selectAccountRoleTitle'),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              _buildRoleConnectedGroup(loc, colorScheme),
-                              const SizedBox(height: 18),
+                                const SizedBox(height: 8),
+                                _buildRoleConnectedGroup(loc, colorScheme),
+                                if (_selectedAuthMethod != AuthMethod.email) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    loc.tr('roleChoiceNewAccountsHint'),
+                                    style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                                const SizedBox(height: 18),
+                              ],
 
                               // 3. Auth Method Selector (Official TashilConnectedButtonGroup)
                               _buildAuthMethodConnectedGroup(loc, colorScheme),
@@ -576,6 +617,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       },
     );
   }
+
+  /// The role picker shows for email sign-up and for Google, Apple and phone (which create the
+  /// account on first use). It is hidden for email sign-in.
+  bool get _showsRolePicker => _isSignUpMode || _selectedAuthMethod != AuthMethod.email;
 
   // --- CONNECTED BUTTON GROUPS ---
 
