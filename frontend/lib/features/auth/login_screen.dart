@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
@@ -177,6 +178,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     await UserProfileService().loadProfile();
 
     if (!mounted) return;
+    _releaseCredentialFields();
 
     String? redirect;
     try {
@@ -187,6 +189,15 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       redirect: redirect,
       hasDraft: PropertyDraftCacheService().hasDraft(),
     ));
+  }
+
+  /// TAQ-247: on the web the engine keeps hidden copies of autofill fields in
+  /// the DOM until the autofill context finishes. Finish it (so the browser
+  /// can still offer to save the login) and clear the password before leaving
+  /// the login screen, so no copy of the password outlives sign-in.
+  void _releaseCredentialFields() {
+    TextInput.finishAutofillContext();
+    _passwordController.clear();
   }
 
   // TAQ-25: an account with an authenticator app finishes sign-in with its 6-digit code.
@@ -875,14 +886,37 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   // --- EMAIL & PASSWORD FORM ---
   Widget _buildEmailPasswordForm(AppLocalizations loc, ColorScheme colorScheme) {
-    return Column(
-      children: [
-        if (_isSignUpMode) ...[
+    // TAQ-247: one autofill group with real hints, so the password's hidden
+    // autofill input is type=password and the group is finished on dispose.
+    return AutofillGroup(
+      child: Column(
+        children: [
+          if (_isSignUpMode) ...[
+            TextField(
+              controller: _nameController,
+              autofillHints: const [AutofillHints.name],
+              decoration: InputDecoration(
+                labelText: loc.tr('fullNameLabel'),
+                prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                filled: true,
+                fillColor: colorScheme.surfaceContainerLow,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           TextField(
-            controller: _nameController,
+            key: const ValueKey('loginEmailField'),
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email, AutofillHints.username],
             decoration: InputDecoration(
-              labelText: loc.tr('fullNameLabel'),
-              prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+              labelText: loc.tr('email'),
+              prefixIcon: const Icon(Icons.email_outlined, size: 18),
               filled: true,
               fillColor: colorScheme.surfaceContainerLow,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -893,70 +927,56 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             ),
           ),
           const SizedBox(height: 12),
-        ],
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(
-            labelText: loc.tr('email'),
-            prefixIcon: const Icon(Icons.email_outlined, size: 18),
-            filled: true,
-            fillColor: colorScheme.surfaceContainerLow,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.primary, width: 2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          decoration: InputDecoration(
-            labelText: loc.tr('password'),
-            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                size: 18,
-                color: colorScheme.onSurfaceVariant,
+          TextField(
+            key: const ValueKey('loginPasswordField'),
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            autofillHints: [_isSignUpMode ? AutofillHints.newPassword : AutofillHints.password],
+            decoration: InputDecoration(
+              labelText: loc.tr('password'),
+              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
               ),
-              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-            ),
-            filled: true,
-            fillColor: colorScheme.surfaceContainerLow,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.primary, width: 2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 18),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: TashilButton(
-            onPressed: _isLoading ? null : () => _handleEmailAuth(loc),
-            icon: _isSignUpMode ? Icons.person_add_rounded : Icons.login_rounded,
-            label: _isSignUpMode ? loc.tr('createAccountBtn') : loc.tr('signIn'),
-            isLoading: _isLoading,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextButton(
-          onPressed: () => setState(() => _isSignUpMode = !_isSignUpMode),
-          child: Text(
-            _isSignUpMode ? loc.tr('alreadyHaveAccountSignIn') : loc.tr('dontHaveAccountSignUp'),
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.primary,
+              filled: true,
+              fillColor: colorScheme.surfaceContainerLow,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colorScheme.primary, width: 2),
+              ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: TashilButton(
+              onPressed: _isLoading ? null : () => _handleEmailAuth(loc),
+              icon: _isSignUpMode ? Icons.person_add_rounded : Icons.login_rounded,
+              label: _isSignUpMode ? loc.tr('createAccountBtn') : loc.tr('signIn'),
+              isLoading: _isLoading,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () => setState(() => _isSignUpMode = !_isSignUpMode),
+            child: Text(
+              _isSignUpMode ? loc.tr('alreadyHaveAccountSignIn') : loc.tr('dontHaveAccountSignUp'),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
