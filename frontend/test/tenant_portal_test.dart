@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ import 'package:tashil_real_estate/features/requests/services/requests_service.d
 import 'package:tashil_real_estate/features/tenant_portal/models/tenant_models.dart';
 import 'package:tashil_real_estate/features/tenant_portal/services/tenant_lease_service.dart';
 import 'package:tashil_real_estate/features/tenant_portal/views/tenant_home_view.dart';
+import 'package:tashil_real_estate/features/tenant_portal/widgets/tenant_ui.dart';
 import 'package:tashil_real_estate/features/tenant_portal/views/tenant_notifications_view.dart';
 import 'package:tashil_real_estate/features/tenant_portal/views/tenant_payments_view.dart';
 import 'package:tashil_real_estate/features/rent_collection/widgets/tenant_checkout_dialog.dart';
@@ -184,7 +186,7 @@ void main() {
       await pump(tester, home(backend));
       expect(find.text('Marina Apartment'), findsOneWidget);
       expect(find.textContaining('8,500'), findsOneWidget);
-      expect(find.text('2026-01-01 → 2027-12-31'), findsOneWidget);
+      expect(find.text('\u20662026-01-01\u2069 → \u20662027-12-31\u2069'), findsOneWidget);
       expect(find.textContaining('Karim'), findsNothing);
       expect(find.textContaining('Beverly'), findsNothing);
       expect(find.text('2026-11-01'), findsNothing);
@@ -330,6 +332,32 @@ void main() {
       expect(find.text('Old Flat'), findsOneWidget);
       expect(find.text('Expired'), findsOneWidget);
       expect(find.text('Secret Draft'), findsNothing);
+    });
+
+    test('TAQ-244: lease period keeps start before end in both directions', () {
+      expect(leasePeriodText('2026-12-01', '2027-11-30', TextDirection.ltr), '\u20662026-12-01\u2069 → \u20662027-11-30\u2069');
+      expect(leasePeriodText('2026-12-01', '2027-11-30', TextDirection.rtl), '\u20662026-12-01\u2069 ← \u20662027-11-30\u2069');
+      expect(leasePeriodText('', '2027-11-30', TextDirection.rtl), '— ← \u20662027-11-30\u2069');
+    });
+
+    testWidgets('TAQ-244: in Arabic the offer and the active lease show start ← end, each date isolated LTR', (tester) async {
+      final backend = FakeTenantBackend()..leases = const [offer, activeLease];
+      await pump(tester, home(backend), locale: const Locale('ar'));
+      expect(find.text('\u20662026-12-01\u2069 ← \u20662027-11-30\u2069'), findsOneWidget);
+      expect(find.text('\u20662026-01-01\u2069 ← \u20662027-12-31\u2069'), findsOneWidget);
+      expect(find.textContaining('→'), findsNothing);
+      expect(find.textContaining('2027-11-30 → 2026-12-01'), findsNothing);
+    });
+
+    testWidgets('TAQ-244: in Arabic the period paints start date on the right, end date on the left', (tester) async {
+      final backend = FakeTenantBackend()..leases = const [activeLease];
+      await pump(tester, home(backend), locale: const Locale('ar'));
+      final finder = find.text('\u20662026-01-01\u2069 ← \u20662027-12-31\u2069');
+      final paragraph = tester.renderObject<RenderParagraph>(finder);
+      final text = paragraph.text.toPlainText();
+      final startBox = paragraph.getBoxesForSelection(TextSelection(baseOffset: text.indexOf('2026'), extentOffset: text.indexOf('2026') + 10)).first;
+      final endBox = paragraph.getBoxesForSelection(TextSelection(baseOffset: text.indexOf('2027'), extentOffset: text.indexOf('2027') + 10)).first;
+      expect(startBox.left, greaterThan(endBox.left));
     });
 
     testWidgets('renders in Arabic and Hindi', (tester) async {

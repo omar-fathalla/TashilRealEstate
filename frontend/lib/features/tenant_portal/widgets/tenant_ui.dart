@@ -11,6 +11,16 @@ String formatMoney(BuildContext context, double amount, String currencyCode) {
   return '${CurrencyFormatter.formatAmount(amount, langCode: LocaleController.languageCode)} $word';
 }
 
+/// TAQ-244: a lease period that reads correctly in both directions: "start → end" in LTR and
+/// "start ← end" in RTL. Each date sits in a left-to-right isolate (U+2066 … U+2069), so the bidi
+/// algorithm can never swap the two dates or the digits inside one, and the arrow always points
+/// from the start date to the end date.
+String leasePeriodText(String start, String end, TextDirection direction) {
+  String isolate(String date) => date.isEmpty ? '—' : '\u2066$date\u2069';
+  final arrow = direction == TextDirection.rtl ? '←' : '→';
+  return '${isolate(start)} $arrow ${isolate(end)}';
+}
+
 enum TenantTone { good, warn, bad, neutral }
 
 class TenantChip extends StatelessWidget {
