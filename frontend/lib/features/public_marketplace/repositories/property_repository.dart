@@ -94,6 +94,14 @@ class PropertyRepository {
     addProperty(property);
   }
 
+  /// Drops a deleted property from the local cache (TAQ-245).
+  void removeProperty(String propertyId) {
+    for (final list in _countryCache.values) {
+      list.removeWhere((p) => p.id == propertyId);
+    }
+    updatesNotifier.value++;
+  }
+
   /// Paginated and filtered property query
   PaginatedResult queryProperties({
     required String countryCode,

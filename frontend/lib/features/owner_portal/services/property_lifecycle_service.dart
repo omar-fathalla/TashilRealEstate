@@ -18,6 +18,9 @@ class PropertyLifecycleService {
       return null;
     }
   }
+  @visibleForTesting
+  set firestoreServiceForTesting(FirestoreService? service) => _firestoreServiceInstance = service;
+
   StreamSubscription<List<ManagedPropertyModel>>? _cloudSubscription;
   String? _activeOwnerId;
 
@@ -713,6 +716,19 @@ class PropertyLifecycleService {
     } catch (e) {
       debugPrint('Firestore update note (safe in test/offline): $e');
     }
+  }
+
+  /// Deletes a property from the owner's tree (TAQ-245). The backend sync trigger
+  /// then removes its public marketplace copy. Throws when the delete fails, and
+  /// only removes the property locally after the delete succeeded. Callers must
+  /// check first that the property is not rented and has no live lease.
+  Future<void> deleteProperty(String propertyId) async {
+    if (!isMockPropertyId(propertyId)) {
+      final service = _firestoreService;
+      if (service == null) throw StateError('Firestore is not available');
+      await service.deleteOwnerProperty(ownerId: currentOwnerId, propertyId: propertyId);
+    }
+    propertiesNotifier.value = propertiesNotifier.value.where((p) => p.id != propertyId).toList();
   }
 
   /// Sets (or, with null, clears) what the owner says a property is worth (TAQ-164).
