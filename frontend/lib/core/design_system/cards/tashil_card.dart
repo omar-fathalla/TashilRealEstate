@@ -255,8 +255,14 @@ class _TashilCardState extends State<TashilCard> {
 
     final bool isActionable = widget.onTap != null || widget.enableHoverAnimation;
 
-    // Wrap with M3 State Layer overlay
-    if (stateLayerOpacity > 0.0 && (isActionable || widget.isHovered == true || widget.isFocused == true || widget.isDragged)) {
+    // Wrap with M3 State Layer overlay.
+    // TAQ-246: the Stack must not depend on the hover/focus/press state. When
+    // it was added only while the layer was visible, every hover change gave
+    // the child a new parent type, so Flutter disposed and recreated all of
+    // the card's stateful descendants (form fields, the photo uploader) and
+    // any dialog they had open lost its context. A resting layer is
+    // transparent instead.
+    if (isActionable || widget.isHovered == true || widget.isFocused == true || widget.isDragged) {
       content = Stack(
         children: [
           content,

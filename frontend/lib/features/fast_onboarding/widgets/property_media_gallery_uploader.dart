@@ -48,40 +48,36 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
     }
   }
 
-  void _showAddUrlDialog(AppLocalizations loc) {
+  Future<void> _showAddUrlDialog(AppLocalizations loc) async {
     if (widget.photoUrls.length >= widget.maxPhotos) return;
-    final controller = TextEditingController();
-    TashilAlertDialog.show(
+    // TAQ-246: the dialog lives on the root navigator. Pop it through that
+    // navigator and add the photo only after it has closed, so the actions
+    // never depend on this State's context still being mounted.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    var typed = '';
+    final url = await TashilAlertDialog.show<String>(
       context: context,
       iconData: Icons.add_link_rounded,
       title: loc.tr('enterImageUrlDialogTitle'),
-      content: TextField(
-        controller: controller,
-        decoration: InputDecoration(
-          hintText: loc.tr('imageUrlInputHint'),
-          prefixIcon: const Icon(Icons.link_rounded),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        keyboardType: TextInputType.url,
+      content: _ImageUrlField(
+        hintText: loc.tr('imageUrlInputHint'),
+        onChanged: (value) => typed = value,
+        onSubmitted: (value) => navigator.pop(value.trim()),
       ),
       actions: [
         TashilButton.text(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => navigator.pop(),
           label: loc.tr('cancelBtn'),
         ),
         TashilButton(
-          onPressed: () {
-            final text = controller.text.trim();
-            if (text.isNotEmpty && !widget.photoUrls.contains(text) && widget.photoUrls.length < widget.maxPhotos) {
-              final updated = List<String>.from(widget.photoUrls)..add(text);
-              widget.onPhotosChanged(updated);
-            }
-            Navigator.of(context).pop();
-          },
+          onPressed: () => navigator.pop(typed.trim()),
           label: loc.tr('confirmAddBtn'),
         ),
       ],
     );
+    if (!mounted || url == null) return;
+    final updated = addPhotoUrl(widget.photoUrls, url, maxPhotos: widget.maxPhotos);
+    if (updated != null) widget.onPhotosChanged(updated);
   }
 
   void _removePhoto(int index) {
@@ -479,5 +475,58 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
           end: const Offset(1, 1),
           curve: Curves.easeOutBack,
         );
+  }
+}
+
+/// Returns [current] with [url] appended, or null when [url] is empty, already
+/// in the list, or the list is full (TAQ-246).
+@visibleForTesting
+List<String>? addPhotoUrl(List<String> current, String url, {required int maxPhotos}) {
+  final text = url.trim();
+  if (text.isEmpty || current.contains(text) || current.length >= maxPhotos) return null;
+  return List<String>.from(current)..add(text);
+}
+
+/// URL input that owns and disposes its controller, so the controller lives
+/// exactly as long as the dialog's text field, including its exit animation.
+class _ImageUrlField extends StatefulWidget {
+  const _ImageUrlField({
+    required this.hintText,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final String hintText;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  State<_ImageUrlField> createState() => _ImageUrlFieldState();
+}
+
+class _ImageUrlFieldState extends State<_ImageUrlField> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: const ValueKey('imageUrlField'),
+      controller: _controller,
+      autofocus: true,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      decoration: InputDecoration(
+        hintText: widget.hintText,
+        prefixIcon: const Icon(Icons.link_rounded),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      keyboardType: TextInputType.url,
+    );
   }
 }
