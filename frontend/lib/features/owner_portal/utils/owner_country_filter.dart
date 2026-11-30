@@ -9,3 +9,12 @@ bool hasPropertiesInOtherCountry(
 ) {
   return all.isNotEmpty && all.every((p) => p.countryCode != countryCode);
 }
+
+/// True when at least one property is saved under a country other than [countryCode] (TAQ-271),
+/// so country-scoped figures need a note that they don't cover everything.
+bool hasPropertiesOutsideCountry(
+  List<ManagedPropertyModel> all,
+  String countryCode,
+) {
+  return all.any((p) => p.countryCode != countryCode);
+}
