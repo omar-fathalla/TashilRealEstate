@@ -7,7 +7,8 @@ abstract class MaintenanceBackend {
   String? get currentUserId;
   Future<String> currentAgencyId();
   Stream<List<MaintenanceTicket>> watch(String field, String value);
-  Future<ActiveLeaseRef?> activeLeaseFor(String tenantUid);
+  /// All active leases where [tenantUid] is the tenant (TAQ-264: a tenant may rent several units).
+  Future<List<ActiveLeaseRef>> activeLeasesFor(String tenantUid);
   Future<void> create(Map<String, dynamic> data);
   Future<void> update(String id, Map<String, dynamic> data);
 }
@@ -34,12 +35,12 @@ class FirebaseMaintenanceBackend implements MaintenanceBackend {
   }
 
   @override
-  Future<ActiveLeaseRef?> activeLeaseFor(String tenantUid) async {
+  Future<List<ActiveLeaseRef>> activeLeasesFor(String tenantUid) async {
     final snap = await FirebaseFirestore.instance.collection('Leases').where('tenant_id', isEqualTo: tenantUid).get();
-    for (final doc in snap.docs) {
-      if (doc.data()['status'] == 'active') return ActiveLeaseRef.fromMap(doc.id, doc.data());
-    }
-    return null;
+    return [
+      for (final doc in snap.docs)
+        if (doc.data()['status'] == 'active') ActiveLeaseRef.fromMap(doc.id, doc.data()),
+    ];
   }
 
   @override
@@ -101,20 +102,30 @@ class MaintenanceService {
     yield* backend.watch('owner_id', uid);
   }
 
-  Future<ActiveLeaseRef?> activeLease() async {
+  Future<List<ActiveLeaseRef>> activeLeases() async {
     final uid = backend.currentUserId;
-    return uid == null ? null : backend.activeLeaseFor(uid);
+    if (uid == null) return const [];
+    return backend.activeLeasesFor(uid);
   }
 
-  /// Creates a request on the tenant's active lease. Throws [NoActiveLeaseException] when there is none.
+  Future<ActiveLeaseRef?> activeLease() async {
+    final leases = await activeLeases();
+    return leases.isEmpty ? null : leases.first;
+  }
+
+  /// Creates a request on one of the tenant's active leases: [leaseId] when given (TAQ-264), otherwise
+  /// the only one. Throws [NoActiveLeaseException] when there is no such active lease.
   Future<void> create({
     required String title,
     String description = '',
     String category = 'other',
     List<String> photos = const [],
+    String? leaseId,
   }) async {
     final uid = backend.currentUserId;
-    final lease = await activeLease();
+    final leases = await activeLeases();
+    final matching = leaseId == null ? leases : leases.where((l) => l.id == leaseId).toList();
+    final lease = matching.isEmpty ? null : matching.first;
     if (uid == null || lease == null) throw const NoActiveLeaseException();
     await backend.create({
       'lease_id': lease.id,
@@ -131,6 +142,9 @@ class MaintenanceService {
       'status': 'pending',
     });
   }
+
+  /// TAQ-264: the tenant withdraws a pending request. firestore.rules allow only pending -> cancelled.
+  Future<void> cancel(String id) => backend.update(id, {'status': 'cancelled'});
 
   Future<void> setStatus(String id, String status, {String? note}) {
     return backend.update(id, {
