@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/listing_content.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/services/firestore_service.dart';
@@ -389,12 +390,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         countryCode: _draft.countryCode,
       );
 
-      final titleAr = _draft.titleAr.trim().isNotEmpty
-          ? _draft.titleAr.trim()
-          : '${loc.tr('propTypeApartment')} ${_draft.district} ${_draft.city}';
-      final descAr = _draft.descriptionAr.trim().isNotEmpty
-          ? _draft.descriptionAr.trim()
-          : 'وحدة عقارية مميزة للإيجار في ${_draft.district}، ${_draft.city} بمساحة ${_draft.areaSqm}م² وتضم ${_draft.bedrooms} غرف نوم و${_draft.bathrooms} حمامات.';
+      // TAQ-269: publish the owner's own text and selections (see ListingContent).
+      final content = ListingContent.fromDraft(_draft, loc);
       final locationAr = '${_draft.district}، ${_draft.city}';
 
       // 1. Add to Owner's Managed Properties (شاشة عقاراتي)
@@ -402,16 +399,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         id: propId,
         countryCode: _draft.countryCode,
         currencyCode: _draft.currency,
-        titles: {
-          'ar': titleAr,
-          'en': _draft.titleEn.isNotEmpty ? _draft.titleEn : titleAr,
-          'hi': _draft.titleHi.isNotEmpty ? _draft.titleHi : titleAr,
-        },
-        descriptions: {
-          'ar': descAr,
-          'en': _draft.descriptionEn.isNotEmpty ? _draft.descriptionEn : descAr,
-          'hi': _draft.descriptionHi.isNotEmpty ? _draft.descriptionHi : descAr,
-        },
+        titles: content.titles,
+        descriptions: content.descriptions,
         locations: {
           'ar': locationAr,
           'en': locationAr,
@@ -430,6 +419,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         isPublished: true,
         rentalStatus: PropertyRentalStatus.available,
         installments: const [],
+        isFurnished: content.isFurnished,
+        amenitiesMap: content.amenities,
       );
 
       // 2. Add to Public Marketplace (السوق العقاري العام)
@@ -437,16 +428,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         id: propId,
         countryCode: _draft.countryCode,
         currencyCode: _draft.currency,
-        titles: {
-          'ar': titleAr,
-          'en': _draft.titleEn.isNotEmpty ? _draft.titleEn : titleAr,
-          'hi': _draft.titleHi.isNotEmpty ? _draft.titleHi : titleAr,
-        },
-        descriptions: {
-          'ar': descAr,
-          'en': _draft.descriptionEn.isNotEmpty ? _draft.descriptionEn : descAr,
-          'hi': _draft.descriptionHi.isNotEmpty ? _draft.descriptionHi : descAr,
-        },
+        titles: content.titles,
+        descriptions: content.descriptions,
         propertyTypeCode: _draft.propertyType,
         locations: {
           'ar': locationAr,
@@ -459,42 +442,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         bathrooms: _draft.bathrooms,
         areaSqM: _draft.areaSqm.toDouble(),
         imageUrls: List<String>.from(_draft.photoUrls),
-        amenitiesMap: {
-          'ar': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'مفروش بالكامل',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'نصف مفروش',
-            if (_draft.hasCentralAc) 'تكييف مركزي',
-            if (_draft.hasParking) 'موقف سيارات خاص',
-            if (_draft.hasSecurity) 'حراسة وأمن 24/7',
-            if (_draft.hasBalconyView) 'شرفة / إطلالة مميزة',
-            if (_draft.hasPoolGym) 'مسبح ونادٍ رياضي',
-            if (_draft.isPetFriendly) 'السماح بالحيوانات الأليفة',
-          ],
-          'en': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'Fully Furnished',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'Semi Furnished',
-            if (_draft.hasCentralAc) 'Central A/C',
-            if (_draft.hasParking) 'Private Parking',
-            if (_draft.hasSecurity) '24/7 Security',
-            if (_draft.hasBalconyView) 'Balcony View',
-            if (_draft.hasPoolGym) 'Pool & Gym',
-            if (_draft.isPetFriendly) 'Pet Friendly',
-          ],
-          'hi': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'पूरी तरह सुसज्जित',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'अर्ध-सुसज्जित',
-            if (_draft.hasCentralAc) 'केंद्रीय एसी',
-            if (_draft.hasParking) 'निजी पार्किंग',
-            if (_draft.hasSecurity) '24/7 सुरक्षा',
-            if (_draft.hasBalconyView) 'बालकनी दृश्य',
-            if (_draft.hasPoolGym) 'पूल और जिम',
-            if (_draft.isPetFriendly) 'पालतू जानवरों के अनुकूल',
-          ],
-        },
-        isFurnished: _draft.furnishingStatus != FurnishingStatus.unfurnished,
+        amenitiesMap: content.amenities,
+        isFurnished: content.isFurnished,
         isFeatured: true,
         agencyNames: PropertyItem.platformAgencyNames,
-        rating: 5.0,
+        // TAQ-269: a new listing has no reviews, so it shows no rating.
+        rating: 0,
       );
       // 3. Persist to Owner's dedicated Firestore tree first; local lists change only once it is saved.
       final ownerId = PropertyLifecycleService().currentOwnerId;
@@ -1144,7 +1097,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                             contentPadding: const EdgeInsets.all(12),
                           ),
                           validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                          onChanged: (v) => _draft.descriptionAr = v,
+                          // TAQ-269: once the owner edits the text, that text is what every language publishes;
+            // a hidden AI copy in another language no longer goes out under the owner's name.
+            onChanged: (v) {
+              _draft.descriptionAr = v;
+              _draft.descriptionEn = '';
+              _draft.descriptionHi = '';
+            },
                         ),
                       ],
                     ),
