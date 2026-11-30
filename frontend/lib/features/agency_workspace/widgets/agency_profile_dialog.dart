@@ -79,6 +79,27 @@ class AgencyProfileDialog extends StatelessWidget {
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onSurfaceVariant),
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (identity.licenceStatusKey != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  identity.licenceStatus == 'verified' ? Icons.verified_outlined : Icons.schedule_outlined,
+                                  size: 14,
+                                  color: identity.licenceStatus == 'rejected' ? scheme.error : scheme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    loc.tr(identity.licenceStatusKey!),
+                                    key: const ValueKey('agency-profile-licence'),
+                                    style: TextStyle(fontSize: 12, color: identity.licenceStatus == 'rejected' ? scheme.error : scheme.onSurfaceVariant),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),

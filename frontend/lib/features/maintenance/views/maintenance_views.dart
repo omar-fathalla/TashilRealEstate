@@ -201,6 +201,24 @@ class _MaintenanceManagerViewState extends State<MaintenanceManagerView> {
 
   Future<void> _setStatus(MaintenanceTicket ticket, String status) async {
     final loc = AppLocalizations.of(context);
+    // TAQ-272: the tenant sees these changes, so they are confirmed first.
+    final confirmKey = switch (status) {
+      'in_progress' => 'mtConfirmStartBody',
+      'resolved' => 'mtConfirmResolvedBody',
+      _ => null,
+    };
+    if (confirmKey != null) {
+      final label = loc.tr(status == 'resolved' ? 'mtMarkResolved' : 'mtMarkInProgress');
+      final ok = await TashilAlertDialog.showConfirmation(
+        context: context,
+        title: label,
+        message: loc.tr(confirmKey),
+        confirmLabel: label,
+        cancelLabel: loc.tr('close'),
+        icon: status == 'resolved' ? Icons.check_circle_outline : Icons.build_outlined,
+      );
+      if (!ok || !mounted) return;
+    }
     setState(() => _busy.add(ticket.id));
     try {
       await _service.setStatus(ticket.id, status);

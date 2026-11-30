@@ -442,7 +442,11 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
           displayName: identity.personName.isEmpty ? loc.tr('agencyWorkspace') : identity.personName,
           roleSubtitle: identity.isAgent
               ? (agencyName.isEmpty ? loc.tr('roleAgencyAgent') : '$agencyName · ${loc.tr('roleAgencyAgent')}')
-              : (agencyName.isEmpty ? loc.tr('roleAgency') : agencyName),
+              : [
+                  agencyName.isEmpty ? loc.tr('roleAgency') : agencyName,
+                  // TAQ-272: the admin sees where the licence review stands.
+                  if (identity.licenceStatusKey != null) loc.tr(identity.licenceStatusKey!),
+                ].join(' · '),
           isCollapsed: false,
           onTap: onTap,
         );
