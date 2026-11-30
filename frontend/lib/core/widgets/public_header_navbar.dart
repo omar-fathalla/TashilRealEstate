@@ -298,16 +298,19 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                   ),
                 ),
                 const SizedBox(height: 12),
-                TashilButton(
-                  width: double.infinity,
-                  onPressed: () {
-                    Navigator.pop(modalContext);
-                    _navigateSafely(context, info.dashboardRoute);
-                  },
-                  icon: Icons.dashboard_rounded,
-                  label: loc.tr('backToDashboard'),
-                  height: 44,
-                ),
+                // TAQ-273: roles whose home is the marketplace (investor) have no dashboard to go back to.
+                if (info.hasDashboard)
+                  TashilButton(
+                    key: const ValueKey('accountSheetDashboard'),
+                    width: double.infinity,
+                    onPressed: () {
+                      Navigator.pop(modalContext);
+                      _navigateSafely(context, info.dashboardRoute);
+                    },
+                    icon: Icons.dashboard_rounded,
+                    label: loc.tr('backToDashboard'),
+                    height: 44,
+                  ),
                 const SizedBox(height: 8),
                 TashilButton.outlined(
                   width: double.infinity,
@@ -629,8 +632,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           ),
           PopupMenuDivider(height: 1),
 
-          // 2. Return to Dashboard
-          PopupMenuItem<String>(
+          // 2. Return to Dashboard (TAQ-273: not for roles without one)
+          if (info.hasDashboard) PopupMenuItem<String>(
             value: 'dashboard',
             child: Row(
               children: [
@@ -648,7 +651,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
             ),
           ),
 
-          PopupMenuDivider(height: 1),
+          if (info.hasDashboard) PopupMenuDivider(height: 1),
 
           // 3. Logout
           PopupMenuItem<String>(
@@ -697,12 +700,12 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
   }
 
   @visibleForTesting
-  static ({String displayName, String roleTitle, String dashboardRoute}) debugResolveUserInfo(
+  static ({String displayName, String roleTitle, String dashboardRoute, bool hasDashboard}) debugResolveUserInfo(
     User user,
     AppLocalizations loc,
   ) {
     final info = _resolveUserInfo(user, loc);
-    return (displayName: info.displayName, roleTitle: info.roleTitle, dashboardRoute: info.dashboardRoute);
+    return (displayName: info.displayName, roleTitle: info.roleTitle, dashboardRoute: info.dashboardRoute, hasDashboard: info.hasDashboard);
   }
 
   /// Role title and dashboard come from the trusted role (ID-token claim first), never
@@ -748,6 +751,9 @@ class _UserRoleInfo {
   final String roleTitle;
   final String initials;
   final String dashboardRoute;
+
+  /// False when the role's home is the public marketplace, so "back to dashboard" would go nowhere.
+  bool get hasDashboard => dashboardRoute != '/';
 
   const _UserRoleInfo({
     required this.displayName,
