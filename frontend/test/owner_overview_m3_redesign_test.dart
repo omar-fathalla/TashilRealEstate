@@ -45,7 +45,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Settings icon is present
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+      // TAQ-261: Settings uses the gear icon, not tune.
+      expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.tune_rounded), findsNothing);
       // Verify Browse Guest icon is present
       expect(find.byIcon(Icons.travel_explore_rounded), findsOneWidget);
 

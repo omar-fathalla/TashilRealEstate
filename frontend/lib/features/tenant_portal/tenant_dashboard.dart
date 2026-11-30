@@ -149,7 +149,7 @@ class _TenantDashboardState extends State<TenantDashboard> {
                   const LanguageSwitcher(isCompact: true, showLabel: false),
                   const SizedBox(width: 4),
                   IconButton(
-                    icon: const Icon(Icons.tune_rounded),
+                    icon: const Icon(Icons.settings_rounded),
                     tooltip: loc.tr('settings'),
                     onPressed: () => AppSettingsDialog.show(context),
                   ),

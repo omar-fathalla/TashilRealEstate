@@ -61,6 +61,17 @@ class _RequestListingSheetState extends State<RequestListingSheet> {
 
   bool get _contactError => _error == 'rqContactInMessage';
 
+  @override
+  void initState() {
+    super.initState();
+    // TAQ-281: start with the account's own name and phone; anything already typed wins.
+    _service.ownContact().then((c) {
+      if (!mounted) return;
+      if (_name.text.isEmpty && c.name.isNotEmpty) _name.text = c.name;
+      if (_phone.text.isEmpty && c.phone.isNotEmpty) _phone.text = c.phone;
+    });
+  }
+
   void _fail(String key) {
     setState(() {
       _sending = false;

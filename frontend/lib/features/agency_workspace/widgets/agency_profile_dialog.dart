@@ -113,7 +113,7 @@ class AgencyProfileDialog extends StatelessWidget {
               const TashilDivider.middleInset(),
               const SizedBox(height: 8),
               _MenuItem(icon: Icons.dashboard_outlined, title: loc.tr('dashboard'), onTap: onDashboard),
-              _MenuItem(icon: Icons.tune_rounded, title: loc.tr('settings'), onTap: onSettings),
+              _MenuItem(icon: Icons.settings_rounded, title: loc.tr('settings'), onTap: onSettings),
               _MenuItem(icon: Icons.travel_explore_rounded, title: loc.tr('browseAsVisitor'), onTap: onBrowse),
               if (identity.email.isNotEmpty)
                 _MenuItem(icon: Icons.security_rounded, title: loc.tr('accountSecurity'), onTap: onSecurity),
