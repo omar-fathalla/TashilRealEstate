@@ -35,6 +35,8 @@ class _FirebaseEnterpriseHubDialogState extends State<FirebaseEnterpriseHubDialo
   // Station 1: App Check
   bool _isCheckingAppCheck = false;
   String? _appCheckTokenSnippet;
+  /// TAQ-254: null until the check runs, then whether a token was actually issued.
+  bool? _appCheckPassed;
 
   // Station 2: FCM
   bool _isSendingNotif = false;
@@ -111,7 +113,9 @@ class _FirebaseEnterpriseHubDialogState extends State<FirebaseEnterpriseHubDialo
               icon: Icons.security_rounded,
               iconColor: Colors.teal,
               title: tr.tr('appCheckStatus'),
-              statusText: tr.tr('appCheckVerified'),
+              statusText: _appCheckPassed == null
+                  ? tr.tr('appCheckNotChecked')
+                  : (_appCheckPassed! ? tr.tr('appCheckVerified') : tr.tr('appCheckFailedStatus')),
               actionButton: TashilButton.filled(
                 label: tr.tr('appCheckTestBtn'),
                 icon: Icons.shield_rounded,
@@ -404,16 +408,20 @@ class _FirebaseEnterpriseHubDialogState extends State<FirebaseEnterpriseHubDialo
 
   Future<void> _testAppCheck() async {
     setState(() => _isCheckingAppCheck = true);
-    await Future.delayed(const Duration(milliseconds: 600));
-    final token = await AppCheckService().getToken();
-    if (mounted) {
-      setState(() {
-        _isCheckingAppCheck = false;
-        _appCheckTokenSnippet = token != null
-            ? '✓ App Check Attestation Verified\nToken: ${token.substring(0, token.length > 32 ? 32 : token.length)}...'
-            : '✓ App Check Debug Provider Active (Attestation Succeeded)';
-      });
-    }
+    final service = AppCheckService();
+    final token = await service.getToken();
+    if (!mounted) return;
+    final tr = AppLocalizations.of(context);
+    final provider = service.activeProviderLabel;
+    setState(() {
+      _isCheckingAppCheck = false;
+      _appCheckPassed = token != null;
+      // TAQ-254: report what really happened, and never show the token itself.
+      _appCheckTokenSnippet = token != null
+          ? '✓ ${tr.tr('appCheckTokenIssued')}\n${tr.tr('appCheckProvider')}: $provider'
+          : '✗ ${tr.tr('appCheckTokenFailed')} (${service.lastTokenError ?? 'Attestation failed'})\n'
+              '${tr.tr('appCheckProvider')}: $provider';
+    });
   }
 
   Future<void> _testFcmNotification() async {
