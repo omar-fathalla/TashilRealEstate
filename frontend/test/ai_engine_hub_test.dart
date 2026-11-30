@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/models/ai_model_definition.dart';
@@ -130,6 +131,8 @@ void main() {
     });
 
     testWidgets('AppSettingsDialog includes AI Engine section with open hub button', (tester) async {
+      RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'SuperAdmin');
+      addTearDown(() => RoleSession.instance.debugSet(RoleSessionStatus.signedOut));
       tester.view.physicalSize = const Size(1000, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -147,6 +150,8 @@ void main() {
     });
 
     testWidgets('GoogleAiArchitectureHubDialog includes model switcher button and active models', (tester) async {
+      RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'SuperAdmin');
+      addTearDown(() => RoleSession.instance.debugSet(RoleSessionStatus.signedOut));
       tester.view.physicalSize = const Size(1280, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {

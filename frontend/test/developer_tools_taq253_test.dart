@@ -8,6 +8,7 @@ import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/services/app_check_service.dart';
 import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
+import 'package:tashil_real_estate/features/ai_engine_hub/widgets/ai_engine_hub_dialog.dart';
 
 Widget _app(Widget home, {Locale locale = const Locale('ar')}) => MaterialApp(
       locale: locale,
@@ -88,6 +89,33 @@ void main() {
       RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'SuperAdmin');
       await openSettings(tester);
       expect(find.text(ar.tr('m3DesignSystemTab')), findsOneWidget);
+      expect(find.text(ar.tr('openAiEngineHubBtn')), findsOneWidget);
+    });
+
+    // TAQ-253 retest / TAQ-276: the AI models center (tokens, costs, model switching) is SuperAdmin only.
+    for (final role in ['', 'Owner', 'Tenant', 'Investor', 'Admin', 'AgencyAdmin']) {
+      testWidgets('settings do not offer the AI models center to "${role.isEmpty ? 'visitor' : role}"', (tester) async {
+        if (role.isNotEmpty) RoleSession.instance.debugSet(RoleSessionStatus.signedIn, role);
+        await openSettings(tester);
+        expect(find.text(ar.tr('openAiEngineHubBtn')), findsNothing);
+        expect(find.text(ar.tr('colorThemesTitle')), findsOneWidget);
+      });
+    }
+
+    testWidgets('the AI models center does not open for a non-SuperAdmin even if called directly', (tester) async {
+      RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'Tenant');
+      await tester.pumpWidget(_app(Scaffold(
+        body: Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => AiEngineHubDialog.show(context),
+            child: const Text('open'),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AiEngineHubDialog), findsNothing);
     });
   });
 
