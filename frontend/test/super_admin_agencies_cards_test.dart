@@ -53,7 +53,9 @@ void main() {
       expect(find.text('100%'), findsWidgets);
 
       expect(find.text('99.4%'), findsOneWidget); // Compliance rate metric
-      expect(find.text('ISO 27001'), findsOneWidget);
+      // TAQ-275: no ISO claim; the card is labelled as sample data.
+      expect(find.text('ISO 27001'), findsNothing);
+      expect(find.byKey(const ValueKey('superAdminAgenciesSampleNotice')), findsOneWidget);
 
       // Verify TashilConnectedButtonGroup component
       expect(find.byType(TashilConnectedButtonGroup<String>), findsOneWidget);
@@ -147,7 +149,8 @@ void main() {
       // Verify registry dialog content
       expect(find.text('الجهة الرقابية المشرفة'), findsOneWidget);
       expect(find.text('مستوى الامتثال والرقابة'), findsOneWidget);
-      expect(find.text('ISO 27001 / AML Tier 1'), findsOneWidget);
+      expect(find.text('ISO 27001 / AML Tier 1'), findsNothing);
+      expect(find.text('شهادات الامتثال: غير معتمدة بعد'), findsOneWidget);
 
       // Close dialog
       final closeBtn = find.text('إغلاق');
