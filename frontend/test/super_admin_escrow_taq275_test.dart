@@ -39,6 +39,11 @@ void main() {
     expect(find.text('CBE / CBUAE'), findsNothing);
     expect(find.text('100% Secured'), findsNothing);
     expect(find.textContaining('(CBE)'), findsNothing);
+    // TAQ-275 retest: no signatures, central-bank audit or 100% match claims on the sample rows.
+    expect(find.textContaining('SHA256'), findsNothing);
+    expect(find.textContaining('معايير البنوك المركزية'), findsNothing);
+    expect(find.textContaining('مطابقة 100%'), findsNothing);
+    expect(find.text('مثال توضيحي'), findsWidgets);
     // The fake "certified audit export" is demo-build only.
     expect(find.text(AppLocalizations(const Locale('ar')).tr('exportOfficialAuditStatementBtn')), findsNothing);
   });

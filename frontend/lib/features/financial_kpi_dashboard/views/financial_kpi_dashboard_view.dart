@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/config/demo_data.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_button.dart';
 import 'package:tashil_real_estate/core/design_system/empty_state/tashil_empty_state.dart';
 import 'package:tashil_real_estate/core/design_system/loading/tashil_loading.dart';
@@ -99,6 +100,9 @@ class FinancialKpiDashboardView extends StatelessWidget {
                                 icon: Icons.analytics_rounded,
                                 label: loc.tr('executiveReportTitle'),
                               ),
+                            // TAQ-275: the statement is built from sample figures, so it is offered
+                            // only in demo builds, and there labelled as illustrative.
+                            if (DemoData.enabled)
                             TashilButton(
                               onPressed: () {
                                 final investorSummary =

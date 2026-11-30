@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/dividers/tashil_dividers.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
-import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -159,10 +158,9 @@ class InvestorReportDialog extends StatelessWidget {
                                     ],
                                   ),
                                   const SizedBox(height: 4),
+                                  // TAQ-275: no licence number is claimed on an illustrative statement.
                                   Text(
-                                    isUAE
-                                        ? loc.tr('regulatoryAuthorityAe')
-                                        : loc.tr('regulatoryAuthorityEg'),
+                                    loc.tr('illustrativeStatementNote'),
                                     style: TextStyle(
                                       fontSize: 10,
                                       color: theme.colorScheme.onSurfaceVariant,
@@ -315,63 +313,7 @@ class InvestorReportDialog extends StatelessWidget {
                         ),
                         const SizedBox(height: 24),
 
-                        // Auditor Stamp & QR Code Section
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  loc.tr('certifiedFinancialAdvisorSignature'),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 11,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: theme.colorScheme.outlineVariant),
-                                  ),
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.qr_code_2_rounded,
-                                      size: 44,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                border: Border.all(color: theme.colorScheme.primary, width: 1.5),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Column(
-                                children: [
-                                  Icon(Icons.verified_user_rounded, color: theme.colorScheme.primary, size: 20),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    loc.tr('appName'),
-                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: theme.colorScheme.primary),
-                                  ),
-                                  Text(
-                                    loc.tr('officiallyVerified'),
-                                    style: TextStyle(fontSize: 8, letterSpacing: 1.1, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                        // TAQ-275: no auditor signature or "officially verified" stamp on sample data.
                       ],
                     ),
                   ),
@@ -386,18 +328,7 @@ class InvestorReportDialog extends StatelessWidget {
                     onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
                     label: loc.tr('close'),
                   ),
-                  const SizedBox(width: 12),
-                  TashilButton.filled(
-                    onPressed: () {
-                      TashilSnackBar.showSuccess(
-                        context: context,
-                        message: loc.tr('investorReportExportedSuccess'),
-                      );
-                      Navigator.of(context, rootNavigator: true).pop();
-                    },
-                    icon: Icons.download_rounded,
-                    label: loc.tr('downloadOfficialPdfStatement'),
-                  ),
+                  // TAQ-275: no fake "exported" success; nothing is generated.
                 ],
               ),
             ],
