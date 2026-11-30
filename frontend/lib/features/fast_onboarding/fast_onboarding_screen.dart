@@ -608,28 +608,33 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
-      TashilAlertDialog.show(
+      // TAQ-270: the form is done once it is saved. The dialog cannot be dismissed back into a
+      // filled form (which invited a second publish); it leaves for the marketplace or «عقاراتي».
+      final router = GoRouter.maybeOf(context);
+      final goTo = await TashilAlertDialog.show<String>(
         context: context,
+        barrierDismissible: false,
         iconData: Icons.verified_rounded,
         title: isEditing
             ? loc.tr('listingUpdatedSuccessSnackbar')
             : loc.tr('propertyPublishedSuccessNotice'),
         contentText: loc.tr('propertyPublishedSuccessDesc'),
         actions: [
-          TashilButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/owner');
-              }
-            },
+          TashilButton.text(
+            key: const ValueKey('publishDoneMyProperties'),
+            onPressed: () => Navigator.of(context).pop('/owner'),
             icon: Icons.dashboard_rounded,
-            label: loc.tr('exploreUnits'),
+            label: loc.tr('myProperties'),
+          ),
+          TashilButton(
+            key: const ValueKey('publishDoneMarketplace'),
+            onPressed: () => Navigator.of(context).pop('/'),
+            icon: Icons.storefront_rounded,
+            label: loc.tr('openMarketplace'),
           ),
         ],
       );
+      router?.go(goTo ?? '/owner');
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -654,7 +659,13 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           builder: (context, countryCode, _) {
             final loc = AppLocalizations.of(context);
 
-            return Scaffold(
+            // TAQ-270: system Back leaves the form even when it was opened with go() (no stack).
+            return PopScope(
+              canPop: Navigator.of(context).canPop(),
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) GoRouter.maybeOf(context)?.go('/owner');
+              },
+              child: Scaffold(
               backgroundColor: theme.colorScheme.surface,
               appBar: const PublicHeaderNavbar(isSubPage: true, currentRoute: '/fast-onboarding'),
               body: SingleChildScrollView(
@@ -752,6 +763,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   ),
                 ),
               ),
+            ),
             );
           },
         );

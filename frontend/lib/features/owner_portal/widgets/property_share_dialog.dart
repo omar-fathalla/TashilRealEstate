@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:tashil_real_estate/app_firebase_options.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
 import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
@@ -9,10 +10,19 @@ import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
+import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/delete_property_flow.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/marketplace_visitor_preview_dialog.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
+
+/// TAQ-270: the public site of the build's own Firebase environment, so a dev build never shares a
+/// production link to a listing that only exists on dev.
+String publicSiteBaseUrl([String environment = AppFirebaseOptions.environment]) =>
+    environment == 'dev' ? 'https://tashil-aqar-dev.web.app' : 'https://tashil.estate';
+
+String propertyShareUrl(String id, [String environment = AppFirebaseOptions.environment]) =>
+    '${publicSiteBaseUrl(environment)}/property/$id';
 
 /// Official Material Design 3 Universal Property Share & Link Generation Dialog.
 ///
@@ -30,6 +40,11 @@ class PropertyShareDialog extends StatefulWidget {
   /// marketplace share dialog leaves it null and shows no delete action.
   final VoidCallback? onDelete;
 
+  /// Owner portal only (TAQ-270): hides a published listing or shows a hidden one again.
+  /// Null for the marketplace, for rented units, and when there is nothing to toggle.
+  final VoidCallback? onToggleVisibility;
+  final bool isPublished;
+
   const PropertyShareDialog({
     super.key,
     required this.id,
@@ -39,6 +54,8 @@ class PropertyShareDialog extends StatefulWidget {
     required this.locationGetter,
     this.countryCode,
     this.onDelete,
+    this.onToggleVisibility,
+    this.isPublished = true,
   });
 
   /// Factory helper for ManagedPropertyModel (Owner Portal)
@@ -55,8 +72,28 @@ class PropertyShareDialog extends StatefulWidget {
         locationGetter: (lang) => property.getLocation(lang),
         countryCode: property.countryCode,
         onDelete: () => DeletePropertyFlow.run(hostContext, property),
+        isPublished: property.isPublished,
+        onToggleVisibility: property.isOccupied ? null : () => toggleVisibility(hostContext, property),
       ),
     );
+  }
+
+  /// TAQ-270: hide or show the listing; the marketplace sync conceals a private doc with
+  /// `isPublished: false` and republishes it when it is true again.
+  static Future<void> toggleVisibility(BuildContext context, ManagedPropertyModel property) async {
+    final loc = AppLocalizations.of(context);
+    try {
+      if (property.isPublished) {
+        await PropertyLifecycleService().unpublishProperty(property.id);
+      } else {
+        await PropertyLifecycleService().publishProperty(property.id);
+      }
+      if (context.mounted) {
+        TashilSnackBar.showSuccess(context: context, message: loc.tr(property.isPublished ? 'propHiddenDone' : 'propShownDone'));
+      }
+    } catch (_) {
+      if (context.mounted) TashilSnackBar.showError(context: context, message: loc.tr('propVisibilityFailed'));
+    }
   }
 
   /// Factory helper for PropertyItem (Public Marketplace)
@@ -83,8 +120,7 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
   String _selectedFooterAction = 'preview';
 
   String get _propertyUrl {
-    // Generates the official direct marketplace deep-link
-    return 'https://tashil.estate/property/${widget.id}';
+    return propertyShareUrl(widget.id);
   }
 
   Future<void> _copyToClipboard(AppLocalizations loc) async {
@@ -380,6 +416,18 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
                   ),
                 ],
               ),
+              if (widget.onToggleVisibility != null) ...[
+                const SizedBox(height: 12),
+                TashilButton.outlined(
+                  key: const ValueKey('propertyVisibilityAction'),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onToggleVisibility!();
+                  },
+                  icon: widget.isPublished ? Icons.visibility_off_outlined : Icons.storefront_rounded,
+                  label: loc.tr(widget.isPublished ? 'propHideFromMarket' : 'propShowInMarket'),
+                ),
+              ],
               if (widget.onDelete != null) ...[
                 const SizedBox(height: 12),
                 Center(
