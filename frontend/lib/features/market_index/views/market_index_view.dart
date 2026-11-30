@@ -177,8 +177,9 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                       color: colorScheme.onPrimary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
+                    // TAQ-281: translated, not the Arabic seed name, in every language.
                     child: Text(
-                      summary.indexName,
+                      loc.tr(summary.countryCode == 'AE' ? 'marketIndexNameAE' : 'marketIndexNameEG'),
                       style: TextStyle(color: colorScheme.onPrimary, fontWeight: FontWeight.bold, fontSize: 11),
                     ),
                   ),
@@ -1267,7 +1268,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                 children: summary.dailySignals.map((sig) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: _buildSignalCard(sig, lang, colorScheme),
+                    child: _buildSignalCard(sig, lang, colorScheme, live: summary.isLiveGrounded),
                   );
                 }).toList(),
               )
@@ -1278,7 +1279,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                   return Expanded(
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(end: 10),
-                      child: _buildSignalCard(sig, lang, colorScheme),
+                      child: _buildSignalCard(sig, lang, colorScheme, live: summary.isLiveGrounded),
                     ),
                   );
                 }).toList(),
@@ -1289,7 +1290,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
     );
   }
 
-  Widget _buildSignalCard(DailyMarketSignal signal, String lang, ColorScheme colorScheme) {
+  Widget _buildSignalCard(DailyMarketSignal signal, String lang, ColorScheme colorScheme, {required bool live}) {
     final headline = AiTranslationService.getLocalizedText(signal.headline, lang);
     final timeStr = AiTranslationService.getLocalizedText(signal.timeAgo, lang);
 
@@ -1326,8 +1327,9 @@ class _MarketIndexViewState extends State<MarketIndexView> {
               Icon(catIcon, size: 14, color: colorScheme.primary),
               const SizedBox(width: 6),
               Expanded(
+                // TAQ-259 / TAQ-281: the built-in snapshot names no agency or feed as its source.
                 child: Text(
-                  signal.sourceName,
+                  live ? signal.sourceName : AppLocalizations.of(context).tr('marketIllustrativeSource'),
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
@@ -1392,7 +1394,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  loc.tr('verifiedSourcesLabel'),
+                  loc.tr(summary.isLiveGrounded ? 'verifiedSourcesLabel' : 'marketSourcesLabelIndicative'),
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -1404,14 +1406,17 @@ class _MarketIndexViewState extends State<MarketIndexView> {
           ),
           const SizedBox(height: 10),
           Text(
-            '${loc.tr('officialBaselineSource')} • ${loc.tr('googleGroundingNotice')}',
+            summary.isLiveGrounded
+                ? '${loc.tr('officialBaselineSource')} • ${loc.tr('googleGroundingNotice')}'
+                : loc.tr('marketSourcesIndicativeNote'),
             style: TextStyle(
               fontSize: 12,
               color: colorScheme.onSurfaceVariant,
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 12),
+          if (summary.isLiveGrounded) const SizedBox(height: 12),
+          if (summary.isLiveGrounded)
           LayoutBuilder(
             builder: (context, constraints) {
               return Wrap(

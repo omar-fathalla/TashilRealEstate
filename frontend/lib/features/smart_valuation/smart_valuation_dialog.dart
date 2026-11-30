@@ -1246,26 +1246,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                       loc.tr('suggestedFairRent'),
                       style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
                     ),
-                    if (res.isGrounded && res.confidenceScore > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.verified_rounded, color: Colors.white, size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${res.confidenceScore}% ${loc.tr('confidenceScore')}',
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
+                    // TAQ-259: no confidence percentage; the model's self-reported score is not a measured accuracy.
                   ],
                 ),
                 const SizedBox(height: 12),

@@ -255,7 +255,7 @@ void main() {
       // Hindi
       LocaleController.currentLocale.value = const Locale('hi');
       final hiLoc = AppLocalizations(const Locale('hi'));
-      expect(hiLoc.tr('googleSearchGroundingTitle'), contains('गूगल खोज'));
+      expect(hiLoc.tr('googleSearchGroundingTitle'), contains('Google खोज'));
       expect(hiLoc.tr('useCurrentGpsLocation'), contains('जीपीएस'));
       expect(hiLoc.tr('pickDistrictOrCompound'), contains('कंपाउंड'));
     });

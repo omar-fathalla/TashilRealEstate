@@ -90,9 +90,13 @@ Output Language: $langCode
 
 Search the top 4 portals to find actual, active comparable listings with real pricing in $targetAddress.
 
+IMPORTANT: every rent figure you return (estimatedRent, minRent, maxRent, pricePerSqm, rentPrice) MUST be a MONTHLY rent in $currency.
+Many portals (especially in the UAE) list YEARLY rent; divide those by 12 before returning them.
+
 You MUST return a valid JSON object ONLY (no markdown code fences, no extra words) with this exact schema:
 {
-  "estimatedRent": <number in $currency, reasonable for this area and specs based on active market comps>,
+  "rentPeriod": "monthly",
+  "estimatedRent": <MONTHLY rent in $currency, reasonable for this area and specs based on active market comps>,
   "minRent": <number, 10% lower than estimated>,
   "maxRent": <number, 12% higher than estimated>,
   "pricePerSqm": <number, estimatedRent / $areaSqm>,
@@ -201,7 +205,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
           parsed['groundingSources'] = parsed['groundingSources'] ?? defaultSources;
 
           quotaManager.recordUsage();
-          return SmartValuationModel.fromJson(parsed, currency, countryCode);
+          return SmartValuationModel.fromJson(
+              SmartValuationModel.toMonthly(parsed, countryCode: countryCode, areaSqm: areaSqm), currency, countryCode);
         }
       }
     } catch (e) {
