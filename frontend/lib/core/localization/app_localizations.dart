@@ -2396,6 +2396,10 @@ class AppLocalizations {
       'appCheckTokenIssued': 'تم إصدار توكن App Check',
       'appCheckTokenFailed': 'تعذّر الحصول على توكن App Check',
       'appCheckProvider': 'مزوّد التحقق',
+      'navBack': 'رجوع',
+      'legalConsentPrefix': 'أوافق على ',
+      'legalConsentAnd': 'و',
+      'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
       'roleAgencyAgent': 'Agency agent',
@@ -4782,6 +4786,10 @@ class AppLocalizations {
       'appCheckTokenIssued': 'App Check token issued',
       'appCheckTokenFailed': 'Could not get an App Check token',
       'appCheckProvider': 'Provider',
+      'navBack': 'Back',
+      'legalConsentPrefix': 'I agree to the ',
+      'legalConsentAnd': 'and the',
+      'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
       'roleAgencyAgent': 'एजेंसी एजेंट',
@@ -7167,6 +7175,10 @@ class AppLocalizations {
       'appCheckTokenIssued': 'App Check टोकन जारी हुआ',
       'appCheckTokenFailed': 'App Check टोकन नहीं मिल सका',
       'appCheckProvider': 'प्रदाता',
+      'navBack': 'वापस',
+      'legalConsentPrefix': 'मैं सहमत हूँ: ',
+      'legalConsentAnd': 'और',
+      'legalConsentRequired': 'खाता बनाने के लिए नियम और गोपनीयता नीति स्वीकार करें',
     },
   };
 

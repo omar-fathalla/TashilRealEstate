@@ -88,7 +88,8 @@ GoRouter buildAppRouter({
       onExit: (context, state) => !NavigationLock.held,
       builder: (context, state) {
         final page = screenOverride?.call(path) ?? screen(state);
-        return RouteAccess.isProtected(path) ? RoleGate(route: path, session: session, child: page) : page;
+        final gated = RouteAccess.isProtected(path) ? RoleGate(route: path, session: session, child: page) : page;
+        return _BackToMarketplace(path: path, child: gated);
       },
     );
   }
@@ -134,4 +135,30 @@ GoRouter _buildMainRouter() {
   final start = kIsWeb ? initialLocationFor(Uri.base) : '/';
   if (start != '/') showHashRouteInAddressBar(start);
   return buildAppRouter(session: RoleSession.instance, initialLocation: start);
+}
+
+/// TAQ-255: Android Back on a public sub-page that was opened with `go` (nothing to pop) returns
+/// to the marketplace instead of closing the app. The marketplace and the role portals keep the
+/// normal behaviour (Back leaves the app); pages pushed on top pop as usual.
+class _BackToMarketplace extends StatelessWidget {
+  const _BackToMarketplace({required this.path, required this.child});
+
+  static const Set<String> _roots = {'/', '/owner', '/tenant', '/agency', '/admin', '/super-admin', '/auth-check'};
+
+  final String path;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_roots.contains(path)) return child;
+    final router = GoRouter.maybeOf(context);
+    if (router == null || router.canPop()) return child;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) router.go('/');
+      },
+      child: child,
+    );
+  }
 }

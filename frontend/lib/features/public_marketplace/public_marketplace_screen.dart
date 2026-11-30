@@ -1080,12 +1080,12 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
             children: [
               TextButton(
                 key: const ValueKey('footerPrivacyLink'),
-                onPressed: () => context.go('/privacy'),
+                onPressed: () => context.push('/privacy'), // TAQ-255: Back returns here
                 child: Text(loc.tr('footerPrivacy'), style: const TextStyle(fontSize: 12)),
               ),
               TextButton(
                 key: const ValueKey('footerTermsLink'),
-                onPressed: () => context.go('/terms'),
+                onPressed: () => context.push('/terms'),
                 child: Text(loc.tr('footerTerms'), style: const TextStyle(fontSize: 12)),
               ),
             ],

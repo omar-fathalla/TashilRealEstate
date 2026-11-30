@@ -80,6 +80,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   /// is ever pre-selected or written on their behalf (TAQ-242).
   String? _selectedRole;
   bool _isSignUpMode = false;
+
+  /// TAQ-260: the user ticked «أوافق على الشروط والأحكام وسياسة الخصوصية». Required wherever an
+  /// account can be created (email sign-up, Google, Apple, phone).
+  bool _acceptedLegal = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
 
@@ -222,6 +226,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     return SecondFactor.signInWithSecondFactor(signIn, () => askSecondFactorCode(context));
   }
 
+  bool _requireLegalConsent(AppLocalizations loc) {
+    if (_acceptedLegal) return true;
+    TashilSnackBar.showWarning(context: context, message: loc.tr('legalConsentRequired'));
+    return false;
+  }
+
   Future<void> _handleEmailAuth(AppLocalizations loc) async {
     final email = _emailController.text.trim();
     final pass = _passwordController.text.trim();
@@ -242,6 +252,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       );
       return;
     }
+    if (_isSignUpMode && !_requireLegalConsent(loc)) return;
 
     setState(() => _isLoading = true);
     try {
@@ -275,6 +286,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Future<void> _handleGoogleAuth(AppLocalizations loc) async {
+    // TAQ-260: no account is created without accepting the terms and privacy policy.
+    if (!_requireLegalConsent(loc)) return;
     setState(() => _isLoading = true);
     try {
       final creds = await _withSecondFactor(_authService.signInWithGoogle);
@@ -293,6 +306,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Future<void> _handleAppleAuth(AppLocalizations loc) async {
+    // TAQ-260: no account is created without accepting the terms and privacy policy.
+    if (!_requireLegalConsent(loc)) return;
     setState(() => _isLoading = true);
     try {
       final creds = await _withSecondFactor(_authService.signInWithApple);
@@ -311,6 +326,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Future<void> _handleSendOtp(AppLocalizations loc) async {
+    // TAQ-260: no account is created without accepting the terms and privacy policy.
+    if (!_requireLegalConsent(loc)) return;
     final rawPhone = _phoneController.text.trim();
     if (rawPhone.isEmpty) {
       TashilSnackBar.showWarning(
@@ -562,6 +579,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                     style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
                                   ),
                                 ],
+                                const SizedBox(height: 10),
+                                _buildLegalConsent(loc, colorScheme),
                                 const SizedBox(height: 18),
                               ],
 
@@ -632,6 +651,52 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   /// The role picker shows for email sign-up and for Google, Apple and phone (which create the
   /// account on first use). It is hidden for email sign-in.
   bool get _showsRolePicker => _isSignUpMode || _selectedAuthMethod != AuthMethod.email;
+
+  /// TAQ-260: consent before creating an account, with links to both legal pages. The pages
+  /// are pushed so Back returns here. (The approved legal text is still pending.)
+  Widget _buildLegalConsent(AppLocalizations loc, ColorScheme colorScheme) {
+    final linkStyle = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: colorScheme.primary,
+      decoration: TextDecoration.underline,
+    );
+    void open(String route) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) router.push(route);
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Checkbox(
+          key: const ValueKey('signupLegalConsent'),
+          value: _acceptedLegal,
+          onChanged: (v) => setState(() => _acceptedLegal = v ?? false),
+        ),
+        Expanded(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: () => setState(() => _acceptedLegal = !_acceptedLegal),
+                child: Text(loc.tr('legalConsentPrefix'), style: TextStyle(fontSize: 12.5, color: colorScheme.onSurface)),
+              ),
+              InkWell(
+                onTap: () => open('/terms'),
+                child: Text(loc.tr('footerTerms'), style: linkStyle),
+              ),
+              Text(' ${loc.tr('legalConsentAnd')} ', style: TextStyle(fontSize: 12.5, color: colorScheme.onSurface)),
+              InkWell(
+                onTap: () => open('/privacy'),
+                child: Text(loc.tr('footerPrivacy'), style: linkStyle),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   // --- CONNECTED BUTTON GROUPS ---
 

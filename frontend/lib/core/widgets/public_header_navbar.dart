@@ -377,7 +377,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
               if (isSubPage) ...[
                 IconButton(
                   icon: Icon(Icons.arrow_back_rounded, color: colorScheme.onSurface),
-                  tooltip: loc.tr('browseAsVisitor'),
+                  // TAQ-255: it goes back; it does not switch to «تصفح كزائر».
+                  tooltip: loc.tr('navBack'),
                   onPressed: () {
                     if (context.canPop()) {
                       context.pop();

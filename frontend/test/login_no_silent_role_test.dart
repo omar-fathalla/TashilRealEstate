@@ -114,6 +114,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> acceptLegal(WidgetTester tester) async {
+    final box = find.byKey(const ValueKey('signupLegalConsent'));
+    await tester.ensureVisible(box);
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> fillAndSubmit(WidgetTester tester, {required IconData submitIcon}) async {
     final fields = find.byType(TextField);
     final count = fields.evaluate().length;
@@ -213,10 +220,32 @@ void main() {
       await pumpLogin(tester, auth, store);
       await tapText(tester, loc.tr('dontHaveAccountSignUp'));
       await tapText(tester, loc.tr('roleTenant'));
+      await acceptLegal(tester);
       await fillAndSubmit(tester, submitIcon: Icons.person_add_rounded);
       await tester.pumpAndSettle();
       expect(auth.signUps, 1);
       expect(store.writtenRoles, ['Tenant']);
+    });
+
+    testWidgets('TAQ-260: sign-up without accepting the terms creates no account', (tester) async {
+      final auth = _FakeAuth();
+      final store = _FakeFirestore();
+      await pumpLogin(tester, auth, store);
+      await tapText(tester, loc.tr('dontHaveAccountSignUp'));
+      expect(find.byKey(const ValueKey('signupLegalConsent')), findsOneWidget);
+      expect(find.text(loc.tr('footerTerms')), findsOneWidget);
+      expect(find.text(loc.tr('footerPrivacy')), findsOneWidget);
+      await tapText(tester, loc.tr('roleTenant'));
+      await fillAndSubmit(tester, submitIcon: Icons.person_add_rounded);
+      expect(find.text(loc.tr('legalConsentRequired')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(auth.signUps, 0);
+      expect(store.writtenRoles, isEmpty);
+    });
+
+    testWidgets('TAQ-260: email sign-in needs no consent box', (tester) async {
+      await pumpLogin(tester, _FakeAuth(), _FakeFirestore());
+      expect(find.byKey(const ValueKey('signupLegalConsent')), findsNothing);
     });
 
     testWidgets('an account that already has a profile role is never rewritten', (tester) async {
@@ -225,6 +254,7 @@ void main() {
       await pumpLogin(tester, auth, store);
       await tapText(tester, loc.tr('dontHaveAccountSignUp'));
       await tapText(tester, loc.tr('roleOwner'));
+      await acceptLegal(tester);
       await fillAndSubmit(tester, submitIcon: Icons.person_add_rounded);
       await tester.pumpAndSettle();
       expect(store.writtenRoles, isEmpty);
