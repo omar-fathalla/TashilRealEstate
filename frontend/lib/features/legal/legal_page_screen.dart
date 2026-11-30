@@ -74,13 +74,14 @@ class LegalPageScreen extends StatelessWidget {
                         TashilButton.tonal(
                           label: loc.tr(other.titleKey),
                           icon: Icons.description_outlined,
-                          onPressed: () => context.go(other.route),
+                          // TAQ-255: swap pages without growing the back stack.
+                          onPressed: () => context.canPop() ? context.pushReplacement(other.route) : context.go(other.route),
                         ),
                         TashilButton(
                           label: loc.tr('legalBackToMarketplace'),
                           icon: Icons.home_outlined,
                           variant: TashilButtonVariant.text,
-                          onPressed: () => context.go('/'),
+                          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
                         ),
                       ],
                     ),

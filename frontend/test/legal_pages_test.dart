@@ -109,8 +109,9 @@ void main() {
         for (var i = 0; i < 6; i++) {
           await tester.pump(const Duration(milliseconds: 200));
         }
-        expect(router.routerDelegate.currentConfiguration.uri.path, entry.value.route);
-        expect(find.byType(LegalPageScreen), findsOneWidget);
+        // TAQ-255: the page is pushed over the marketplace (so Back returns there).
+        expect(tester.widget<LegalPageScreen>(find.byType(LegalPageScreen)).document, entry.value);
+        expect(router.canPop(), isTrue);
       });
     }
   });
