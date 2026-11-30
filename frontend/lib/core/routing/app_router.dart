@@ -121,7 +121,7 @@ GoRouter buildAppRouter({
       route(RouteAccess.login, (_) => const LoginScreen()),
       route(RouteAccess.authCheck, (_) => const RoleCheckingView()),
       route('/super-admin', (_) => const SuperAdminDashboard()),
-      route('/admin', (_) => const AdminDashboard()),
+      route('/admin', (state) => AdminDashboard(initialView: state.uri.queryParameters['view'])),
       route('/agency', (_) => const AgencyDashboard()),
       route('/owner', (_) => const OwnerDashboard()),
       route('/tenant', (_) => const TenantDashboard()),

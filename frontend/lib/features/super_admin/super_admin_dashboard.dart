@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/features/agency_mandates/widgets/agency_application_widgets.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -32,6 +33,7 @@ import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_mo
 import 'package:tashil_real_estate/features/ai_engine_hub/views/ai_engine_hub_view.dart';
 import 'package:tashil_real_estate/core/design_system/firebase_hub/firebase_enterprise_hub_dialog.dart';
 import 'package:tashil_real_estate/core/config/demo_data.dart';
+import 'package:tashil_real_estate/features/super_admin/widgets/sample_data_notice.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
 import 'package:tashil_real_estate/features/super_admin/widgets/super_admin_agencies_panel.dart';
 
@@ -50,12 +52,16 @@ class SuperAdminDashboard extends StatefulWidget {
   /// (`--dart-define=DEMO_DATA=true`) do this by default.
   final bool demoAgencies;
 
+  /// The Material 3 component showcase is a developer tool (TAQ-275): debug and demo builds only.
+  final bool showDesignSystem;
+
   const SuperAdminDashboard({
     super.key,
     this.initialIndex = 0,
     this.portfolio,
     this.agencyData,
     this.demoAgencies = DemoData.enabled,
+    this.showDesignSystem = kDebugMode || DemoData.enabled,
   });
 
   @override
@@ -294,6 +300,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
+  void _openUsers() => context.push('/admin?view=users');
+
   List<Widget> _getViews(AppLocalizations loc, bool isMobile, ColorScheme colorScheme) => [
     FinancialKpiDashboardView(role: FinancialPortalRole.superAdmin, portfolio: _portfolio),
     _buildAgenciesAndTenantsView(loc, isMobile, colorScheme),
@@ -476,14 +484,25 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           isExpanded: isExpanded,
           onTap: () => setState(() => _selectedIndex = 2),
         ),
+        // TAQ-275: read-only users & roles (the Admin workspace's users view, which SuperAdmin may open).
         TashilRailDestination(
-          icon: Icons.palette_outlined,
-          selectedIcon: Icons.palette_rounded,
-          label: loc.tr('standardsCompact'),
-          isSelected: _selectedIndex == 3,
+          key: const ValueKey('superAdminUsersLink'),
+          icon: Icons.manage_accounts_outlined,
+          selectedIcon: Icons.manage_accounts_rounded,
+          label: loc.tr('superAdminUsersRoles'),
+          isSelected: false,
           isExpanded: isExpanded,
-          onTap: () => setState(() => _selectedIndex = 3),
+          onTap: _openUsers,
         ),
+        if (widget.showDesignSystem)
+          TashilRailDestination(
+            icon: Icons.palette_outlined,
+            selectedIcon: Icons.palette_rounded,
+            label: loc.tr('standardsCompact'),
+            isSelected: _selectedIndex == 3,
+            isExpanded: isExpanded,
+            onTap: () => setState(() => _selectedIndex = 3),
+          ),
         TashilRailDestination(
           icon: Icons.payments_outlined,
           selectedIcon: Icons.payments_rounded,
@@ -885,8 +904,13 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
       endDrawer: _buildMobileDrawer(context, loc, colorScheme),
       body: views[_selectedIndex],
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex < 4 ? _selectedIndex : 0,
+        selectedIndex: _selectedIndex < (widget.showDesignSystem ? 4 : 3) ? _selectedIndex : 0,
         onDestinationSelected: (index) {
+          // TAQ-275: without the dev-only showcase the fourth slot opens users & roles.
+          if (index == 3 && !widget.showDesignSystem) {
+            _openUsers();
+            return;
+          }
           setState(() {
             _selectedIndex = index;
           });
@@ -907,11 +931,19 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
             selectedIcon: const Icon(Icons.verified_user_rounded),
             label: loc.tr('escrowCompact'),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.palette_outlined),
-            selectedIcon: const Icon(Icons.palette_rounded),
-            label: loc.tr('m3Compact'),
-          ),
+          if (widget.showDesignSystem)
+            NavigationDestination(
+              icon: const Icon(Icons.palette_outlined),
+              selectedIcon: const Icon(Icons.palette_rounded),
+              label: loc.tr('m3Compact'),
+            )
+          else
+            NavigationDestination(
+              key: const ValueKey('superAdminUsersTab'),
+              icon: const Icon(Icons.manage_accounts_outlined),
+              selectedIcon: const Icon(Icons.manage_accounts_rounded),
+              label: loc.tr('adminTabUsers'),
+            ),
         ],
       ),
     );
@@ -1004,15 +1036,27 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           },
         ),
         TashilDrawerDestination(
-          icon: Icons.palette_outlined,
-          selectedIcon: Icons.palette_rounded,
-          label: loc.tr('standardsCompact'),
-          isSelected: _selectedIndex == 3,
+          key: const ValueKey('superAdminUsersDrawerLink'),
+          icon: Icons.manage_accounts_outlined,
+          selectedIcon: Icons.manage_accounts_rounded,
+          label: loc.tr('superAdminUsersRoles'),
+          isSelected: false,
           onTap: () {
             Navigator.pop(context);
-            setState(() => _selectedIndex = 3);
+            _openUsers();
           },
         ),
+        if (widget.showDesignSystem)
+          TashilDrawerDestination(
+            icon: Icons.palette_outlined,
+            selectedIcon: Icons.palette_rounded,
+            label: loc.tr('standardsCompact'),
+            isSelected: _selectedIndex == 3,
+            onTap: () {
+              Navigator.pop(context);
+              setState(() => _selectedIndex = 3);
+            },
+          ),
         TashilDrawerDestination(
           icon: Icons.payments_outlined,
           selectedIcon: Icons.payments_rounded,
@@ -1164,6 +1208,10 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           ),
           const SizedBox(height: 20),
 
+          // TAQ-275: the demo agencies and their counts (48, 1,420...) are sample data.
+          const SampleDataNotice(key: ValueKey('superAdminAgenciesSampleNotice'), messageKey: 'superAdminAgenciesSampleNotice'),
+          const SizedBox(height: 16),
+
           // Agency registration requests waiting for review (TAQ-149).
           const AgencyApplicationsReviewPanel(),
 
@@ -1206,7 +1254,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                   _buildAgencyMetricCard(
                     title: '99.4%',
                     subtitle: loc.tr('complianceRate'),
-                    badgeText: 'ISO 27001',
+                    badgeText: loc.tr('demoDataLabel'),
                     badgeColor: Colors.teal,
                     icon: Icons.verified_user_rounded,
                     colorScheme: colorScheme,
@@ -1889,7 +1937,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                       _buildRegistryRow(
                         icon: Icons.verified_rounded,
                         label: loc.tr('auditComplianceLevel'),
-                        value: 'ISO 27001 / AML Tier 1',
+                        value: loc.tr('complianceNotCertified'),
                         colorScheme: colorScheme,
                       ),
                       const Divider(height: 16),
@@ -2435,7 +2483,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     final auditLogs = [
       {
         'action': 'إيداع دفعة إيجار في حساب الضمان',
-        'actor': 'نظام الدفع الإلكتروني (CBE)',
+        'actor': 'نظام الدفع الإلكتروني',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 45000, currencyCode: currency, langCode: langCode),
         'time': 'منذ 12 دقيقة',
         'status': 'مؤمن ومشفر',
@@ -2496,6 +2544,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                   ],
                 ),
               ),
+              // TAQ-275: the "certified" export only fakes a success; demo builds only.
+              if (widget.demoAgencies)
               TashilButton(
                 label: loc.tr('exportOfficialAuditStatementBtn'),
                 icon: Icons.file_download_rounded,
@@ -2510,7 +2560,10 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          // TAQ-275: no real escrow exists yet, so every figure here is labelled as sample data.
+          const SampleDataNotice(key: ValueKey('superAdminEscrowSampleNotice'), messageKey: 'superAdminEscrowSampleNotice'),
+          const SizedBox(height: 16),
 
           // 2. 3 Escrow Hero Metric Cards
           LayoutBuilder(
@@ -2548,9 +2601,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                                   color: Colors.green.withAlpha(25),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Text(
-                                  'CBE / CBUAE',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.green),
+                                child: Text(
+                                  loc.tr('demoDataLabel'),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.green),
                                 ),
                               ),
                             ],
@@ -2596,9 +2649,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                                   color: colorScheme.primary.withAlpha(25),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Text(
-                                  '100% Secured',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  loc.tr('demoDataLabel'),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -2644,9 +2697,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                                   color: colorScheme.tertiary.withAlpha(25),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Text(
-                                  'SHA-256',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  loc.tr('demoDataLabel'),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -2655,11 +2708,11 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'ISO/IEC 27001',
+                                '—',
                                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5),
                               ),
                               Text(
-                                loc.tr('complianceRate'),
+                                loc.tr('complianceNotCertified'),
                                 style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
                               ),
                             ],

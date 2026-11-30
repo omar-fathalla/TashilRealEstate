@@ -20,9 +20,12 @@ enum _AdminView { listings, users, agencies }
 /// settings or lease data. The server enforces the same limits (firestore.rules,
 /// `listUsersForAdmin`), so hiding a control here is never the only protection.
 class AdminDashboard extends StatefulWidget {
-  const AdminDashboard({super.key, this.dataSource, this.onSignOut});
+  const AdminDashboard({super.key, this.dataSource, this.onSignOut, this.initialView});
 
   final AdminDataSource? dataSource;
+
+  /// `users` or `agencies` opens that view first (TAQ-275: SuperAdmin's "users & roles" link).
+  final String? initialView;
   final Future<void> Function()? onSignOut;
 
   @override
@@ -43,6 +46,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialView == 'users') {
+      _view = _AdminView.users;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadUsers();
+      });
+    } else if (widget.initialView == 'agencies') {
+      _view = _AdminView.agencies;
+    }
     _data.canVerifyAgencies().then((value) {
       if (mounted && value) setState(() => _canVerifyAgencies = true);
     }).catchError((Object _) {});
