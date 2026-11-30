@@ -12,6 +12,9 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'valuationIndicativeNotice': 'تقدير استرشادي محسوب من متوسط أسعار المنطقة ومواصفات الوحدة، وليس مبنياً على إعلانات فعلية ولا يُعد تقييماً معتمداً. راجع الأسعار المعروضة حالياً قبل التسعير.',
+      'lastUpdated': 'تاريخ البيانات',
+      'marketDataIndicative': 'بيانات استرشادية — ليست مباشرة',
       'roleAgencyAgent': 'وكيل وكالة',
       'agencyTeamTitle': 'الفريق',
       'agencyTeamSubtitle': 'ادعُ وكلاء للعمل على عقارات وكالتك وطلباتها. الوكلاء لا يرون الماليات ولا يقررون طلبات الإيجار ولا يسجلون الدفعات.',
@@ -1114,7 +1117,7 @@ class AppLocalizations {
       'officiallyVerified': 'معتمد وموثق رسمياً',
       'aqarmapIndexTitle': 'مؤشر عقارماب',
       'dxbMarketIndexTitle': 'مؤشر دبي العقاري',
-      'liveMarketPulseTitle': 'نبض السوق والأخبار العاجلة',
+      'liveMarketPulseTitle': 'أبرز إشارات السوق',
       'dailyUpdateAtNine': 'مباشر — تحديث اليوم 09:00 ص',
       'verifiedSourcesLabel': 'مصادر التحقق ومؤشرات السوق',
       'instantRefreshNow': 'تحديث فوري الآن',
@@ -2402,6 +2405,9 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'valuationIndicativeNotice': 'Indicative estimate based on the area\'s average prices and the unit\'s specs. It is not based on live listings and is not a certified valuation. Check current listings before pricing.',
+      'lastUpdated': 'Data as of',
+      'marketDataIndicative': 'Indicative data — not live',
       'roleAgencyAgent': 'Agency agent',
       'agencyTeamTitle': 'Team',
       'agencyTeamSubtitle': 'Invite agents to work on your agency\'s listings and requests. Agents don\'t see financials, decide rental applications or record payments.',
@@ -3504,7 +3510,7 @@ class AppLocalizations {
       'officiallyVerified': 'OFFICIALLY VERIFIED',
       'aqarmapIndexTitle': 'Aqarmap Index',
       'dxbMarketIndexTitle': 'Dubai Market Index',
-      'liveMarketPulseTitle': 'Live Market Pulse & Breaking Signals',
+      'liveMarketPulseTitle': 'Market signals',
       'dailyUpdateAtNine': 'Live — Updated Today at 09:00 AM',
       'verifiedSourcesLabel': 'Verified Market Data Sources',
       'instantRefreshNow': 'Instant Refresh Now',
@@ -4792,6 +4798,9 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'valuationIndicativeNotice': 'क्षेत्र के औसत मूल्यों और यूनिट विवरण पर आधारित सांकेतिक अनुमान। यह लाइव लिस्टिंग पर आधारित नहीं है और प्रमाणित मूल्यांकन नहीं है।',
+      'lastUpdated': 'डेटा तिथि',
+      'marketDataIndicative': 'सांकेतिक डेटा — लाइव नहीं',
       'roleAgencyAgent': 'एजेंसी एजेंट',
       'agencyTeamTitle': 'टीम',
       'agencyTeamSubtitle': 'अपनी एजेंसी की लिस्टिंग और अनुरोधों पर काम करने के लिए एजेंट आमंत्रित करें। एजेंट वित्तीय जानकारी नहीं देखते, किराया आवेदनों पर निर्णय नहीं लेते और भुगतान दर्ज नहीं करते।',
@@ -5919,7 +5928,7 @@ class AppLocalizations {
       'officiallyVerified': 'आधिकारिक रूप से सत्यापित',
       'aqarmapIndexTitle': 'अकारमैप इंडेक्स',
       'dxbMarketIndexTitle': 'दुबई मार्केट इंडेक्स',
-      'liveMarketPulseTitle': 'लाइव मार्केट पल्स और ब्रेकिंग संकेत',
+      'liveMarketPulseTitle': 'बाज़ार संकेत',
       'dailyUpdateAtNine': 'लाइव — आज सुबह 09:00 बजे अपडेट किया गया',
       'verifiedSourcesLabel': 'सत्यापित बाजार डेटा स्रोत',
       'instantRefreshNow': 'अभी तुरंत रीफ्रेश करें',
