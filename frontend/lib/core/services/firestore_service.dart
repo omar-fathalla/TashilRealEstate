@@ -255,6 +255,16 @@ class FirestoreService {
 
   // --- 4. Public Marketplace Retrieval ---
 
+  /// TAQ-278: the published listings as they change, so hiding or showing a listing reaches the
+  /// marketplace without restarting the app.
+  Stream<List<PropertyItem>> watchMarketplaceProperties() {
+    return _db
+        .collection('Properties')
+        .where('is_published', isEqualTo: true)
+        .snapshots()
+        .map((s) => s.docs.map((d) => PropertyItem.fromMap(d.data(), docId: d.id)).toList());
+  }
+
   /// Fetches public marketplace properties from Firestore
   Future<List<PropertyItem>> getMarketplaceProperties({String? countryCode}) async {
     try {

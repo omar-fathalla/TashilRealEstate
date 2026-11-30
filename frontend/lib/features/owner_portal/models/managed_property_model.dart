@@ -334,7 +334,8 @@ class ManagedPropertyModel {
       // until there are reviews.
       amenitiesMap: amenitiesMap,
       isFurnished: isFurnished ?? false,
-      isFeatured: true,
+      // TAQ-282: only the server features a listing (a new one never is).
+      isFeatured: false,
       agencyNames: PropertyItem.platformAgencyNames,
       rating: 0,
     );

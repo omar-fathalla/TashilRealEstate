@@ -573,7 +573,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         imageUrls: List<String>.from(_draft.photoUrls),
         amenitiesMap: content.amenities,
         isFurnished: content.isFurnished,
-        isFeatured: true,
+        // TAQ-282: only the server features a listing (a new one never is).
+        isFeatured: false,
         agencyNames: PropertyItem.platformAgencyNames,
         // TAQ-269: a new listing has no reviews, so it shows no rating.
         rating: 0,
