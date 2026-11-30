@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
@@ -316,6 +317,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                   width: double.infinity,
                   onPressed: () async {
                     Navigator.pop(modalContext);
+                    if (!context.mounted || !await confirmLogout(context)) return;
                     await FirebaseAuthService().signOut();
                     if (context.mounted) {
                       _navigateSafely(context, '/');
@@ -572,6 +574,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           if (action == 'dashboard') {
             _navigateSafely(context, info.dashboardRoute);
           } else if (action == 'logout') {
+            if (!context.mounted || !await confirmLogout(context)) return;
             await FirebaseAuthService().signOut();
             if (context.mounted) {
               _navigateSafely(context, '/');

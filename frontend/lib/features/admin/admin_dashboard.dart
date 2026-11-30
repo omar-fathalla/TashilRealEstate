@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
@@ -73,6 +74,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Future<void> _signOut() async {
+    if (!await confirmLogout(context)) return;
     await (widget.onSignOut ?? FirebaseAuthService().signOut)();
     if (mounted) context.go('/login');
   }

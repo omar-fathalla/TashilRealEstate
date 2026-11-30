@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
@@ -644,6 +645,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     isDestructive: true,
                     onTap: () async {
                       Navigator.of(dialogCtx).pop();
+                      if (!host.mounted || !await confirmLogout(host)) return;
                       await FirebaseAuthService().signOut();
                       if (host.mounted) host.go('/login');
                     },

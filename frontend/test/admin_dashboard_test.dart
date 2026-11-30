@@ -138,6 +138,25 @@ Future<void> _pump(WidgetTester tester, _FakeAdminData data, {Locale locale = co
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('TAQ-279: the admin logout asks first; cancelling keeps the admin signed in', (tester) async {
+    var signedOut = 0;
+    LocaleController.setLocale(const Locale('en'));
+    await tester.binding.setSurfaceSize(const Size(1000, 900));
+    addTearDown(() {
+      tester.binding.setSurfaceSize(null);
+      LocaleController.setLocale(const Locale('ar'));
+    });
+    await tester.pumpWidget(_app(AdminDashboard(dataSource: _FakeAdminData(), onSignOut: () async => signedOut++), locale: const Locale('en')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byIcon(Icons.logout_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Log out?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(signedOut, 0);
+  });
+
   group('TAQ-91: AdminDashboard moderation', () {
     testWidgets('shows listings with moderation state and verify/hide/restore controls', (tester) async {
       await _pump(tester, _FakeAdminData());

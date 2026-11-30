@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -486,6 +487,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
         },
         onLogout: () async {
           Navigator.of(dialogCtx).pop();
+          if (!context.mounted || !await confirmLogout(context)) return;
           await FirebaseAuthService().signOut();
           if (context.mounted) context.go('/login');
         },
@@ -788,6 +790,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
           isSelected: false,
           onTap: () async {
             Navigator.pop(context);
+            if (!context.mounted || !await confirmLogout(context)) return;
             await FirebaseAuthService().signOut();
             if (context.mounted) context.go('/login');
           },

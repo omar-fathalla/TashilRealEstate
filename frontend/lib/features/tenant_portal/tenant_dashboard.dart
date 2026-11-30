@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/country_switcher.dart';
 import 'package:tashil_real_estate/core/localization/language_switcher.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
-import 'package:tashil_real_estate/core/design_system/dialogs/tashil_dialogs.dart';
 import 'package:tashil_real_estate/core/services/user_profile_service.dart';
 import 'package:tashil_real_estate/core/utils/user_avatar_utils.dart';
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
@@ -19,19 +19,7 @@ import 'views/tenant_payments_view.dart';
 import 'views/tenant_requests_view.dart';
 import 'views/tenant_support_view.dart';
 
-/// TAQ-268: logging out asks first, so a stray tap on the header does not sign the tenant out.
-Future<bool> confirmLogout(BuildContext context) {
-  final loc = AppLocalizations.of(context);
-  return TashilAlertDialog.showConfirmation(
-    context: context,
-    title: loc.tr('logoutConfirmTitle'),
-    message: loc.tr('logoutConfirmBody'),
-    confirmLabel: loc.tr('logout'),
-    cancelLabel: loc.tr('cancel'),
-    icon: Icons.logout,
-    isDestructive: true,
-  );
-}
+export 'package:tashil_real_estate/core/widgets/confirm_logout.dart' show confirmLogout;
 
 class TenantDashboard extends StatefulWidget {
   const TenantDashboard({super.key});
@@ -144,10 +132,14 @@ class _TenantDashboardState extends State<TenantDashboard> {
                 ),
                 actions: [
                   // TAQ-268: dark mode and palettes live in Settings, not in the tenant's header.
-                  const CountrySwitcher(isCompact: true, showLabel: false),
-                  const SizedBox(width: 4),
-                  const LanguageSwitcher(isCompact: true, showLabel: false),
-                  const SizedBox(width: 4),
+                  // TAQ-280: on a phone, country and language stay in Settings so the tenant's
+                  // name is not cut to «Tes…» (Arabic labels are wider).
+                  if (MediaQuery.sizeOf(context).width >= 600) ...[
+                    const CountrySwitcher(isCompact: true, showLabel: false),
+                    const SizedBox(width: 4),
+                    const LanguageSwitcher(isCompact: true, showLabel: false),
+                    const SizedBox(width: 4),
+                  ],
                   IconButton(
                     icon: const Icon(Icons.settings_rounded),
                     tooltip: loc.tr('settings'),
