@@ -395,6 +395,25 @@ void main() {
       expect(backend.updates.single.key, 'm1');
       expect(backend.updates.single.value, {'status': 'cancelled'});
       expect(find.text('Request details'), findsNothing);
+      // TAQ-264 retest: a successful cancel shows the success notice and never the error one.
+      expect(find.text('Request cancelled'), findsOneWidget);
+      expect(find.text('Could not cancel the request. Try again.'), findsNothing);
+    });
+
+    testWidgets('a failed cancel keeps the sheet open and shows the error only', (tester) async {
+      final backend = FakeBackend(lease: activeLease)
+        ..tickets = const [MaintenanceTicket(id: 'm1', title: 'Kitchen sink leaks', category: 'plumbing', status: 'pending')]
+        ..failUpdate = Exception('denied');
+      await pump(tester, TenantMaintenanceView(service: MaintenanceService(backend: backend)));
+      await tester.tap(find.text('Kitchen sink leaks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mtCancelButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel request').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Request details'), findsOneWidget);
+      expect(find.text('Could not cancel the request. Try again.'), findsOneWidget);
+      expect(find.text('Request cancelled'), findsNothing);
     });
 
     testWidgets('a request already in progress cannot be cancelled', (tester) async {
