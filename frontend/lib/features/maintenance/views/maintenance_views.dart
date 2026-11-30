@@ -107,13 +107,18 @@ class MaintenanceTicketDetailsSheet extends StatefulWidget {
 
   const MaintenanceTicketDetailsSheet({super.key, required this.ticket, required this.service});
 
-  static Future<void> show(BuildContext context, {required MaintenanceTicket ticket, required MaintenanceService service}) {
-    return showModalBottomSheet<void>(
+  /// The success notice is shown here, from the caller's [context], once the sheet has closed:
+  /// a context inside the sheet (or a ScaffoldMessenger's own context) has no messenger scope above it.
+  static Future<void> show(BuildContext context, {required MaintenanceTicket ticket, required MaintenanceService service}) async {
+    final cancelled = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => MaintenanceTicketDetailsSheet(ticket: ticket, service: service),
     );
+    if (cancelled == true && context.mounted) {
+      TashilSnackBar.showSuccess(context: context, message: AppLocalizations.of(context).tr('mtCancelledDone'));
+    }
   }
 
   @override
@@ -136,18 +141,19 @@ class _MaintenanceTicketDetailsSheetState extends State<MaintenanceTicketDetails
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
+    // TAQ-264: only the write is guarded. The old code showed the success notice from
+    // `messenger.context` inside this try; ScaffoldMessenger.of() throws there (no scope above the
+    // messenger's own element), so a cancel that had succeeded fell into the catch and showed the error.
     try {
       await widget.service.cancel(widget.ticket.id);
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      Navigator.of(context).pop();
-      if (messenger != null) TashilSnackBar.showSuccess(context: messenger.context, message: loc.tr('mtCancelledDone'));
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
         TashilSnackBar.showError(context: context, message: loc.tr('mtCancelFailed'));
       }
+      return;
     }
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
