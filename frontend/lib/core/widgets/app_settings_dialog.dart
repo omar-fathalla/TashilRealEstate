@@ -123,12 +123,14 @@ class AppSettingsDialog extends StatelessWidget {
                     const SizedBox(height: 20),
                   ],
 
-                  // Section 5: محركات ونماذج الذكاء الاصطناعي (AI Models & Engine Hub)
-                  _buildAiEngineSection(context, loc, colorScheme, isMobile),
-
-                  const SizedBox(height: 20),
-                  const TashilDivider.middleInset(),
-                  const SizedBox(height: 20),
+                  // Section 5: محركات ونماذج الذكاء الاصطناعي (AI Models & Engine Hub).
+                  // TAQ-253 retest (TAQ-276): platform AI models, token usage and costs, SuperAdmin only.
+                  if (DeveloperToolsAccess.visible) ...[
+                    _buildAiEngineSection(context, loc, colorScheme, isMobile),
+                    const SizedBox(height: 20),
+                    const TashilDivider.middleInset(),
+                    const SizedBox(height: 20),
+                  ],
 
                   // Section 6: Notifications. The permission prompt only ever follows this tap.
                   const _NotificationsSection(),
