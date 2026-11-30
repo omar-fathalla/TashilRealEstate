@@ -167,7 +167,7 @@ class AppSettingsDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              Icons.tune_rounded,
+              Icons.settings_outlined,
               color: colorScheme.onPrimaryContainer,
               size: 20,
             ),

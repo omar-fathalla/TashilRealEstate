@@ -145,7 +145,7 @@ class AppLocalizations {
       'goToMyHome': 'الذهاب إلى صفحتي الرئيسية',
       'roleSignedInUser': 'مستخدم مسجّل',
       // Branding
-      'appName': 'Tashil Real Estate',
+      'appName': 'تسهيل عقار',
       'appSlogan': 'تسهيل لإدارة وعرض العقارات',
       'verifiedBadge': 'عقارات موثوقة ومفحوصة بالكامل للإيجار',
       'heroTitle': 'اعثر على منزلك المثالي للإيجار في مصر',

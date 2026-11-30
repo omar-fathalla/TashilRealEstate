@@ -103,6 +103,8 @@ class TashilRealEstateApp extends StatelessWidget {
                   builder: (context, activeFont, _) {
                     return MaterialApp.router(
                       title: 'Tashil Real Estate',
+                      // TAQ-261: the task title follows the app language.
+                      onGenerateTitle: (context) => AppLocalizations.of(context).tr('appName'),
                       debugShowCheckedModeBanner: false,
                       theme: AppTheme.getTheme(
                         locale: currentLocale,

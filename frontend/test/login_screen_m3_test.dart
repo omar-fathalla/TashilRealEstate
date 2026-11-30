@@ -56,7 +56,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify the AppBar actions have only the Settings icon
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
 
       // Verify country, language, and theme switchers are REMOVED from the AppBar
       expect(find.text('مصر'), findsNothing);
@@ -86,7 +86,8 @@ void main() {
 
       // Verify Auth Method Segments
       expect(find.byIcon(Icons.g_mobiledata_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.apple_rounded), findsOneWidget);
+      // TAQ-261: Apple sign-in is offered except in the Android app.
+      expect(find.byIcon(Icons.apple_rounded), showsAppleSignIn() ? findsOneWidget : findsNothing);
       expect(find.byIcon(Icons.mail_outline_rounded), findsOneWidget);
       expect(find.byIcon(Icons.smartphone_rounded), findsOneWidget);
     });
@@ -198,7 +199,7 @@ void main() {
       await tester.pumpWidget(wrapWithApp(locale: const Locale('en'), child: const LoginScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
       expect(find.text('Sign In'), findsWidgets);
     });
 
