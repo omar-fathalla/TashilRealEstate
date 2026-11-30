@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../localization/app_localizations.dart';
 import '../buttons/tashil_split_button.dart';
@@ -112,16 +113,43 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
     );
   }
 
+  /// TAQ-258: only suggestions that match what is typed (case-insensitive). With an empty
+  /// field every suggestion shows.
+  List<String> get _visibleSuggestions => filterSearchSuggestions(widget.suggestions, widget.controller.text);
+
   void _handleTextChange() {
     final hasNow = widget.controller.text.isNotEmpty;
     if (hasNow != _hasText) {
       setState(() => _hasText = hasNow);
     }
+    _syncSuggestionsOverlay();
+  }
+
+  /// Keeps the overlay in step with the typed text: hidden when nothing matches.
+  void _syncSuggestionsOverlay() {
+    if (!_focusNode.hasFocus) return;
+    if (_visibleSuggestions.isEmpty) {
+      _removeSuggestionsOverlay();
+    } else if (_suggestionsOverlay == null) {
+      _showSuggestionsOverlay();
+    } else {
+      _suggestionsOverlay!.markNeedsBuild();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TashilSearchBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.suggestions, widget.suggestions)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncSuggestionsOverlay();
+      });
+    }
   }
 
   void _handleFocusChange() {
     setState(() => _isFocused = _focusNode.hasFocus);
-    if (_focusNode.hasFocus && widget.suggestions.isNotEmpty) {
+    if (_focusNode.hasFocus && _visibleSuggestions.isNotEmpty) {
       _showSuggestionsOverlay();
     } else {
       _hideSuggestionsOverlay();
@@ -141,7 +169,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
   }
 
   void _showSuggestionsOverlay() {
-    if (_suggestionsOverlay != null || widget.suggestions.isEmpty) return;
+    if (_suggestionsOverlay != null || _visibleSuggestions.isEmpty) return;
 
     final overlayState = Overlay.maybeOf(context, rootOverlay: false) ?? Overlay.of(context);
     final renderBox = _anchorKey.currentContext?.findRenderObject() as RenderBox?;
@@ -153,13 +181,16 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
         final theme = Theme.of(ctx);
         final colorScheme = theme.colorScheme;
 
+        final visible = _visibleSuggestions;
         return Positioned(
           width: size.width,
           child: CompositedTransformFollower(
             link: _layerLink,
             showWhenUnlinked: false,
             offset: Offset(0, size.height + 8),
-            child: Material(
+            // Taps on a suggestion count as inside the field, so onTapOutside does not hide it.
+            child: TextFieldTapRegion(
+              child: Material(
               color: Colors.transparent,
               child: FadeTransition(
                 opacity: _fadeAnim,
@@ -188,7 +219,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
                       child: ListView.separated(
                         shrinkWrap: true,
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: widget.suggestions.length,
+                        itemCount: visible.length,
                         separatorBuilder: (_, __) => Divider(
                           height: 1,
                           thickness: 1,
@@ -197,7 +228,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
                           color: colorScheme.outlineVariant.withValues(alpha: 0.2),
                         ),
                         itemBuilder: (ctx, i) {
-                          final suggestion = widget.suggestions[i];
+                          final suggestion = visible[i];
                           return Material(
                             type: MaterialType.transparency,
                             child: ListTile(
@@ -240,6 +271,7 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
                 ),
               ),
             ),
+          ),
           ),
         );
       },
@@ -352,6 +384,8 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
               controller: widget.controller,
               focusNode: _focusNode,
               onChanged: widget.onChanged,
+              // TAQ-258: touching the page (e.g. to scroll) closes the keyboard and the list.
+              onTapOutside: (_) => _focusNode.unfocus(),
               onSubmitted: (val) {
                 _hideSuggestionsOverlay();
                 widget.onSubmitted?.call(val);
@@ -626,4 +660,12 @@ class _TashilSearchBarState extends State<TashilSearchBar> with SingleTickerProv
       ),
     );
   }
+}
+
+/// TAQ-258: the suggestions that match [query] (case-insensitive, trimmed). An empty query
+/// keeps them all.
+List<String> filterSearchSuggestions(List<String> suggestions, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return suggestions;
+  return suggestions.where((s) => s.toLowerCase().contains(q)).toList();
 }
