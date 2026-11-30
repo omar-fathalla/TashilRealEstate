@@ -56,7 +56,8 @@ void main() {
 
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (entity.path == adminModerationSource) continue;
+      // Normalise Windows separators so the allow-list matches on every OS.
+      if (entity.path.replaceAll('\\', '/') == adminModerationSource) continue;
       final source = entity.readAsStringSync();
 
       for (final match in propertiesRef.allMatches(source)) {
