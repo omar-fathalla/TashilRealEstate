@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TAQ-257: launcher label. Dev flavor: a different name so it is never confused with prod. -->
+<resources>
+    <string name="app_name">Tashil Aqar Dev</string>
+</resources>
