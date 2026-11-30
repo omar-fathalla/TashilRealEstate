@@ -709,34 +709,48 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
+                        // TAQ-275: the agencies count is the real one (the sample 48 only in demo builds).
                         _buildProfileStat(
                           label: loc.tr('activeAgenciesWord'),
-                          value: '48',
+                          value: _agenciesBadge ?? '—',
                           colorScheme: colorScheme,
                         ),
-                        Container(
-                          width: 1,
-                          height: 24,
-                          color: colorScheme.outlineVariant.withAlpha(100),
-                        ),
-                        _buildProfileStat(
-                          label: loc.tr('verifiedUnitsWord'),
-                          value: '1,420',
-                          colorScheme: colorScheme,
-                        ),
-                        Container(
-                          width: 1,
-                          height: 24,
-                          color: colorScheme.outlineVariant.withAlpha(100),
-                        ),
-                        _buildProfileStat(
-                          label: loc.tr('escrowCompact'),
-                          value: '100%',
-                          colorScheme: colorScheme,
-                        ),
+                        // The unit and escrow figures have no real source yet: demo builds only.
+                        if (widget.demoAgencies) ...[
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: colorScheme.outlineVariant.withAlpha(100),
+                          ),
+                          _buildProfileStat(
+                            label: loc.tr('verifiedUnitsWord'),
+                            value: '1,420',
+                            colorScheme: colorScheme,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: colorScheme.outlineVariant.withAlpha(100),
+                          ),
+                          _buildProfileStat(
+                            label: loc.tr('escrowCompact'),
+                            value: '100%',
+                            colorScheme: colorScheme,
+                          ),
+                        ],
                       ],
                     ),
                   ),
+                  if (widget.demoAgencies)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(top: 6),
+                      child: Text(
+                        loc.tr('sampleDataShortLabel'),
+                        key: const ValueKey('superAdminProfileSampleLabel'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                      ),
+                    ),
                   const SizedBox(height: 12),
 
                   const TashilDivider.middleInset(),
@@ -1161,7 +1175,18 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   // =========================================================================
   Widget _buildAgenciesAndTenantsView(AppLocalizations loc, bool isMobile, ColorScheme colorScheme) {
     if (!widget.demoAgencies) {
-      return SuperAdminAgenciesPanel(data: _agencyData, agencies: _sharedAgencies, isMobile: isMobile);
+      // TAQ-275: release builds show the real agencies, so the note names the source instead of
+      // calling them sample data.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(isMobile ? 16 : 28, isMobile ? 12 : 20, isMobile ? 16 : 28, 0),
+            child: const SampleDataNotice(key: ValueKey('superAdminAgenciesSourceNote'), messageKey: 'superAdminAgenciesSourceNote'),
+          ),
+          Expanded(child: SuperAdminAgenciesPanel(data: _agencyData, agencies: _sharedAgencies, isMobile: isMobile)),
+        ],
+      );
     }
     final filteredAgencies = _selectedCountryFilter == 'ALL'
         ? _agencies
@@ -2485,33 +2510,29 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         'action': 'إيداع دفعة إيجار في حساب الضمان',
         'actor': 'نظام الدفع الإلكتروني',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 45000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ 12 دقيقة',
+        'time': loc.tr('illustrativeExample'),
         'status': 'مؤمن ومشفر',
-        'signature': 'SHA256:7f8a9b...',
       },
       {
         'action': 'صرف مستحقات المالك بعد مصادقة العقد',
         'actor': 'إدارة المنصة المركزية',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 120000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ 45 دقيقة',
+        'time': loc.tr('illustrativeExample'),
         'status': 'تم التحويل',
-        'signature': 'SHA256:3c2e1f...',
       },
       {
         'action': 'تدقيق وتسوية إلكترونية آلية يومية',
         'actor': 'مراقب التدقيق الذكي',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 58450000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ ساعتين',
-        'status': 'مطابقة 100%',
-        'signature': 'SHA256:0d9e8c...',
+        'time': loc.tr('illustrativeExample'),
+        'status': 'تمت المطابقة',
       },
       {
         'action': 'تأمين الوديعة التأمينية لوحدة سكنية',
         'actor': 'محفظة المستأجر الذكية',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 15000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ 3 ساعات',
+        'time': loc.tr('illustrativeExample'),
         'status': 'محتجز بالضمان',
-        'signature': 'SHA256:4a5b6c...',
       },
     ];
 
@@ -2765,7 +2786,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${log['actor']} | ${log['signature']}',
+                              '${log['actor']}',
                               style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
                             ),
                           ],

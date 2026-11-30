@@ -111,6 +111,10 @@ void main() {
     expect(find.text('48'), findsNothing);
     expect(find.text('1,420'), findsNothing);
     expect(find.text('Add New Agency'), findsNothing);
+    // TAQ-275: real data gets a source note, not a "sample data" banner.
+    expect(find.byKey(const ValueKey('superAdminAgenciesSourceNote')), findsOneWidget);
+    expect(find.text('Figures come from the agency records on the platform.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('superAdminAgenciesSampleNotice')), findsNothing);
     final pendingTop = tester.getTopLeft(find.byKey(const Key('sa-agency-agency_test_123'))).dy;
     final verifiedTop = tester.getTopLeft(find.byKey(const Key('sa-agency-agency-ae'))).dy;
     expect(pendingTop, lessThan(verifiedTop));
