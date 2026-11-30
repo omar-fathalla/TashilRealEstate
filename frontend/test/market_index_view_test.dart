@@ -169,7 +169,12 @@ void main() {
       expect(find.text('Market signals'), findsOneWidget);
       expect(find.text('Indicative data — not live'), findsWidgets);
       expect(find.text('Instant Refresh Now'), findsNothing);
-      expect(find.text('Verified Market Data Sources'), findsOneWidget);
+      // TAQ-259 retest: the snapshot names no live feed and shows no Arabic source labels in EN.
+      expect(find.text('About this data'), findsOneWidget);
+      expect(find.text('Verified Market Data Sources'), findsNothing);
+      expect(find.textContaining('Real-Time'), findsNothing);
+      expect(find.textContaining('دائرة الأراضي'), findsNothing);
+      expect(find.textContaining('عقارماب'), findsNothing);
     });
 
     testWidgets('TAQ-259: market signals are labelled indicative, not live, with no fake refresh', (tester) async {
@@ -189,7 +194,7 @@ void main() {
       expect(find.textContaining('09:00'), findsNothing);
 
       final pageScrollable = find.byType(Scrollable).first;
-      final sourcesFinder = find.text(ar.tr('verifiedSourcesLabel'));
+      final sourcesFinder = find.text(ar.tr('marketSourcesLabelIndicative'));
       await tester.scrollUntilVisible(sourcesFinder, 300, scrollable: pageScrollable);
       expect(sourcesFinder, findsOneWidget);
     });
