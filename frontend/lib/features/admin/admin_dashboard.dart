@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
 import 'package:tashil_real_estate/core/design_system/chips/tashil_chips.dart';
+import 'package:tashil_real_estate/core/design_system/dialogs/tashil_dialogs.dart';
 import 'package:tashil_real_estate/core/design_system/empty_state/tashil_empty_state.dart';
 import 'package:tashil_real_estate/core/design_system/loading/tashil_loading.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
@@ -195,6 +196,29 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
+  /// TAQ-274: hiding takes a live listing off the marketplace, so it needs a confirm and a reason.
+  Future<void> _confirmHide(AdminListing item, AppLocalizations loc) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => AdminHideReasonDialog(title: item.title),
+    );
+    if (reason == null || !mounted) return;
+    await _run(item.id, () => _data.hide(item, reason: reason), loc);
+  }
+
+  Future<void> _confirmRestore(AdminListing item, AppLocalizations loc) async {
+    final ok = await TashilAlertDialog.showConfirmation(
+      context: context,
+      title: loc.tr('adminRestoreConfirmTitle'),
+      message: loc.tr('adminRestoreConfirmBody').replaceAll('{title}', item.title),
+      confirmLabel: loc.tr('adminRestore'),
+      cancelLabel: loc.tr('cancel'),
+      icon: Icons.visibility_outlined,
+    );
+    if (!ok || !mounted) return;
+    await _run(item.id, () => _data.restore(item), loc);
+  }
+
   Widget _listingCard(AdminListing item, AppLocalizations loc, String lang) {
     final theme = Theme.of(context);
     final busy = _busy.contains(item.id);
@@ -247,14 +271,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   key: Key('admin-restore-${item.id}'),
                   label: loc.tr('adminRestore'),
                   icon: Icons.visibility_outlined,
-                  onPressed: busy || !item.canRestore ? null : () => _run(item.id, () => _data.restore(item), loc),
+                  onPressed: busy || !item.canRestore ? null : () => _confirmRestore(item, loc),
                 )
               else
                 TashilButton.outlined(
                   key: Key('admin-hide-${item.id}'),
                   label: loc.tr('adminHide'),
                   icon: Icons.visibility_off_outlined,
-                  onPressed: busy ? null : () => _run(item.id, () => _data.hide(item), loc),
+                  onPressed: busy ? null : () => _confirmHide(item, loc),
                 ),
             ],
           ),
@@ -462,5 +486,73 @@ class _AdminDashboardState extends State<AdminDashboard> {
       default:
         return role;
     }
+  }
+}
+
+
+/// Confirm + required reason before an admin hides a listing (TAQ-274). Pops the trimmed reason,
+/// or null when cancelled.
+class AdminHideReasonDialog extends StatefulWidget {
+  final String title;
+  const AdminHideReasonDialog({super.key, required this.title});
+
+  @override
+  State<AdminHideReasonDialog> createState() => _AdminHideReasonDialogState();
+}
+
+class _AdminHideReasonDialogState extends State<AdminHideReasonDialog> {
+  final _reason = TextEditingController();
+  bool _showError = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _reason.text.trim();
+    if (text.isEmpty) {
+      setState(() => _showError = true);
+      return;
+    }
+    Navigator.of(context).pop(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    return AlertDialog(
+      icon: const Icon(Icons.visibility_off_outlined),
+      title: Text(loc.tr('adminHideConfirmTitle')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(loc.tr('adminHideConfirmBody').replaceAll('{title}', widget.title)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('admin-hide-reason'),
+            controller: _reason,
+            maxLength: 300,
+            maxLines: 3,
+            minLines: 1,
+            autofocus: true,
+            onChanged: (_) {
+              if (_showError) setState(() => _showError = false);
+            },
+            decoration: InputDecoration(
+              labelText: loc.tr('adminHideReason'),
+              errorText: _showError ? loc.tr('adminHideReasonRequired') : null,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(loc.tr('cancel'))),
+        FilledButton(key: const Key('admin-hide-confirm'), onPressed: _submit, child: Text(loc.tr('adminHide'))),
+      ],
+    );
   }
 }

@@ -137,7 +137,8 @@ abstract class AdminDataSource {
 
   /// Hides [listing]: writes PropertyModeration and the public doc in one batch, recording whether
   /// the listing was live so a later restore cannot publish anything that was not.
-  Future<void> hide(AdminListing listing);
+  /// [reason] (TAQ-274) is kept on the moderation record; firestore.rules cap it at 300 chars.
+  Future<void> hide(AdminListing listing, {String reason = ''});
 
   /// Lifts the hold. The listing goes back online only if the server finds it was live before the
   /// hide and its owner's private listing is still published, valid and allowed to publish.
@@ -191,11 +192,13 @@ class FirebaseAdminDataSource implements AdminDataSource {
   DocumentReference<Map<String, dynamic>> _moderation(String id) => _db.collection('PropertyModeration').doc(id);
 
   @override
-  Future<void> hide(AdminListing listing) {
+  Future<void> hide(AdminListing listing, {String reason = ''}) {
     final batch = _db.batch();
+    final note = reason.trim();
     batch.set(_moderation(listing.id), {
       'hidden': true,
       'pre_hide_published': listing.isPublished,
+      if (note.isNotEmpty) 'reason': note.length > 300 ? note.substring(0, 300) : note,
       'updated_by': _uid,
       'updated_at': FieldValue.serverTimestamp(),
     });

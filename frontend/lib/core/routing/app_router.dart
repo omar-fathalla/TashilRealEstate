@@ -129,12 +129,43 @@ GoRouter buildAppRouter({
   );
 }
 
+/// TAQ-274: where a cold start should land once the saved session is known. A signed-in staff,
+/// owner, tenant or agency account that opens on the marketplace goes to its own workspace; a
+/// visitor, an investor (home is `/`) or a user who already navigated somewhere stays put.
+String? launchLandingFor(RoleSessionStatus status, String role, String currentPath) {
+  if (status != RoleSessionStatus.signedIn || currentPath != '/') return null;
+  final home = RouteAccess.homeFor(role);
+  return home == '/' ? null : home;
+}
+
 final GoRouter appRouter = _buildMainRouter();
 
 GoRouter _buildMainRouter() {
   final start = kIsWeb ? initialLocationFor(Uri.base) : '/';
   if (start != '/') showHashRouteInAddressBar(start);
-  return buildAppRouter(session: RoleSession.instance, initialLocation: start);
+  final router = buildAppRouter(session: RoleSession.instance, initialLocation: start);
+  // The native app always starts on `/`; the web keeps the address the user opened.
+  if (!kIsWeb) _landOnRoleHomeOnce(router, RoleSession.instance);
+  return router;
+}
+
+void _landOnRoleHomeOnce(GoRouter router, RoleSession session) {
+  late final VoidCallback listener;
+  bool settle() {
+    if (session.status == RoleSessionStatus.loading) return false;
+    final target = launchLandingFor(session.status, session.role, router.routerDelegate.currentConfiguration.uri.path);
+    if (target != null) router.go(target);
+    return true;
+  }
+
+  listener = () {
+    if (settle()) session.removeListener(listener);
+  };
+  if (session.status == RoleSessionStatus.loading) {
+    session.addListener(listener);
+  } else {
+    WidgetsBinding.instance.addPostFrameCallback((_) => settle());
+  }
 }
 
 /// TAQ-255: Android Back on a public sub-page that was opened with `go` (nothing to pop) returns

@@ -71,7 +71,8 @@ class _FakeAdminData implements AdminDataSource {
   Future<void> setVerified(String listingId, bool verified) => _write('verify:$listingId:$verified');
 
   @override
-  Future<void> hide(AdminListing listing) => _write('hide:${listing.id}:wasPublished=${listing.isPublished}');
+  Future<void> hide(AdminListing listing, {String reason = ''}) =>
+      _write('hide:${listing.id}:wasPublished=${listing.isPublished}:reason=$reason');
 
   @override
   Future<void> restore(AdminListing listing) => _write('restore:${listing.id}');
@@ -152,14 +153,25 @@ void main() {
       final data = _FakeAdminData();
       await _pump(tester, data);
 
+      // TAQ-274: hide asks for a reason; an empty reason is refused, Cancel does nothing.
       await tester.tap(find.byKey(const Key('admin-hide-p1')));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin-hide-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Write the reason for hiding.'), findsOneWidget);
+      expect(data.calls, isEmpty);
+      await tester.enterText(find.byKey(const Key('admin-hide-reason')), '  Spam  ');
+      await tester.tap(find.byKey(const Key('admin-hide-confirm')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('admin-verify-p1')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('admin-restore-p2')));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Republish this listing?'), findsOneWidget);
+      await tester.tap(find.text('Restore listing').last);
+      await tester.pumpAndSettle();
 
-      expect(data.calls, ['hide:p1:wasPublished=true', 'verify:p1:true', 'restore:p2']);
+      expect(data.calls, ['hide:p1:wasPublished=true:reason=Spam', 'verify:p1:true', 'restore:p2']);
     });
 
     testWidgets('a hidden listing that is no longer vacant cannot be restored', (tester) async {
@@ -174,6 +186,9 @@ void main() {
       final data = _FakeAdminData()..failWrites = true;
       await _pump(tester, data);
       await tester.tap(find.byKey(const Key('admin-hide-p1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('admin-hide-reason')), 'Spam');
+      await tester.tap(find.byKey(const Key('admin-hide-confirm')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('The action failed'), findsOneWidget);

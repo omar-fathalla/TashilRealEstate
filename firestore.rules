@@ -435,12 +435,13 @@ service cloud.firestore {
         && d.get('is_published', false) == false;
     }
 
-    // A moderator writes exactly these four fields. Hiding records whether the public doc is
+    // A moderator writes these four fields, plus an optional short hide reason (TAQ-274). Hiding records whether the public doc is
     // live right now (pre_hide_published), so a later restore cannot publish anything that was
     // not published before. Every later change keeps that stored value.
     function moderationDocShapeOk() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['hidden', 'pre_hide_published', 'updated_by', 'updated_at'])
+      return d.keys().hasOnly(['hidden', 'pre_hide_published', 'updated_by', 'updated_at', 'reason'])
+        && (!('reason' in d) || (d.reason is string && d.reason.size() <= 300))
         && d.hidden is bool
         && d.pre_hide_published is bool
         && d.updated_by == request.auth.uid
