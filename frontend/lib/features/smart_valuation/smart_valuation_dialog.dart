@@ -624,9 +624,11 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           ),
           const SizedBox(height: 8),
           // Quick Popular District Selection Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          // TAQ-259: wrap instead of a clipped horizontal strip, so every area is visible.
+          Wrap(
+              key: const ValueKey('popularAreasWrap'),
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 6),
@@ -676,7 +678,6 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                   );
                 }),
               ],
-            ),
           ),
           const SizedBox(height: 20),
 
@@ -1245,6 +1246,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                       loc.tr('suggestedFairRent'),
                       style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
                     ),
+                    if (res.isGrounded && res.confidenceScore > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
@@ -1317,6 +1319,33 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
             ),
           ),
           const SizedBox(height: 20),
+
+          // TAQ-259: an offline estimate says so, instead of claiming real listings.
+          if (!res.isGrounded) ...[
+            Container(
+              key: const ValueKey('valuationIndicativeNotice'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      loc.tr('valuationIndicativeNotice'),
+                      style: TextStyle(fontSize: 12, height: 1.4, color: colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
 
           // 2. Google Search Grounding & Real Market Portals Verification Banner
           if (res.isGrounded) ...[
@@ -1511,7 +1540,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.verified_rounded, size: 12, color: Colors.green),
+                                    if (comp.isVerified) const Icon(Icons.verified_rounded, size: 12, color: Colors.green),
                                     const SizedBox(width: 4),
                                     Text(
                                       comp.sourcePortal,

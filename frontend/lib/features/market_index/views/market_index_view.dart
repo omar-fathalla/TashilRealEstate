@@ -196,7 +196,8 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                 ],
               ),
               Text(
-                '${loc.tr('lastUpdated')}: ${summary.lastUpdatedTimestamp}',
+                // TAQ-259: no date that reads as "updated today" for the built-in snapshot.
+                summary.isLiveGrounded ? '${loc.tr('lastUpdated')}: ${summary.lastUpdatedTimestamp}' : loc.tr('marketDataIndicative'),
                 style: TextStyle(color: colorScheme.onPrimary.withValues(alpha: 0.7), fontSize: 11),
               ),
             ],
@@ -1147,14 +1148,15 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Container(
+                    Flexible(
+                      child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFF10B981).withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        loc.tr('dailyUpdateAtNine'),
+                        loc.tr(summary.isLiveGrounded ? 'dailyUpdateAtNine' : 'marketDataIndicative'),
                         style: const TextStyle(
                           color: Color(0xFF047857),
                           fontWeight: FontWeight.bold,
@@ -1162,9 +1164,11 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                         ),
                       ),
                     ),
+                    ),
                   ],
                 ),
-                TashilButton.tonal(
+                if (summary.isLiveGrounded)
+                  TashilButton.tonal(
                   onPressed: () async {
                     await AiMarketIndexService().refreshDailyMarketData(countryCode: summary.countryCode);
                     if (context.mounted) {
@@ -1205,14 +1209,15 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
+                      Flexible(
+                      child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: const Color(0xFF10B981).withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          loc.tr('dailyUpdateAtNine'),
+                          loc.tr(summary.isLiveGrounded ? 'dailyUpdateAtNine' : 'marketDataIndicative'),
                           style: const TextStyle(
                             color: Color(0xFF047857),
                             fontWeight: FontWeight.bold,
@@ -1220,6 +1225,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                           ),
                         ),
                       ),
+                    ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -1236,7 +1242,8 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                TashilButton.tonal(
+                if (summary.isLiveGrounded)
+                  TashilButton.tonal(
                   onPressed: () async {
                     await AiMarketIndexService().refreshDailyMarketData(countryCode: summary.countryCode);
                     if (context.mounted) {

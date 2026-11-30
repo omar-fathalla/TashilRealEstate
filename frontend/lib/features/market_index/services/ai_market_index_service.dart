@@ -299,7 +299,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         category: 'demand',
         impact: 'positive',
         sourceName: 'عقارماب + بحث Google المباشر',
-        timeAgo: {'ar': 'اليوم 09:00 ص', 'en': 'Today 09:00 AM', 'hi': 'आज 09:00 पूर्वाह्न'},
+        timeAgo: {'ar': 'مثال توضيحي', 'en': 'Illustrative example', 'hi': 'उदाहरण'},
       ),
       DailyMarketSignal(
         headline: {
@@ -310,7 +310,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         category: 'economy',
         impact: 'positive',
         sourceName: 'القطاع المصرفي + تحليلات Google Search',
-        timeAgo: {'ar': 'اليوم 08:30 ص', 'en': 'Today 08:30 AM', 'hi': 'आज 08:30 पूर्वाह्न'},
+        timeAgo: {'ar': 'مثال توضيحي', 'en': 'Illustrative example', 'hi': 'उदाहरण'},
       ),
       DailyMarketSignal(
         headline: {
@@ -321,7 +321,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         category: 'velocity',
         impact: 'positive',
         sourceName: 'مؤشر عقارماب للطلب السكني',
-        timeAgo: {'ar': 'اليوم 07:45 ص', 'en': 'Today 07:45 AM', 'hi': 'आज 07:45 पूर्वाह्न'},
+        timeAgo: {'ar': 'مثال توضيحي', 'en': 'Illustrative example', 'hi': 'उदाहरण'},
       ),
     ],
     verifiedSources: [
@@ -330,7 +330,8 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
       'بيانات الصفقات الموثقة عبر منصة تسهيل',
     ],
     dailyBriefingTime: '09:00 ص',
-    isLiveGrounded: true,
+    // TAQ-259: built-in snapshot, not a live feed.
+    isLiveGrounded: false,
   );
 
   /// Dynamic multi-scenario historical datasets for interactive testing and trajectory analysis
@@ -563,7 +564,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         category: 'investment',
         impact: 'positive',
         sourceName: 'دائرة الأراضي والأملاك + Google Search',
-        timeAgo: {'ar': 'اليوم 09:00 ص', 'en': 'Today 09:00 AM', 'hi': 'आज 09:00 पूर्वाह्न'},
+        timeAgo: {'ar': 'مثال توضيحي', 'en': 'Illustrative example', 'hi': 'उदाहरण'},
       ),
       DailyMarketSignal(
         headline: {
@@ -574,7 +575,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         category: 'demand',
         impact: 'positive',
         sourceName: 'DXB Pulse Index + Gemini AI',
-        timeAgo: {'ar': 'اليوم 08:15 ص', 'en': 'Today 08:15 AM', 'hi': 'आज 08:15 पूर्वाह्न'},
+        timeAgo: {'ar': 'مثال توضيحي', 'en': 'Illustrative example', 'hi': 'उदाहरण'},
       ),
       DailyMarketSignal(
         headline: {
@@ -585,7 +586,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         category: 'policy',
         impact: 'positive',
         sourceName: 'مؤشر إيجاري الرسمي وريرا (RERA)',
-        timeAgo: {'ar': 'اليوم 07:30 ص', 'en': 'Today 07:30 AM', 'hi': 'आज 07:30 पूर्वाह्न'},
+        timeAgo: {'ar': 'مثال توضيحي', 'en': 'Illustrative example', 'hi': 'उदाहरण'},
       ),
     ],
     verifiedSources: [
@@ -594,7 +595,8 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
       'بيانات منصة إيجاري (Ejari) المعتمدة',
     ],
     dailyBriefingTime: '09:00 ص',
-    isLiveGrounded: true,
+    // TAQ-259: built-in snapshot, not a live feed.
+    isLiveGrounded: false,
   );
 
   /// Triggers a live market data refresh (simulating 09:00 AM ingestion)
@@ -625,7 +627,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         dailySignals: current.dailySignals,
         verifiedSources: current.verifiedSources,
         dailyBriefingTime: timeStr,
-        isLiveGrounded: true,
+        isLiveGrounded: current.isLiveGrounded,
       );
     } else {
       final current = _egSummaryNotifier.value;
@@ -649,7 +651,7 @@ Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental r
         dailySignals: current.dailySignals,
         verifiedSources: current.verifiedSources,
         dailyBriefingTime: timeStr,
-        isLiveGrounded: true,
+        isLiveGrounded: current.isLiveGrounded,
       );
     }
   }

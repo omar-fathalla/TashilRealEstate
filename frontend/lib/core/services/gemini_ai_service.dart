@@ -96,7 +96,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
   "minRent": <number, 10% lower than estimated>,
   "maxRent": <number, 12% higher than estimated>,
   "pricePerSqm": <number, estimatedRent / $areaSqm>,
-  "confidenceScore": <integer between 90 and 98>,
+  "confidenceScore": <integer 0-100: how closely the comparable listings you actually found match; use a low value when you found few or none>,
   "marketDemand": <"high" | "moderate" | "very_high">,
   "marketAnalysis": <a concise 1-2 sentence market trend summary in $langCode citing real active market dynamics in $targetAddress>,
   "isGrounded": true,
@@ -195,7 +195,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
           } else if (parsed['searchQueries'] == null || (parsed['searchQueries'] as List).isEmpty) {
             parsed['searchQueries'] = [sampleQuery];
           }
-          parsed['isGrounded'] = true;
+          // TAQ-259: grounded only when Google Search grounding actually ran.
+          parsed['isGrounded'] = detectedQueries.isNotEmpty;
           parsed['verifiedAddress'] = parsed['verifiedAddress'] ?? targetAddress;
           parsed['groundingSources'] = parsed['groundingSources'] ?? defaultSources;
 
@@ -207,7 +208,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       // If network fails or API is temporarily blocked, gracefully use statistical fallback
     }
 
-    // 4. High-Precision Statistical Fallback Engine with 4 Portals Comps
+    // 4. Offline indicative estimate (TAQ-259: labelled as such; no invented comps)
     quotaManager.recordUsage();
     return _generateStatisticalValuation(
       countryCode: countryCode,
@@ -274,38 +275,24 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     final pricePerSqm = (estimatedRent / areaSqm).roundToDouble();
 
     final isAE = countryCode == 'AE';
-    final p1 = isAE ? 'Bayut' : 'عقار ماب (Aqarmap)';
-    final p2 = isAE ? 'Property Finder' : 'بروبرتي فايندر (Property Finder)';
-    final p3 = isAE ? 'Dubizzle' : 'دوبيزل (Dubizzle)';
-    final p4 = isAE ? 'عقار ماب (Aqarmap)' : 'بيوت (Bayut)';
-
-    // Concentric Radial Market Comps (Expanding outwards from the exact street / unit)
-    final comps = _generateConcentricComps(
-      displayLoc: displayLoc,
-      countryCode: countryCode,
-      estimatedRent: estimatedRent,
-      areaSqm: areaSqm,
-      langCode: langCode,
-      portals: [p1, p2, p3, p4],
-    );
 
     String marketAnalysis;
     List<String> tips;
 
     if (langCode == 'en') {
-      marketAnalysis = 'High rental demand in $displayLoc with an average occupancy rate of 92%, verified across the top 4 certified property portals within concentric neighborhood radii.';
+      marketAnalysis = 'Indicative estimate for $displayLoc from the area\'s average price per m² and the unit\'s specs, not from live listings.';
       tips = [
         'Furnishing with modern hotel-standard furniture can increase monthly rent by 30%.',
         'Offering semi-annual payments attracts long-term verified expat tenants.',
       ];
     } else if (langCode == 'hi') {
-      marketAnalysis = '$displayLoc में किराये की उच्च मांग है और संकेंद्रित पड़ोस के दायरे में शीर्ष 4 पोर्टलों के अनुसार सत्यापित वार्षिक अधिभोग 92% है।';
+      marketAnalysis = '$displayLoc के लिए सांकेतिक अनुमान: क्षेत्र के औसत प्रति m² मूल्य और यूनिट विवरण पर आधारित, लाइव लिस्टिंग पर नहीं।';
       tips = [
         'होटल-मानक फर्नीचर से मासिक किराया 30% तक बढ़ सकता है।',
         'अर्ध-वार्षिक भुगतान से दीर्घकालिक किरायेदार आकर्षित होते हैं।',
       ];
     } else {
-      marketAnalysis = 'الطلب مرتفع جداً في $displayLoc مع معدل إشغال سنوي يتجاوز 92% وفقاً لبيانات أكبر 4 منصات عقارية معتمدة ضمن النطاق الدائري المحيط.';
+      marketAnalysis = 'تقدير استرشادي لـ $displayLoc محسوب من متوسط سعر المتر في المنطقة ومواصفات الوحدة، وليس من إعلانات فعلية.';
       tips = [
         'تجهيز الوحدة بفرش فندقي حديث يرفع القيمة الإيجارية بنسبة تصل إلى 30%.',
         'توفير نظام الدفع نصف السنوي يجذب المستأجرين الأكثر التزاماً واستقراراً.',
@@ -323,222 +310,19 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       minRent: minRent,
       maxRent: maxRent,
       pricePerSqm: pricePerSqm,
-      confidenceScore: 95,
-      marketDemand: 'very_high',
+      // TAQ-259: an offline estimate claims no accuracy, demand level, comps or sources.
+      confidenceScore: 0,
+      marketDemand: 'moderate',
       marketAnalysis: marketAnalysis,
-      comparableUnits: comps,
+      comparableUnits: const [],
       optimizationTips: tips,
       currency: currency,
       countryCode: countryCode,
-      isGrounded: true,
+      isGrounded: false,
       verifiedAddress: displayLoc,
-      groundingSources: [p1, p2, p3, p4],
+      groundingSources: const [],
       searchQueries: searchQueries,
     );
   }
 
-  List<ComparableUnit> _generateConcentricComps({
-    required String displayLoc,
-    required String countryCode,
-    required double estimatedRent,
-    required int areaSqm,
-    required String langCode,
-    required List<String> portals,
-  }) {
-    final lower = displayLoc.toLowerCase();
-
-    // 1. Alexandria: El Gomrok / Bahari / Anfoushi / Ras El Tin
-    if (lower.contains('جمرك') || lower.contains('gomrok') || lower.contains('بحري') || lower.contains('أنفوشي') || lower.contains('انفوشي')) {
-      const ring1Loc = 'شارع الجمرك القديم، حي الجمرك، الإسكندرية';
-      const ring2Loc = 'محيط بحري والأنفوشي، حي الجمرك، الإسكندرية';
-      const ring3Loc = 'ميدان المساجد والسيالة، حي الجمرك، الإسكندرية';
-      const ring4Loc = 'رأس التين والمنشية المجاورة، حي الجمرك، الإسكندرية';
-
-      return [
-        ComparableUnit(
-          title: langCode == 'en'
-              ? 'Verified Apartment on Old Gomrok Street'
-              : (langCode == 'hi' ? 'पुराने गोमरोक स्ट्रीट में सत्यापित अपार्टमेंट' : 'شقة ممتازة موثقة في شارع الجمرك القديم'),
-          location: ring1Loc,
-          rentPrice: estimatedRent * 0.98,
-          areaSqm: areaSqm,
-          sourcePortal: portals[0],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$ring1Loc ${portals[0]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en'
-              ? 'Contemporary Property in Bahari & Anfoushi'
-              : (langCode == 'hi' ? 'बहरी और अनफौशी में समकालीन संपत्ति' : 'عقار حديث مجاور في محيط بحري والأنفوشي'),
-          location: ring2Loc,
-          rentPrice: estimatedRent * 1.04,
-          areaSqm: (areaSqm * 1.08).round(),
-          sourcePortal: portals[1],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$ring2Loc ${portals[1]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en'
-              ? 'Active Unit near Mosque Square & Sayala'
-              : (langCode == 'hi' ? 'मस्जिद स्क्वायर और सयाला के पास सक्रिय इकाई' : 'وحدة سكنية نشطة في ميدان المساجد والسيالة'),
-          location: ring3Loc,
-          rentPrice: estimatedRent * 0.95,
-          areaSqm: (areaSqm * 0.95).round(),
-          sourcePortal: portals[2],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$ring3Loc ${portals[2]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en'
-              ? 'Family Residence near Ras El Tin & Mansheya'
-              : (langCode == 'hi' ? 'रास अल तीन और मानशिया के पास पारिवारिक आवास' : 'شقة عائلية في رأس التين والمنشية المجاورة'),
-          location: ring4Loc,
-          rentPrice: estimatedRent * 1.02,
-          areaSqm: areaSqm,
-          sourcePortal: portals[3],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$ring4Loc ${portals[3]} rent')}',
-        ),
-      ];
-    }
-
-    // 2. Alexandria: Smouha
-    if (lower.contains('سموحة') || lower.contains('smouha')) {
-      const r1 = 'شارع فوزي معاذ، سموحة، الإسكندرية';
-      const r2 = 'ميدان فيكتور عمانويل، سموحة، الإسكندرية';
-      const r3 = 'منطقة نادي سموحة وجرين بلازا، الإسكندرية';
-      const r4 = 'شارع ألبرت الأول، سموحة، الإسكندرية';
-
-      return [
-        ComparableUnit(
-          title: langCode == 'en' ? 'Prime Unit on Fawzy Moaz St' : (langCode == 'hi' ? 'फौजी मोआज़ स्ट्रीट पर प्राइम यूनिट' : 'شقة ممتازة في شارع فوزي معاذ'),
-          location: r1,
-          rentPrice: estimatedRent * 0.98,
-          areaSqm: areaSqm,
-          sourcePortal: portals[0],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r1 ${portals[0]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en' ? 'Apartment near Victor Emmanuel' : (langCode == 'hi' ? 'विक्टर इमैनुएल के पास अपार्टमेंट' : 'عقار مجاور بمحيط فيكتور عمانويل'),
-          location: r2,
-          rentPrice: estimatedRent * 1.05,
-          areaSqm: (areaSqm * 1.08).round(),
-          sourcePortal: portals[1],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r2 ${portals[1]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en' ? 'Residence near Smouha Club' : (langCode == 'hi' ? 'स्मौहा क्लब के पास निवास' : 'وحدة سكنية نشطة بجوار نادي سموحة'),
-          location: r3,
-          rentPrice: estimatedRent * 0.95,
-          areaSqm: (areaSqm * 0.95).round(),
-          sourcePortal: portals[2],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r3 ${portals[2]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en' ? 'Family Apartment on Albert Al-Awwal' : (langCode == 'hi' ? 'अल्बर्ट अल-अव्वल पर पारिवारिक अपार्टमेंट' : 'شقة عائلية في شارع ألبرت الأول'),
-          location: r4,
-          rentPrice: estimatedRent * 1.02,
-          areaSqm: areaSqm,
-          sourcePortal: portals[3],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r4 ${portals[3]} rent')}',
-        ),
-      ];
-    }
-
-    // 3. New Cairo / Tagamoa
-    if (lower.contains('تجمع') || lower.contains('new cairo')) {
-      const r1 = 'شارع التسعين والحي المباشر، التجمع الخامس';
-      const r2 = 'حي النرجس واللوتس المجاورة، التجمع الخامس';
-      const r3 = 'المستثمرين الجنوبية، التجمع الخامس';
-      const r4 = 'البنفسج والياسمين، التجمع الخامس';
-
-      return [
-        ComparableUnit(
-          title: langCode == 'en' ? 'Prime Unit off 90th Street' : (langCode == 'hi' ? '90वें स्ट्रीट के पास प्राइम यूनिट' : 'شقة راقية بمحيط شارع التسعين'),
-          location: r1,
-          rentPrice: estimatedRent * 0.98,
-          areaSqm: areaSqm,
-          sourcePortal: portals[0],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r1 ${portals[0]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en' ? 'Modern Property in Narges' : (langCode == 'hi' ? 'नर्गेस में आधुनिक संपत्ति' : 'عقار حديث مجاور بالنرجس'),
-          location: r2,
-          rentPrice: estimatedRent * 1.05,
-          areaSqm: (areaSqm * 1.08).round(),
-          sourcePortal: portals[1],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r2 ${portals[1]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en' ? 'Active Unit in South Investors' : (langCode == 'hi' ? 'दक्षिण निवेशक में सक्रिय इकाई' : 'وحدة سكنية بالمستثمرين الجنوبية'),
-          location: r3,
-          rentPrice: estimatedRent * 0.95,
-          areaSqm: (areaSqm * 0.95).round(),
-          sourcePortal: portals[2],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r3 ${portals[2]} rent')}',
-        ),
-        ComparableUnit(
-          title: langCode == 'en' ? 'Family Residence in Banafsaj' : (langCode == 'hi' ? 'बनफसज में पारिवारिक आवास' : 'شقة عائلية بالبنفسج والياسمين'),
-          location: r4,
-          rentPrice: estimatedRent * 1.02,
-          areaSqm: areaSqm,
-          sourcePortal: portals[3],
-          isVerified: true,
-          sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r4 ${portals[3]} rent')}',
-        ),
-      ];
-    }
-
-    // 4. Default / Generic Concentric Rings for Any Location
-    final r1 = displayLoc;
-    final r2 = '$displayLoc (المحيط والحي المجاور)';
-    final r3 = '$displayLoc (النطاق الدائري الموسع)';
-    final r4 = '$displayLoc (حدود النطاق الإداري)';
-
-    return [
-      ComparableUnit(
-        title: langCode == 'en' ? 'Verified Prime Residence in $displayLoc' : (langCode == 'hi' ? '$displayLoc में सत्यापित उत्कृष्ट इकाई' : 'شقة ممتازة موثقة في $displayLoc'),
-        location: r1,
-        rentPrice: estimatedRent * 0.98,
-        areaSqm: areaSqm,
-        sourcePortal: portals[0],
-        isVerified: true,
-        sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r1 ${portals[0]} rent')}',
-      ),
-      ComparableUnit(
-        title: langCode == 'en' ? 'Contemporary Neighboring Property in $displayLoc' : (langCode == 'hi' ? '$displayLoc में समीपवर्ती समकालीन संपत्ति' : 'عقار حديث مجاور في $displayLoc'),
-        location: r2,
-        rentPrice: estimatedRent * 1.05,
-        areaSqm: (areaSqm * 1.08).round(),
-        sourcePortal: portals[1],
-        isVerified: true,
-        sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r2 ${portals[1]} rent')}',
-      ),
-      ComparableUnit(
-        title: langCode == 'en' ? 'Active Ready-to-Move Unit in $displayLoc' : (langCode == 'hi' ? '$displayLoc में रहने के लिए तैयार सक्रिय इकाई' : 'وحدة سكنية نشطة جاهزة للسكن في $displayLoc'),
-        location: r3,
-        rentPrice: estimatedRent * 0.95,
-        areaSqm: (areaSqm * 0.95).round(),
-        sourcePortal: portals[2],
-        isVerified: true,
-        sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r3 ${portals[2]} rent')}',
-      ),
-      ComparableUnit(
-        title: langCode == 'en' ? 'Premium Family Residence in $displayLoc' : (langCode == 'hi' ? '$displayLoc में प्रीमियम पारिवारिक आवास' : 'شقة عائلية بإطلالة مميزة في $displayLoc'),
-        location: r4,
-        rentPrice: estimatedRent * 1.02,
-        areaSqm: areaSqm,
-        sourcePortal: portals[3],
-        isVerified: true,
-        sourceUrl: 'https://www.google.com/search?q=${Uri.encodeComponent('$r4 ${portals[3]} rent')}',
-      ),
-    ];
-  }
 }
