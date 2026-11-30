@@ -267,11 +267,23 @@ void main() {
       expect(backend.watched, ['owner_id=owner1']);
       expect(find.text('Kitchen sink leaks'), findsOneWidget);
       expect(find.textContaining('Sara Ali'), findsOneWidget);
+      // TAQ-272: status changes the tenant sees are confirmed first; Close changes nothing.
       await tester.tap(find.text('Start work'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The tenant will see the request as in progress'), findsOneWidget);
+      await tester.tap(find.text('Close').last);
+      await tester.pumpAndSettle();
+      expect(backend.updates, isEmpty);
+      await tester.tap(find.text('Start work'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start work').last);
       await tester.pumpAndSettle();
       expect(backend.updates.single.key, 'm1');
       expect(backend.updates.single.value, {'status': 'in_progress'});
       await tester.tap(find.text('Mark resolved'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Make sure the repair is really done'), findsOneWidget);
+      await tester.tap(find.text('Mark resolved').last);
       await tester.pumpAndSettle();
       expect(backend.updates.last.value, {'status': 'resolved'});
     });
@@ -297,6 +309,8 @@ void main() {
         ..failUpdate = Exception('permission-denied');
       await pump(tester, MaintenanceManagerView(service: MaintenanceService(backend: backend)));
       await tester.tap(find.text('Start work'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start work').last);
       await tester.pumpAndSettle();
       expect(find.text('We could not update the request.'), findsOneWidget);
     });
