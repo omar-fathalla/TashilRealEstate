@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -477,7 +478,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   actions: [
                     // Single Unified Settings Icon Button (conforming to M3 standard)
                     TashilIconButton.tonal(
-                      icon: Icons.tune_rounded,
+                      icon: Icons.settings_outlined, // TAQ-261
                       size: 38,
                       iconSize: 20,
                       tooltip: loc.tr('settings'),
@@ -748,6 +749,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           label: 'Google',
           icon: Icons.g_mobiledata_rounded,
         ),
+        // TAQ-261: Sign in with Apple is offered on Apple platforms and the web, not on Android.
+        if (showsAppleSignIn())
         const TashilConnectedButtonSegment(
           value: AuthMethod.apple,
           label: 'Apple',
@@ -1126,3 +1129,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 }
+
+/// TAQ-261: Apple sign-in is not offered in the Android app.
+bool showsAppleSignIn({bool isWeb = kIsWeb, TargetPlatform? platform}) =>
+    isWeb || (platform ?? defaultTargetPlatform) != TargetPlatform.android;

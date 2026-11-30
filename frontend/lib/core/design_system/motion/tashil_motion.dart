@@ -419,7 +419,8 @@ class TashilTransitions {
     return showGeneralDialog<T>(
       context: context,
       barrierDismissible: barrierDismissible,
-      barrierLabel: barrierLabel ?? 'Dismiss',
+      // TAQ-261: the scrim label follows the app language (TalkBack).
+      barrierLabel: barrierLabel ?? MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.54),
       transitionDuration: TashilMotionWebCurves.expressiveDefaultSpatialDuration,
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
@@ -468,7 +469,8 @@ class TashilTransitions {
       _M3DialogRoute<T>(
         pageBuilder: (ctx, animation, secondaryAnimation) => builder(ctx),
         barrierDismissible: barrierDismissible,
-        barrierLabel: barrierLabel ?? 'Dismiss',
+        // TAQ-261: the scrim label follows the app language (TalkBack).
+      barrierLabel: barrierLabel ?? MaterialLocalizations.of(context).modalBarrierDismissLabel,
         barrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.45),
         transitionDuration: duration,
         reverseTransitionDuration: reverseDuration,

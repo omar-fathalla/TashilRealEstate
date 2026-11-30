@@ -58,6 +58,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
 
     showModalBottomSheet(
       context: context,
+      showDragHandle: false, // TAQ-261: this sheet draws its own handle
       isScrollControlled: true,
       backgroundColor: colorScheme.surfaceContainerLowest,
       shape: const RoundedRectangleBorder(
@@ -112,8 +113,9 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                       color: colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(10),
                     ),
+                    // TAQ-261: a gear, not the "filters" sliders icon.
                     child: Icon(
-                      Icons.tune_rounded,
+                      Icons.settings_outlined,
                       size: 20,
                       color: colorScheme.onSecondaryContainer,
                     ),
@@ -446,7 +448,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: TashilIconButton.tonal(
-              icon: Icons.tune_rounded,
+              icon: Icons.settings_outlined, // TAQ-261: gear, not "filters"
               size: 38,
               iconSize: 18,
               tooltip: _getSettingsTooltip(loc),
@@ -517,7 +519,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
 
           // 3. Unified App Settings Icon Button (Country, Language, Theme Palette & Font)
           TashilConnectedIconItem(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_outlined,
             tooltip: _getSettingsTooltip(loc),
             onTap: () => AppSettingsDialog.show(context),
           ),

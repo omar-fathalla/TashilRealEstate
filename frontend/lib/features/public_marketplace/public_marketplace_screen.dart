@@ -564,7 +564,6 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
           value: code,
           label: loc.tr('city_$code'),
           icon: _getCityIcon(code),
-          supportingText: code == 'all' ? null : currentCountry,
         ),
       );
     }
