@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 const maintenanceCategories = ['plumbing', 'electrical', 'ac', 'appliance', 'structural', 'cleaning', 'other'];
-const maintenanceStatuses = ['pending', 'in_progress', 'resolved', 'escalated'];
+const maintenanceStatuses = ['pending', 'in_progress', 'resolved', 'escalated', 'cancelled'];
 
 String _text(dynamic v) => v is String ? v : '';
 
@@ -40,6 +40,9 @@ class MaintenanceTicket {
   });
 
   bool get isResolved => status == 'resolved';
+
+  /// TAQ-264: a tenant may withdraw a request until the owner or agency starts on it.
+  bool get tenantCanCancel => status == 'pending';
 
   factory MaintenanceTicket.fromMap(String id, Map<String, dynamic> data) {
     final created = data['created_at'];

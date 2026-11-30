@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/buttons/tashil_buttons.dart';
+import '../../../core/design_system/dialogs/tashil_dialogs.dart';
 import '../../../core/design_system/snackbars/tashil_snackbars.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_controller.dart';
@@ -79,7 +80,14 @@ class TenantMaintenanceView extends StatelessWidget {
                       }
                       final tickets = _newestFirst(snapshot.data);
                       if (tickets.isEmpty) return _EmptyState(loc.tr('mtEmptyTenant'));
-                      return ListView(children: [for (final t in tickets) MaintenanceTicketCard(key: ValueKey(t.id), ticket: t)]);
+                      return ListView(children: [
+                        for (final t in tickets)
+                          MaintenanceTicketCard(
+                            key: ValueKey(t.id),
+                            ticket: t,
+                            onTap: () => MaintenanceTicketDetailsSheet.show(context, ticket: t, service: svc),
+                          ),
+                      ]);
                     },
                   ),
                 ),
@@ -88,6 +96,88 @@ class TenantMaintenanceView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// TAQ-264: a tenant's request opened from the list: its full card, and a cancel action while pending.
+class MaintenanceTicketDetailsSheet extends StatefulWidget {
+  final MaintenanceTicket ticket;
+  final MaintenanceService service;
+
+  const MaintenanceTicketDetailsSheet({super.key, required this.ticket, required this.service});
+
+  static Future<void> show(BuildContext context, {required MaintenanceTicket ticket, required MaintenanceService service}) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MaintenanceTicketDetailsSheet(ticket: ticket, service: service),
+    );
+  }
+
+  @override
+  State<MaintenanceTicketDetailsSheet> createState() => _MaintenanceTicketDetailsSheetState();
+}
+
+class _MaintenanceTicketDetailsSheetState extends State<MaintenanceTicketDetailsSheet> {
+  bool _busy = false;
+
+  Future<void> _cancel() async {
+    final loc = AppLocalizations.of(context);
+    final ok = await TashilAlertDialog.showConfirmation(
+      context: context,
+      title: loc.tr('mtCancelRequest'),
+      message: loc.tr('mtCancelConfirm'),
+      confirmLabel: loc.tr('mtCancelRequest'),
+      cancelLabel: loc.tr('close'),
+      icon: Icons.cancel_outlined,
+      isDestructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.service.cancel(widget.ticket.id);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      if (messenger != null) TashilSnackBar.showSuccess(context: messenger.context, message: loc.tr('mtCancelledDone'));
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        TashilSnackBar.showError(context: context, message: loc.tr('mtCancelFailed'));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final t = widget.ticket;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(loc.tr('mtDetailsTitle'), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            MaintenanceTicketCard(ticket: t),
+            if (t.tenantCanCancel)
+              TashilButton(
+                key: const ValueKey('mtCancelButton'),
+                label: loc.tr('mtCancelRequest'),
+                icon: Icons.cancel_outlined,
+                variant: TashilButtonVariant.outlined,
+                isLoading: _busy,
+                onPressed: _busy ? null : _cancel,
+              )
+            else if (t.status != 'cancelled')
+              Text(loc.tr('mtCancelOnlyPending'), style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -123,7 +213,7 @@ class _MaintenanceManagerViewState extends State<MaintenanceManagerView> {
   }
 
   Widget? _actions(MaintenanceTicket t, AppLocalizations loc) {
-    if (t.status == 'escalated') return null;
+    if (t.status == 'escalated' || t.status == 'cancelled') return null;
     final busy = _busy.contains(t.id);
     return Wrap(
       spacing: 8,

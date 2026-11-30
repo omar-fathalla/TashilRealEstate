@@ -42,6 +42,29 @@ class _NewMaintenanceDialogState extends State<NewMaintenanceDialog> {
   bool _missingTitle = false;
   bool _photoTooLarge = false;
   bool _photoUnsupported = false;
+  // TAQ-264: a tenant with several active leases picks the unit; with one it is used as before.
+  List<ActiveLeaseRef> _leases = const [];
+  String? _leaseId;
+  bool _missingUnit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLeases();
+  }
+
+  Future<void> _loadLeases() async {
+    try {
+      final leases = await _service.activeLeases();
+      if (!mounted) return;
+      setState(() {
+        _leases = leases;
+        if (leases.length == 1) _leaseId = leases.single.id;
+      });
+    } catch (_) {
+      // Leave the picker hidden; create() reports a missing lease.
+    }
+  }
 
   @override
   void dispose() {
@@ -74,8 +97,13 @@ class _NewMaintenanceDialogState extends State<NewMaintenanceDialog> {
 
   Future<void> _submit() async {
     final loc = AppLocalizations.of(context);
-    if (_title.text.trim().isEmpty) {
-      setState(() => _missingTitle = true);
+    final missingTitle = _title.text.trim().isEmpty;
+    final missingUnit = _leases.length > 1 && _leaseId == null;
+    if (missingTitle || missingUnit) {
+      setState(() {
+        _missingTitle = missingTitle;
+        _missingUnit = missingUnit;
+      });
       return;
     }
     final navigator = Navigator.of(context);
@@ -89,6 +117,7 @@ class _NewMaintenanceDialogState extends State<NewMaintenanceDialog> {
         description: _description.text,
         category: _category,
         photos: _photos,
+        leaseId: _leaseId,
       );
       if (!mounted) return;
       navigator.pop(true);
@@ -121,9 +150,36 @@ class _NewMaintenanceDialogState extends State<NewMaintenanceDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_leases.length > 1) ...[
+                    DropdownButtonFormField<String>(
+                      key: const ValueKey('mtUnitPicker'),
+                      initialValue: _leaseId,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: loc.tr('mtUnitLabel'),
+                        errorText: _missingUnit ? loc.tr('mtUnitRequired') : null,
+                      ),
+                      items: [
+                        for (final l in _leases)
+                          DropdownMenuItem(
+                            value: l.id,
+                            child: Text(l.propertyTitle.isNotEmpty ? l.propertyTitle : l.id, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() {
+                        _leaseId = v;
+                        _missingUnit = false;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   TextField(
                     controller: _title,
                     maxLength: 120,
+                    // TAQ-264: the error goes away as soon as a title is typed.
+                    onChanged: (v) {
+                      if (_missingTitle && v.trim().isNotEmpty) setState(() => _missingTitle = false);
+                    },
                     decoration: InputDecoration(
                       labelText: loc.tr('mtTitleLabel'),
                       errorText: _missingTitle ? loc.tr('fillAllFields') : null,

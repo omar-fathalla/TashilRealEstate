@@ -44,8 +44,9 @@ class MaintenanceTicketCard extends StatelessWidget {
   final MaintenanceTicket ticket;
   final bool showTenant;
   final Widget? actions;
+  final VoidCallback? onTap;
 
-  const MaintenanceTicketCard({super.key, required this.ticket, this.showTenant = false, this.actions});
+  const MaintenanceTicketCard({super.key, required this.ticket, this.showTenant = false, this.actions, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +62,7 @@ class MaintenanceTicketCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: 12),
       child: TashilCard.outlined(
+        onTap: onTap,
         padding: const EdgeInsetsDirectional.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

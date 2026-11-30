@@ -1233,9 +1233,19 @@ service cloud.firestore {
     // The owner or the managing agency moves a request through its progress, and may add a note.
     function maintenanceProgressOk() {
       return changedKeys().hasOnly(['status', 'resolution_note', 'updated_at'])
+        && resource.data.get('status', '') != 'cancelled'
         && request.resource.data.get('status', '') in ['pending', 'in_progress', 'resolved']
         && request.resource.data.get('resolution_note', '') is string
         && request.resource.data.get('resolution_note', '').size() <= 1000;
+    }
+
+    // TAQ-264: the tenant may withdraw their own request while it is still pending, and change nothing else.
+    function maintenanceTenantCancelOk() {
+      return isAuthenticated()
+        && resource.data.get('tenant_id', '') == request.auth.uid
+        && resource.data.get('status', '') == 'pending'
+        && changedKeys().hasOnly(['status', 'updated_at'])
+        && request.resource.data.get('status', '') == 'cancelled';
     }
 
     match /Maintenance/{requestId} {
@@ -1246,7 +1256,8 @@ service cloud.firestore {
         || (isAdmin() && changedKeys().hasOnly(['status', 'escalated', 'resolution_note', 'updated_at']))
         || ((isOwner() || isAgencyAdmin()) && maintenanceParty() && maintenanceProgressOk())
         // TAQ-169: an agent may move its agency's maintenance requests along, like its admin.
-        || (isAgencyAgent() && agencyMemberReads() && maintenanceProgressOk());
+        || (isAgencyAgent() && agencyMemberReads() && maintenanceProgressOk())
+        || maintenanceTenantCancelOk();
       // A complaint is a record for the tenant, the owner and platform staff: parties close it by
       // resolving it, and only SuperAdmin can erase one (TAQ-146).
       allow delete: if isSuperAdmin();
