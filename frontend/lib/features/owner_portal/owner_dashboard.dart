@@ -56,6 +56,16 @@ class OwnerDashboard extends StatefulWidget {
   State<OwnerDashboard> createState() => _OwnerDashboardState();
 }
 
+/// TAQ-262: view index shown by each bottom-bar slot (overview, properties, collection,
+/// contracts, financials, maintenance).
+const List<int> ownerBottomBarViews = [0, 1, 2, 3, 4, 6];
+
+/// The bottom-bar slot to highlight for [viewIndex]; views without a slot keep overview.
+int ownerBottomBarSlotFor(int viewIndex) {
+  final slot = ownerBottomBarViews.indexOf(viewIndex);
+  return slot < 0 ? 0 : slot;
+}
+
 class _OwnerDashboardState extends State<OwnerDashboard> {
   int _selectedIndex = 0;
   int _previousIndex = 0;
@@ -455,6 +465,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     AppLocalizations loc,
     ColorScheme colorScheme,
   ) {
+    // TAQ-263: the menu can be opened from the mobile drawer, whose context is gone once the
+    // drawer closes. Actions run on the dashboard's own context so they still open.
+    final host = mounted ? this.context : context;
     final currentUser = UserAvatarUtils.safeCurrentUser;
     final profile = UserProfileService().profileNotifier.value;
     final displayName = profile.hasFullName
@@ -591,7 +604,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     colorScheme: colorScheme,
                     onTap: () {
                       Navigator.of(dialogCtx).pop();
-                      showProfileDetailsModal(context, loc, colorScheme);
+                      showProfileDetailsModal(host, loc, colorScheme);
                     },
                   ),
                   // 3. Settings Action
@@ -601,7 +614,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     colorScheme: colorScheme,
                     onTap: () {
                       Navigator.of(dialogCtx).pop();
-                      AppSettingsDialog.show(context);
+                      AppSettingsDialog.show(host);
                     },
                   ),
                   // 4. Security Action
@@ -611,7 +624,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     colorScheme: colorScheme,
                     onTap: () {
                       Navigator.of(dialogCtx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      ScaffoldMessenger.of(host).showSnackBar(
                         SnackBar(
                           content: Text(loc.tr('verifiedOwner')),
                           behavior: SnackBarBehavior.floating,
@@ -632,7 +645,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     onTap: () async {
                       Navigator.of(dialogCtx).pop();
                       await FirebaseAuthService().signOut();
-                      if (context.mounted) context.go('/login');
+                      if (host.mounted) host.go('/login');
                     },
                   ),
                 ],
@@ -1217,8 +1230,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                         icon: Icons.edit_note_rounded,
                         height: 46,
                         onPressed: () {
+                          // TAQ-263: open the editor from the root navigator, not the closing sheet.
+                          final host = Navigator.of(ctx, rootNavigator: true).context;
                           Navigator.pop(ctx);
-                          EditProfileDialog.show(context);
+                          EditProfileDialog.show(host);
                         },
                       ),
                       const SizedBox(height: 6),
@@ -1467,8 +1482,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         },
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex < 6 ? _selectedIndex : 0,
-        onDestinationSelected: _selectView,
+        // TAQ-262: the bar shows 6 of the 9 views; map bar slots to view indexes so
+        // «الصيانة» opens maintenance (view 6), not the investor dashboard (view 5).
+        selectedIndex: ownerBottomBarSlotFor(_selectedIndex),
+        onDestinationSelected: (slot) => _selectView(ownerBottomBarViews[slot]),
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.dashboard_outlined),
