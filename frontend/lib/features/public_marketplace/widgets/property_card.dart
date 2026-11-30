@@ -106,7 +106,8 @@ class _PropertyCardState extends State<PropertyCard> {
                     ),
                   ],
                 ),
-                Container(
+                // TAQ-269: no stars on a listing that has no rating yet.
+                if (widget.property.rating > 0) Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: 0.15),

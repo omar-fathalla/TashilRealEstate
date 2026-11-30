@@ -120,9 +120,10 @@ class FastPropertyDraft {
 
     // Section 5: Media & Description
     List<String>? photoUrls,
-    this.titleAr = 'شقة فاخرة 180م بتشطيب ألترا لوكس وإطلالة مميزة',
-    this.titleEn = 'Luxury 180m² 3BR Apartment with Prime Views',
-    this.titleHi = 'शानदार 180 वर्ग मीटर 3बीएचके अपार्टमेंट दृश्य के साथ',
+    // TAQ-269: no sample marketing title; an empty language falls back to the owner's own title.
+    this.titleAr = '',
+    this.titleEn = '',
+    this.titleHi = '',
     this.descriptionAr = '',
     this.descriptionEn = '',
     this.descriptionHi = '',

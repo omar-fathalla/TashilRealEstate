@@ -241,7 +241,8 @@ class _PropertyDetailsDialogState extends State<PropertyDetailsDialog> {
                                 showIndicator: widget.property.imageUrls.length > 1,
                                 showArrows: widget.property.imageUrls.length > 1,
                               ),
-                              PositionedDirectional(
+                              // TAQ-269: no stars on a listing that has no rating yet.
+                            if (widget.property.rating > 0) PositionedDirectional(
                                 top: 16.0,
                                 start: 16.0,
                                 child: Container(

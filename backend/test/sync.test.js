@@ -212,7 +212,7 @@ test("TAQ-52: a listing without a positive rent is not published", async () => {
 test("TAQ-52: owners cannot set rating or featured; moderated values survive republishing", async () => {
   await ownerWrites("ownerA", "listing-a", privateListing({ rating: 999, isFeatured: true }));
   let pub = await publicDoc("listing-a");
-  assert.equal(pub.rating, 5);
+  assert.equal(pub.rating, 0, "TAQ-269: no rating until staff set one");
   assert.equal(pub.isFeatured, false);
 
   await db.doc("Properties/listing-a").update({ rating: 3.5, isFeatured: true });

@@ -195,6 +195,9 @@ Specs:
 - Bills Included: ${draft.isBillsIncluded ? "Yes" : "No"}, Negotiable: ${draft.isNegotiable ? "Yes" : "No"}
 - Available Amenities: $amenitiesSummary
 
+STRICT FACTS RULE (TAQ-269):
+State the furnishing exactly as given above. Do not claim a finishing grade (e.g. "super lux", "premium finishes", "hotel-grade"), views, "luxury", "prime" or "exceptional" location, or any feature that is not in the specs. Describe only the facts provided.
+
 STRICT AMENITIES RULE:
 Only mention the amenities explicitly listed as Available above. If 'NONE' is indicated, or an amenity is not in the list, you are strictly FORBIDDEN from inventing or mentioning unlisted amenities (such as parking, central air conditioning, pool, security, balcony, or pets). Reflect ONLY what is explicitly provided.
 
@@ -914,21 +917,21 @@ Do not mix languages inside each field.
     };
 
     final furnishingAr = switch (draft.furnishingStatus) {
-      FurnishingStatus.fullyFurnished => 'الوحدة مفروشة بالكامل بأثاث ومعدات عصرية.',
+      FurnishingStatus.fullyFurnished => 'الوحدة مفروشة بالكامل.',
       FurnishingStatus.semiFurnished => 'الوحدة نصف مفروشة مع تجهيزات أساسية.',
-      FurnishingStatus.unfurnished => 'الوحدة غير مفروشة وجاهزة للانتقال الفوري.',
+      FurnishingStatus.unfurnished => 'الوحدة غير مفروشة.',
     };
 
     final furnishingEn = switch (draft.furnishingStatus) {
-      FurnishingStatus.fullyFurnished => 'The unit is fully furnished with premium contemporary furniture.',
+      FurnishingStatus.fullyFurnished => 'The unit is fully furnished.',
       FurnishingStatus.semiFurnished => 'The unit is semi-furnished with essential fittings.',
-      FurnishingStatus.unfurnished => 'The unit is unfurnished and ready for immediate handover.',
+      FurnishingStatus.unfurnished => 'The unit is unfurnished.',
     };
 
     final furnishingHi = switch (draft.furnishingStatus) {
-      FurnishingStatus.fullyFurnished => 'इकाई प्रीमियम फर्नीचर से पूरी तरह सुसज्जित है।',
+      FurnishingStatus.fullyFurnished => 'इकाई पूरी तरह सुसज्जित है।',
       FurnishingStatus.semiFurnished => 'इकाई आवश्यक फिटिंग के साथ अर्ध-सुसज्जित है।',
-      FurnishingStatus.unfurnished => 'इकाई बिना फर्नीचर के है और तत्काल रहने के लिए तैयार है।',
+      FurnishingStatus.unfurnished => 'इकाई बिना फर्नीचर के है।',
     };
 
     // Dynamic Amenities: strictly include ONLY what is explicitly selected by the user
@@ -980,54 +983,30 @@ Do not mix languages inside each field.
       if (draft.buildingName != null && draft.buildingName!.trim().isNotEmpty) draft.buildingName!.trim(),
     ].join(', ');
 
-    if (draft.countryCode == 'EG') {
-      return {
-        'ar': [
-          'فرصة سكنية استثنائية في أرقى مواقع ${locAr.isNotEmpty ? locAr : "المدينة"}.',
-          '$propTypeAr بمساحة ${draft.areaSqm} متر مربع، تضم ${draft.bedrooms} غرف نوم واسعة و${draft.bathrooms} حمامات مع تشطيب فاخر سوبر لوكس.',
-          furnishingAr,
-          if (arAmenitiesLine.isNotEmpty) arAmenitiesLine,
-          'القيمة الإيجارية الشهرية: ${draft.monthlyRent.toInt()} $currency شهرياً (${draft.isNegotiable ? "قابلة للتفاوض البسيط" : "سعر نهائي"}). للحجز والمعاينة الفورية يرجى التواصل عبر المنصة.',
-        ].join('\n'),
-        'en': [
-          'Exceptional residential opportunity in ${locEn.isNotEmpty ? locEn : "prime location"}.',
-          'This $propTypeEn spans ${draft.areaSqm} sqm, offering ${draft.bedrooms} spacious bedrooms and ${draft.bathrooms} modern bathrooms with premium finishes.',
-          furnishingEn,
-          if (enAmenitiesLine.isNotEmpty) enAmenitiesLine,
-          'Monthly Rent: ${draft.monthlyRent.toInt()} $currencyEn (${draft.isNegotiable ? "Negotiable" : "Fixed"}). Contact now to schedule an exclusive viewing.',
-        ].join('\n'),
-        'hi': [
-          '${locEn.isNotEmpty ? locEn : "प्रमुख स्थान"} में उत्कृष्ट आवासीय अवसर।',
-          '${draft.areaSqm} वर्ग मीटर का यह $propTypeHi ${draft.bedrooms} विशाल बेडरूम और ${draft.bathrooms} आधुनिक बाथरूम प्रदान करता है।',
-          furnishingHi,
-          if (hiAmenitiesLine.isNotEmpty) hiAmenitiesLine,
-          'मासिक किराया: ${draft.monthlyRent.toInt()} $currencyEn (${draft.isNegotiable ? "परक्राम्य" : "निश्चित"})। देखने के लिए अभी संपर्क करें।',
-        ].join('\n'),
-      };
-    } else {
-      return {
-        'ar': [
-          'عقار فاخر بإطلالة مميزة في أرقى أحياء ${locAr.isNotEmpty ? locAr : "الإمارة"}.',
-          'مساحة رحبة تبلغ ${draft.areaSqm} متر مربع تتضمن ${draft.bedrooms} غرف نوم رئيسية و${draft.bathrooms} حمامات بتشطيبات فندقية عالمية.',
-          furnishingAr,
-          if (arAmenitiesLine.isNotEmpty) arAmenitiesLine,
-          'القيمة الإيجارية: ${draft.monthlyRent.toInt()} $currency شهرياً. احجز موعد المعاينة الآن.',
-        ].join('\n'),
-        'en': [
-          'Stunning luxury residence in the heart of ${locEn.isNotEmpty ? locEn : "prime district"}.',
-          'Offering ${draft.areaSqm} sqm of premium living space with ${draft.bedrooms} master bedrooms and ${draft.bathrooms} designer bathrooms.',
-          furnishingEn,
-          if (enAmenitiesLine.isNotEmpty) enAmenitiesLine,
-          'Monthly Rent: ${draft.monthlyRent.toInt()} $currencyEn. Book your private viewing today.',
-        ].join('\n'),
-        'hi': [
-          '${locEn.isNotEmpty ? locEn : "प्रमुख जिले"} में शानदार लक्जरी निवास।',
-          '${draft.areaSqm} वर्ग मीटर का प्रीमियम स्थान, जिसमें ${draft.bedrooms} मास्टर बेडरूम और ${draft.bathrooms} डिजाइनर बाथरूम शामिल हैं।',
-          furnishingHi,
-          if (hiAmenitiesLine.isNotEmpty) hiAmenitiesLine,
-          'मासिक किराया: ${draft.monthlyRent.toInt()} $currencyEn। आज ही अपना दौरा बुक करें।',
-        ].join('\n'),
-      };
-    }
+    // TAQ-269: the offline suggestion states only what the owner entered: no "luxury", finishing
+    // grade, views or "prime location" claims the owner never made.
+    return {
+      'ar': [
+        '$propTypeAr للإيجار${locAr.isNotEmpty ? ' في $locAr' : ''}.',
+        'المساحة ${draft.areaSqm} متر مربع، ${draft.bedrooms} غرف نوم و${draft.bathrooms} حمامات.',
+        furnishingAr,
+        if (arAmenitiesLine.isNotEmpty) arAmenitiesLine,
+        'الإيجار الشهري: ${draft.monthlyRent.toInt()} $currency${draft.isNegotiable ? ' (قابل للتفاوض)' : ''}. للمعاينة تواصل عبر المنصة.',
+      ].join('\n'),
+      'en': [
+        '$propTypeEn for rent${locEn.isNotEmpty ? ' in $locEn' : ''}.',
+        '${draft.areaSqm} sqm, ${draft.bedrooms} bedrooms and ${draft.bathrooms} bathrooms.',
+        furnishingEn,
+        if (enAmenitiesLine.isNotEmpty) enAmenitiesLine,
+        'Monthly rent: ${draft.monthlyRent.toInt()} $currencyEn${draft.isNegotiable ? ' (negotiable)' : ''}. Contact through the platform to arrange a viewing.',
+      ].join('\n'),
+      'hi': [
+        '${locEn.isNotEmpty ? '$locEn में ' : ''}किराए के लिए $propTypeHi।',
+        '${draft.areaSqm} वर्ग मीटर, ${draft.bedrooms} बेडरूम और ${draft.bathrooms} बाथरूम।',
+        furnishingHi,
+        if (hiAmenitiesLine.isNotEmpty) hiAmenitiesLine,
+        'मासिक किराया: ${draft.monthlyRent.toInt()} $currencyEn${draft.isNegotiable ? ' (परक्राम्य)' : ''}। देखने के लिए प्लेटफ़ॉर्म से संपर्क करें।',
+      ].join('\n'),
+    };
   }
 }

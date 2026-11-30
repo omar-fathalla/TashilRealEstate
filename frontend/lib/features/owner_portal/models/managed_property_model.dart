@@ -1,4 +1,5 @@
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/services/listing_content.dart';
 import '../../public_marketplace/models/property_item.dart';
 import '../../fast_onboarding/models/property_onboarding_model.dart';
 
@@ -192,6 +193,10 @@ class ManagedPropertyModel {
   /// owner's own tree and never reaches the public listing. Gross yield is shown only when it is set.
   final double? propertyValue;
 
+  /// TAQ-269: what the owner selected; null on older docs that never stored it.
+  final bool? isFurnished;
+  final Map<String, List<String>> amenitiesMap;
+
   const ManagedPropertyModel({
     required this.id,
     required this.countryCode,
@@ -218,6 +223,8 @@ class ManagedPropertyModel {
     this.installments = const [],
     this.archivedInstallments = const [],
     this.propertyValue,
+    this.isFurnished,
+    this.amenitiesMap = const {},
   });
 
   String getTitle(String lang) => titles[lang] ?? titles['ar'] ?? '';
@@ -265,6 +272,8 @@ class ManagedPropertyModel {
     List<MonthlyInstallment>? archivedInstallments,
     double? propertyValue,
     bool clearPropertyValue = false,
+    bool? isFurnished,
+    Map<String, List<String>>? amenitiesMap,
   }) {
     return ManagedPropertyModel(
       id: id ?? this.id,
@@ -292,6 +301,8 @@ class ManagedPropertyModel {
       installments: installments ?? this.installments,
       archivedInstallments: archivedInstallments ?? this.archivedInstallments,
       propertyValue: clearPropertyValue ? null : (propertyValue ?? this.propertyValue),
+      isFurnished: isFurnished ?? this.isFurnished,
+      amenitiesMap: amenitiesMap ?? this.amenitiesMap,
     );
   }
 
@@ -319,15 +330,13 @@ class ManagedPropertyModel {
       bathrooms: bathrooms,
       areaSqM: areaSqM,
       imageUrls: images,
-      amenitiesMap: const {
-        'ar': ['مفروش بالكامل', 'تكييف مركزي', 'موقف سيارات خاص', 'أمن وحراسة 24/7'],
-        'en': ['Fully Furnished', 'Central A/C', 'Private Parking', '24/7 Security'],
-        'hi': ['पूरी तरह सुसज्जित', 'केंद्रीय एसी', 'निजी पार्किंग', '24/7 सुरक्षा'],
-      },
-      isFurnished: true,
+      // TAQ-269: the owner's own selections, not a fixed "fully furnished" list, and no rating
+      // until there are reviews.
+      amenitiesMap: amenitiesMap,
+      isFurnished: isFurnished ?? false,
       isFeatured: true,
       agencyNames: PropertyItem.platformAgencyNames,
-      rating: 5.0,
+      rating: 0,
     );
   }
 
@@ -371,6 +380,14 @@ class ManagedPropertyModel {
       descriptionEn: getDescription('en'),
       descriptionHi: getDescription('hi'),
       photoUrls: images,
+      // TAQ-269: editing keeps the stored furnishing and amenities instead of resetting them.
+      furnishingStatus: ListingContent.furnishingFrom(isFurnished: isFurnished, amenities: amenitiesMap),
+      hasCentralAc: (amenitiesMap['en'] ?? const []).contains('Central A/C'),
+      hasParking: (amenitiesMap['en'] ?? const []).contains('Private Parking'),
+      hasSecurity: (amenitiesMap['en'] ?? const []).contains('24/7 Security'),
+      hasBalconyView: (amenitiesMap['en'] ?? const []).contains('Balcony View'),
+      hasPoolGym: (amenitiesMap['en'] ?? const []).contains('Pool & Gym'),
+      isPetFriendly: (amenitiesMap['en'] ?? const []).contains('Pet Friendly'),
     );
   }
 
@@ -402,6 +419,9 @@ class ManagedPropertyModel {
       'archivedInstallments': archivedInstallments.map((i) => i.toMap()).toList(),
       // Left out when unset, so an edit that does not carry it never clears a stored value.
       if (propertyValue != null) 'propertyValue': propertyValue,
+      // TAQ-269: sent explicitly, so the marketplace sync never assumes "furnished".
+      if (isFurnished != null) 'isFurnished': isFurnished,
+      if (amenitiesMap.isNotEmpty) 'amenitiesMap': amenitiesMap,
       'updatedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -520,6 +540,12 @@ class ManagedPropertyModel {
       installments: instList,
       archivedInstallments: archivedList,
       propertyValue: parsePropertyValue(map['propertyValue']),
+      isFurnished: map['isFurnished'] is bool ? map['isFurnished'] as bool : null,
+      amenitiesMap: {
+        if (map['amenitiesMap'] is Map)
+          for (final e in (map['amenitiesMap'] as Map).entries)
+            if (e.value is List) e.key.toString(): [for (final v in e.value as List) if (v is String) v],
+      },
     );
   }
 }

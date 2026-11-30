@@ -151,7 +151,7 @@ test("TAQ-52: images must come from this project's Storage bucket or the app bun
 
 test("TAQ-52: rating and featured flag cannot be set by the owner", () => {
   const out = sanitizeForMarketplace({ pricePerMonth: 9000, rating: 999, isFeatured: true }, "owner", "prop-1");
-  assert.equal(out.rating, 5);
+  assert.equal(out.rating, 0, "TAQ-269: a new listing has no rating");
   assert.equal(out.isFeatured, false);
   const moderated = sanitizeForMarketplace(
     { pricePerMonth: 9000, rating: 1, isFeatured: false },
@@ -159,7 +159,7 @@ test("TAQ-52: rating and featured flag cannot be set by the owner", () => {
   );
   assert.equal(moderated.rating, 4.2);
   assert.equal(moderated.isFeatured, true);
-  assert.equal(sanitizeForMarketplace({ pricePerMonth: 1 }, "o", "p", { current: { rating: 999 } }).rating, 5);
+  assert.equal(sanitizeForMarketplace({ pricePerMonth: 1 }, "o", "p", { current: { rating: 999 } }).rating, 0);
 });
 
 test("TAQ-52: numbers are positive and bounded", () => {
@@ -238,4 +238,11 @@ test("TAQ-198: an agency name hiding a spelled-out phone or a bare domain never 
   const fine = agencyListingIdentity({ name: "Seven Seas Realty", names: { en: "One Two Three Homes" } });
   assert.equal(fine.names.en, "One Two Three Homes");
   assert.equal(fine.names.ar, "Seven Seas Realty");
+});
+
+test("TAQ-269: a listing is furnished only when the owner says so", () => {
+  assert.equal(sanitizeForMarketplace({ pricePerMonth: 1 }, "o", "p").isFurnished, false, "missing is not furnished");
+  assert.equal(sanitizeForMarketplace({ pricePerMonth: 1, isFurnished: false }, "o", "p").isFurnished, false);
+  assert.equal(sanitizeForMarketplace({ pricePerMonth: 1, isFurnished: true }, "o", "p").isFurnished, true);
+  assert.equal(sanitizeForMarketplace({ pricePerMonth: 1, isFurnished: "yes" }, "o", "p").isFurnished, false);
 });
