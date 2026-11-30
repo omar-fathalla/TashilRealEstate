@@ -14,6 +14,7 @@ import 'package:tashil_real_estate/core/widgets/font_picker_dialog.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/widgets/ai_engine_hub_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/firebase_hub/firebase_enterprise_hub_dialog.dart';
 import 'package:tashil_real_estate/core/services/fcm_notification_service.dart';
+import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
 import 'package:tashil_real_estate/features/agency_workspace/widgets/agency_invites_card.dart';
@@ -113,12 +114,14 @@ class AppSettingsDialog extends StatelessWidget {
                   const TashilDivider.middleInset(),
                   const SizedBox(height: 20),
 
-                  // Section 4: معايير تصميم M3 والقوائم (Design System Standards & Lists)
-                  _buildDesignStandardsSection(context, loc, colorScheme, isMobile),
-
-                  const SizedBox(height: 20),
-                  const TashilDivider.middleInset(),
-                  const SizedBox(height: 20),
+                  // Section 4: معايير تصميم M3 والقوائم (Design System Standards & Lists).
+                  // TAQ-253: developer showcases and the Firebase hub, SuperAdmin only.
+                  if (DeveloperToolsAccess.visible) ...[
+                    _buildDesignStandardsSection(context, loc, colorScheme, isMobile),
+                    const SizedBox(height: 20),
+                    const TashilDivider.middleInset(),
+                    const SizedBox(height: 20),
+                  ],
 
                   // Section 5: محركات ونماذج الذكاء الاصطناعي (AI Models & Engine Hub)
                   _buildAiEngineSection(context, loc, colorScheme, isMobile),

@@ -34,6 +34,41 @@ class AppCheckService {
       ? const AppleDebugProvider()
       : const AppleAppAttestWithDeviceCheckFallbackProvider();
 
+  /// TAQ-254: the provider this build attests with, named for status screens. A release
+  /// Android build uses Play Integrity (never the debug provider); debug builds use the debug
+  /// provider on every platform.
+  static String providerLabel({
+    required bool debug,
+    required bool web,
+    required TargetPlatform platform,
+    String siteKey = '',
+  }) {
+    if (web) {
+      if (!shouldActivateOnWeb(debug: debug, siteKey: siteKey)) return 'Not active (no reCAPTCHA key)';
+      return debug ? 'Web Debug Provider' : 'reCAPTCHA Enterprise';
+    }
+    if (debug) return 'Debug Provider';
+    switch (platform) {
+      case TargetPlatform.android:
+        return 'Play Integrity';
+      case TargetPlatform.iOS:
+      case TargetPlatform.macOS:
+        return 'App Attest / DeviceCheck';
+      default:
+        return 'Not supported';
+    }
+  }
+
+  String get activeProviderLabel => providerLabel(
+        debug: kDebugMode,
+        web: kIsWeb,
+        platform: defaultTargetPlatform,
+        siteKey: webSiteKey,
+      );
+
+  /// The last token error, without the token. Null after a successful [getToken].
+  String? lastTokenError;
+
   bool _isActivated = false;
 
   /// Initializes and activates App Check with appropriate providers per environment
@@ -74,10 +109,22 @@ class AppCheckService {
   Future<String?> getToken() async {
     try {
       final token = await FirebaseAppCheck.instance.getToken();
-      return token;
+      lastTokenError = (token == null || token.isEmpty) ? 'No token returned' : null;
+      return (token == null || token.isEmpty) ? null : token;
     } catch (e) {
       debugPrint('Error getting App Check token: $e');
+      lastTokenError = describeTokenError(e);
       return null;
     }
+  }
+
+  /// A short, token-free reason for the status card, e.g. "403 Permission denied".
+  static String describeTokenError(Object error) {
+    final text = error.toString();
+    final code = RegExp(r'code:\s*(\d{3})').firstMatch(text)?.group(1);
+    if (text.contains('Permission denied')) return '${code ?? '403'} Permission denied';
+    if (text.contains('Too many attempts')) return 'Too many attempts';
+    if (code != null) return 'HTTP $code';
+    return 'Attestation failed';
   }
 }

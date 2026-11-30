@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -132,6 +133,9 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
+      // TAQ-253: the motion picker is a developer tool, shown to the SuperAdmin only.
+      RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'SuperAdmin');
+      addTearDown(() => RoleSession.instance.debugSet(RoleSessionStatus.signedOut));
       await tester.pumpWidget(wrapWithApp(child: const OwnerDashboard()));
       await tester.pumpAndSettle();
 
@@ -147,6 +151,19 @@ void main() {
       expect(find.text('تلاشي متداخل'), findsOneWidget);
       expect(find.text('انزلاق أفقي'), findsOneWidget);
       expect(find.text('عمق بصري'), findsOneWidget);
+    });
+  
+    testWidgets('TAQ-253: an Owner does not see the motion picker in the portal header', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'Owner');
+      addTearDown(() => RoleSession.instance.debugSet(RoleSessionStatus.signedOut));
+
+      await tester.pumpWidget(wrapWithApp(child: const OwnerDashboard()));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.animation_rounded), findsNothing);
     });
   });
 }

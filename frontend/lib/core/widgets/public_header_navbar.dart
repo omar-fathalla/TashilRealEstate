@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
 import 'package:tashil_real_estate/core/routing/route_access.dart';
@@ -137,6 +138,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                     AppSettingsDialog.show(context);
                   },
                 ),
+                // TAQ-253: developer tool, SuperAdmin only.
+                if (DeveloperToolsAccess.visible)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,

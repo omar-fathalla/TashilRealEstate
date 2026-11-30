@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -211,7 +212,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // M3 Motion & Transitions Mode Selector Pill
+              // M3 Motion & Transitions Mode Selector Pill. TAQ-253: developer tool, SuperAdmin only.
+              if (DeveloperToolsAccess.visible) ...[
               ValueListenableBuilder<TashilPageTransitionType>(
                 valueListenable: MotionPreferenceController.currentTransition,
                 builder: (context, activeMotion, _) {
@@ -225,6 +227,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 },
               ),
               const SizedBox(width: 8),
+              ],
               TashilIconButton.tonal(
                 icon: Icons.tune_rounded,
                 size: 38,
@@ -1411,6 +1414,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ],
         ),
         actions: [
+          // TAQ-253: developer tool, SuperAdmin only.
+          if (DeveloperToolsAccess.visible)
           ValueListenableBuilder<TashilPageTransitionType>(
             valueListenable: MotionPreferenceController.currentTransition,
             builder: (context, activeMotion, _) {
