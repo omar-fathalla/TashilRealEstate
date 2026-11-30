@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:tashil_real_estate/features/agency_mandates/widgets/agency_application_widgets.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:go_router/go_router.dart';
@@ -427,6 +428,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                 iconSize: 20,
                 tooltip: loc.tr('logout'),
                 onPressed: () async {
+                  if (!await confirmLogout(context)) return;
                   await FirebaseAuthService().signOut();
                   if (context.mounted) context.go('/login');
                 },
@@ -800,6 +802,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                       variant: TashilButtonVariant.outlined,
                       onPressed: () async {
                         Navigator.of(dialogCtx).pop();
+                        if (!context.mounted || !await confirmLogout(context)) return;
                         await FirebaseAuthService().signOut();
                         if (context.mounted) context.go('/login');
                       },
