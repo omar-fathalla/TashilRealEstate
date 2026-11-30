@@ -17,6 +17,9 @@ import 'package:tashil_real_estate/features/tenant_portal/views/tenant_home_view
 import 'package:tashil_real_estate/features/tenant_portal/widgets/tenant_ui.dart';
 import 'package:tashil_real_estate/features/tenant_portal/views/tenant_notifications_view.dart';
 import 'package:tashil_real_estate/features/tenant_portal/views/tenant_payments_view.dart';
+import 'package:tashil_real_estate/features/tenant_portal/views/tenant_requests_view.dart';
+import 'package:tashil_real_estate/features/tenant_portal/tenant_dashboard.dart';
+import 'package:tashil_real_estate/core/theme/theme_palette_controller.dart';
 import 'package:tashil_real_estate/features/rent_collection/widgets/tenant_checkout_dialog.dart';
 
 class FakeTenantBackend implements TenantBackend {
@@ -645,6 +648,82 @@ void main() {
       final backend = FakeTenantBackend()..notifications = [unread];
       await pump(tester, view(backend), locale: const Locale('ar'));
       expect(find.text('عرض عقد'), findsOneWidget);
+    });
+  });
+
+  group('TAQ-266 notifications open what they are about', () {
+    test('each notification type maps to its tab', () {
+      expect(tenantTabForNotification('lease_offer'), 0);
+      expect(tenantTabForNotification('rental_due_reminder'), 1);
+      expect(tenantTabForNotification('rent_payment_receipt'), 1);
+      expect(tenantTabForNotification('refund_required'), 1);
+      expect(tenantTabForNotification('viewing_declined'), 3);
+      expect(tenantTabForNotification('application_rejected'), 3);
+      expect(tenantTabForNotification('something_else'), isNull);
+    });
+
+    testWidgets('tapping marks read and opens the tab; the listing and the time are shown', (tester) async {
+      final declined = TenantNotification(
+        id: 'n9',
+        type: 'viewing_declined',
+        title: const {'en': 'Viewing declined'},
+        body: const {'en': 'Your viewing request could not be accepted this time.'},
+        listingTitles: const {'en': 'Marina 2BR'},
+        createdAt: DateTime(2026, 11, 30, 0, 57),
+      );
+      final backend = FakeTenantBackend()..notifications = [declined];
+      final opened = <int>[];
+      await pump(tester, TenantNotificationsView(service: TenantLeaseService(backend: backend), onOpen: opened.add));
+      expect(find.text('Marina 2BR'), findsOneWidget);
+      expect(find.textContaining('November 30, 2026'), findsOneWidget);
+      await tester.tap(find.text('Viewing declined'));
+      await tester.pumpAndSettle();
+      expect(backend.read, ['n9']);
+      expect(opened, [3]);
+    });
+
+    test('the listing title is read from the server document', () {
+      final n = TenantNotification.fromMap('x', {'type': 'application_rejected', 'listingTitles': {'ar': 'شقة', 'en': 'Flat'}});
+      expect(n.listingTitleFor('ar'), 'شقة');
+      expect(n.listingTitleFor('hi'), 'Flat');
+    });
+  });
+
+  group('TAQ-267 my requests tab', () {
+    testWidgets('lists viewings and applications with status and sent date', (tester) async {
+      final requests = FakeRequestsBackend()
+        ..viewings = [ViewingRequestItem(id: 'v1', listingId: 'p1', status: 'declined', listingTitles: const {'en': 'Marina 2BR'}, createdAt: DateTime(2026, 11, 29))]
+        ..applications = const [RentalApplicationItem(id: 'a1', listingId: 'p2', status: 'pending', listingTitles: {'en': 'Bay Studio'})];
+      await pump(tester, TenantRequestsView(requests: RequestsService(backend: requests)));
+      expect(find.text('My requests'), findsOneWidget);
+      expect(find.text('Marina 2BR'), findsOneWidget);
+      expect(find.text('Declined'), findsOneWidget);
+      expect(find.textContaining('Sent on'), findsOneWidget);
+      expect(find.text('Bay Studio'), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+    });
+  });
+
+  group('TAQ-268 header', () {
+    testWidgets('logout asks first; cancelling keeps the tenant signed in', (tester) async {
+      bool? result;
+      await pump(tester, Builder(builder: (context) => TextButton(onPressed: () async => result = await confirmLogout(context), child: const Text('out'))));
+      await tester.tap(find.text('out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Log out?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(result, isFalse);
+      await tester.tap(find.text('out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Logout'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    });
+
+    test('the blue palette has one name in every language', () {
+      expect(M3ThemePalette.oceanBlue.getLocalizedName('en'), 'Royal Blue');
+      expect(M3ThemePalette.oceanBlue.getLocalizedName('ar'), 'الأزرق الملكي');
     });
   });
 }

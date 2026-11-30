@@ -12,6 +12,7 @@
  * lease whose parties come from the application, and links the two.
  */
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { withListingTitle, listingTitles } = require("./notification_text");
 const { initializeApp, getApps } = require("firebase-admin/app");
 const { FieldValue, Timestamp, getFirestore } = require("firebase-admin/firestore");
 
@@ -296,7 +297,7 @@ const respondToViewingRequest = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, max
         confirmed
           ? { ar: "تم تأكيد طلب المعاينة", en: "Viewing confirmed", hi: "निरीक्षण की पुष्टि हुई" }
           : { ar: "تم رفض طلب المعاينة", en: "Viewing declined", hi: "निरीक्षण अनुरोध अस्वीकृत" },
-        confirmed
+        withListingTitle(confirmed
           ? {
             ar: "تم تأكيد طلب المعاينة الخاص بك. سيتواصل معك المالك أو الوكالة لتحديد الموعد.",
             en: "Your viewing request was confirmed. The owner or agency will contact you to set the time.",
@@ -306,8 +307,9 @@ const respondToViewingRequest = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, max
             ar: "تعذر قبول طلب المعاينة الخاص بك هذه المرة.",
             en: "Your viewing request could not be accepted this time.",
             hi: "इस बार आपका निरीक्षण अनुरोध स्वीकार नहीं किया जा सका।",
-          },
-        { requestId: ref.id, listingId: record.listing_id }
+          }, record.listing_titles),
+        // TAQ-266: the listing's name travels with the notification so the app can show it.
+        { requestId: ref.id, listingId: record.listing_id, listingTitles: listingTitles(record.listing_titles) }
       )
     );
   });
@@ -421,7 +423,7 @@ const decideRentalApplication = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, max
         approved
           ? { ar: "تمت الموافقة على طلب الإيجار", en: "Rental application approved", hi: "किराया आवेदन स्वीकृत" }
           : { ar: "تم رفض طلب الإيجار", en: "Rental application declined", hi: "किराया आवेदन अस्वीकृत" },
-        approved
+        withListingTitle(approved
           ? {
             ar: "تمت الموافقة على طلب الإيجار الخاص بك. سيصلك عرض عقد للموافقة عليه من حسابك.",
             en: "Your rental application was approved. A lease offer will arrive for you to approve in your account.",
@@ -431,8 +433,8 @@ const decideRentalApplication = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, max
             ar: "تعذر قبول طلب الإيجار الخاص بك هذه المرة.",
             en: "Your rental application could not be accepted this time.",
             hi: "इस बार आपका किराया आवेदन स्वीकार नहीं किया जा सका।",
-          },
-        { applicationId: ref.id, listingId: record.listing_id }
+          }, record.listing_titles),
+        { applicationId: ref.id, listingId: record.listing_id, listingTitles: listingTitles(record.listing_titles) }
       )
     );
   });
