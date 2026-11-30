@@ -8,6 +8,7 @@ import 'package:tashil_real_estate/core/routing/app_router.dart';
 import 'package:tashil_real_estate/core/theme/app_theme.dart';
 import 'package:tashil_real_estate/core/theme/theme_palette_controller.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/localization/app_preferences.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/theme/font_theme_controller.dart';
 import 'package:tashil_real_estate/app_firebase_options.dart';
@@ -72,6 +73,9 @@ void main() async {
   await AppCheckService().initialize();
   await RemoteConfigService().initialize();
   await PerformanceMonitoringService().initialize();
+
+  // TAQ-256: re-apply the saved language and country before the first frame.
+  await AppPreferences.restore();
 
   runApp(const TashilRealEstateApp());
 
