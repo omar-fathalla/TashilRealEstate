@@ -515,7 +515,7 @@ void main() {
     testWidgets('shows rent due with a visible but disabled Pay now', (tester) async {
       final backend = FakeTenantBackend()..leases = const [activeLease];
       await pump(tester, payments(backend));
-      expect(find.text('Rent for 2026-11'), findsOneWidget);
+      expect(find.text('Rent for November 2026'), findsOneWidget);
       expect(find.textContaining('8,500'), findsOneWidget);
       expect(find.text('Online payment is coming soon.'), findsOneWidget);
       final button = find.ancestor(of: find.text('Pay Now Online'), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton));
@@ -539,10 +539,12 @@ void main() {
       await pump(tester, payments(backend));
       expect(find.text('Paid'), findsOneWidget);
       expect(find.text('Failed'), findsOneWidget);
-      expect(find.textContaining('TASHIL-INV-l1_2026-10'), findsOneWidget);
+      expect(find.textContaining(friendlyInvoiceNumber('TASHIL-INV-l1_2026-10')), findsOneWidget);
+      expect(find.textContaining('TASHIL-INV-'), findsNothing, reason: 'TAQ-265: no internal lease id on screen');
+      expect(find.text(activeLease.propertyTitle), findsWidgets, reason: 'TAQ-265: the unit is named');
       expect(find.text('Cash'), findsOneWidget);
       expect(find.text('RCPT-77'), findsOneWidget);
-      expect(find.text('Rent for 2026-11'), findsNWidgets(2), reason: 'the due card and the failed attempt');
+      expect(find.text('Rent for November 2026'), findsNWidgets(2), reason: 'the due card and the failed attempt');
     });
 
     testWidgets('a paid month moves the due card to the next month', (tester) async {
@@ -550,7 +552,22 @@ void main() {
         ..leases = const [activeLease]
         ..transactions = const [TenantTransaction(id: 'l1_2026-11', leaseId: 'l1', period: '2026-11', amount: 8500, status: 'paid')];
       await pump(tester, payments(backend));
-      expect(find.text('Rent for 2026-12'), findsOneWidget);
+      expect(find.text('Rent for December 2026'), findsOneWidget);
+    });
+
+    testWidgets('TAQ-265: Arabic shows the month by name, not a digits pair that reads backwards', (tester) async {
+      final backend = FakeTenantBackend()..leases = const [activeLease];
+      await pump(tester, payments(backend), locale: const Locale('ar'));
+      expect(find.text('إيجار شهر نوفمبر 2026'), findsOneWidget);
+      expect(find.textContaining('2026-11'), findsNothing);
+    });
+
+    test('TAQ-265: invoice numbers are short and stable; other formats are kept', () {
+      final a = friendlyInvoiceNumber('TASHIL-INV-demo-owner-lease-active-1_2026-10');
+      expect(a, matches(RegExp(r'^INV-202610-[0-9A-Z]{4}$')));
+      expect(friendlyInvoiceNumber('TASHIL-INV-demo-owner-lease-active-1_2026-10'), a);
+      expect(friendlyInvoiceNumber('TASHIL-INV-other_2026-10'), isNot(a));
+      expect(friendlyInvoiceNumber('RCPT-1'), 'RCPT-1');
     });
 
     testWidgets('no lease: empty state and no Pay now', (tester) async {
