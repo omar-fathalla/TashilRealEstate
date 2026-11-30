@@ -12,6 +12,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'share': 'مشاركة',
       'valuationIndicativeNotice': 'تقدير استرشادي محسوب من متوسط أسعار المنطقة ومواصفات الوحدة، وليس مبنياً على إعلانات فعلية ولا يُعد تقييماً معتمداً. راجع الأسعار المعروضة حالياً قبل التسعير.',
       'lastUpdated': 'تاريخ البيانات',
       'marketDataIndicative': 'بيانات استرشادية — ليست مباشرة',
@@ -752,8 +753,8 @@ class AppLocalizations {
       // Digital Lease Builder
       'digitalLeaseBuilder': 'منشئ العقود الرقمية',
       'leasesManagementTitle': 'إدارة العقود والإيجارات',
-      'leasesSubtitle_eg': 'عقود إيجار متوافقة مع القانون المدني المصري رقم 4 لسنة 1996 وتوثيق الشهر العقاري',
-      'leasesSubtitle_ae': 'عقود إيجار موثقة ومعتمدة وفق قوانين مؤسسة التنظيم العقاري ونظام إيجاري بدبي',
+      'leasesSubtitle_eg': 'عقود الإيجار المسجّلة على المنصة',
+      'leasesSubtitle_ae': 'عقود الإيجار المسجّلة على المنصة',
       'createNewLease': 'إنشاء عقد',
       'fastPropertyOnboardingShort': 'رفع العقار',
       'listPropertyBtn': 'أضف عقارك',
@@ -2463,6 +2464,7 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'share': 'Share',
       'valuationIndicativeNotice': 'Indicative estimate based on the area\'s average prices and the unit\'s specs. It is not based on live listings and is not a certified valuation. Check current listings before pricing.',
       'lastUpdated': 'Data as of',
       'marketDataIndicative': 'Indicative data — not live',
@@ -3203,8 +3205,8 @@ class AppLocalizations {
       // Digital Lease Builder
       'digitalLeaseBuilder': 'Digital Lease Builder',
       'leasesManagementTitle': 'Lease & Tenancy Management',
-      'leasesSubtitle_eg': 'Lease contracts compliant with Egyptian Civil Code Law No. 4/1996 & Real Estate Registry',
-      'leasesSubtitle_ae': 'Registered lease contracts compliant with Dubai RERA regulations and Ejari system',
+      'leasesSubtitle_eg': 'Lease contracts recorded on the platform',
+      'leasesSubtitle_ae': 'Lease contracts recorded on the platform',
       'createNewLease': 'Create Lease',
       'fastPropertyOnboardingShort': 'List Property',
       'listPropertyBtn': 'List Property',
@@ -4914,6 +4916,7 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'share': 'साझा करें',
       'valuationIndicativeNotice': 'क्षेत्र के औसत मूल्यों और यूनिट विवरण पर आधारित सांकेतिक अनुमान। यह लाइव लिस्टिंग पर आधारित नहीं है और प्रमाणित मूल्यांकन नहीं है।',
       'lastUpdated': 'डेटा तिथि',
       'marketDataIndicative': 'सांकेतिक डेटा — लाइव नहीं',
@@ -5653,8 +5656,8 @@ class AppLocalizations {
       // Digital Lease Builder
       'digitalLeaseBuilder': 'डिजिटल पट्टा निर्माता',
       'leasesManagementTitle': 'पट्टा और किरायेदारी प्रबंधन',
-      'leasesSubtitle_eg': 'मिस्र के नागरिक संहिता कानून 4/1996 और रियल एस्टेट रजिस्ट्री के अनुरूप पट्टा अनुबंध',
-      'leasesSubtitle_ae': 'दुबई रेरा (RERA) और इजारी प्रणाली के नियमों के अनुरूप पट्टा अनुबंध',
+      'leasesSubtitle_eg': 'प्लेटफ़ॉर्म पर दर्ज पट्टा अनुबंध',
+      'leasesSubtitle_ae': 'प्लेटफ़ॉर्म पर दर्ज पट्टा अनुबंध',
       'createNewLease': 'अनुबंध बनाएं',
       'fastPropertyOnboardingShort': 'संपत्ति जोड़ें',
       'listPropertyBtn': 'संपत्ति जोड़ें',

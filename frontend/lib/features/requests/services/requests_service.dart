@@ -27,7 +27,39 @@ abstract class RequestsBackend {
   Future<void> sendLeaseOffer(String leaseId);
 }
 
-class FirebaseRequestsBackend implements RequestsBackend {
+/// TAQ-281: a backend that can read the signed-in user's own name and phone, so request forms
+/// start filled in. Optional: a backend without it simply leaves the fields empty.
+abstract class OwnContactSource {
+  Future<({String name, String phone})> ownContact();
+}
+
+class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource {
+  @override
+  Future<({String name, String phone})> ownContact() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.isAnonymous) return (name: '', phone: '');
+    var name = user.displayName?.trim() ?? '';
+    var phone = user.phoneNumber?.trim() ?? '';
+    try {
+      final data = (await FirebaseFirestore.instance.collection('Users').doc(user.uid).get()).data() ?? const {};
+      String pick(List<String> keys) {
+        for (final k in keys) {
+          final v = data[k];
+          if (v is String && v.trim().isNotEmpty) return v.trim();
+        }
+        return '';
+      }
+
+      final n = pick(const ['full_name', 'name', 'display_name']);
+      final p = pick(const ['phone', 'phone_number', 'mobile']);
+      if (n.isNotEmpty) name = n;
+      if (p.isNotEmpty) phone = p;
+    } catch (_) {
+      // The profile is optional here; the auth record is enough to prefill.
+    }
+    return (name: name, phone: phone);
+  }
+
   @override
   String? get currentUserId => FirebaseAuth.instance.currentUser?.uid;
 
@@ -96,6 +128,17 @@ class RequestsService {
   static RequestsService instance = RequestsService();
 
   final RequestsBackend backend;
+
+  /// TAQ-281: the signed-in user's own name and phone, or empty strings when unknown.
+  Future<({String name, String phone})> ownContact() async {
+    final b = backend;
+    if (b is! OwnContactSource || !b.isSignedIn) return (name: '', phone: '');
+    try {
+      return await (b as OwnContactSource).ownContact();
+    } catch (_) {
+      return (name: '', phone: '');
+    }
+  }
 
   bool get isSignedIn => backend.isSignedIn;
 

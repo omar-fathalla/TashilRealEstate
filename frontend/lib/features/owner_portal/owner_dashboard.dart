@@ -239,7 +239,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
               const SizedBox(width: 8),
               ],
               TashilIconButton.tonal(
-                icon: Icons.tune_rounded,
+                icon: Icons.settings_rounded,
                 size: 38,
                 iconSize: 20,
                 tooltip: loc.tr('settings'),
@@ -401,8 +401,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                       onTap: () => _selectView(8),
                     ),
                     TashilRailDestination(
-                      icon: Icons.tune_outlined,
-                      selectedIcon: Icons.tune_rounded,
+                      icon: Icons.settings_outlined,
+                      selectedIcon: Icons.settings_rounded,
                       label: loc.tr('settings'),
                       isSelected: false,
                       isExpanded: isExpanded,
@@ -609,7 +609,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                   ),
                   // 3. Settings Action
                   _buildProfileMenuItem(
-                    icon: Icons.tune_rounded,
+                    icon: Icons.settings_rounded,
                     title: loc.tr('settings'),
                     colorScheme: colorScheme,
                     onTap: () {
@@ -1445,7 +1445,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ),
           const SizedBox(width: 4),
           TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             size: 38,
             iconSize: 18,
             tooltip: loc.tr('settings'),
@@ -1716,8 +1716,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           title: loc.tr('settings'),
         ),
         TashilDrawerDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           trailing: Icon(

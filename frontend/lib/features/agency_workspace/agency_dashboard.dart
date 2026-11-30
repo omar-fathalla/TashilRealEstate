@@ -245,7 +245,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
               const LanguageSwitcher(isCompact: true),
               const SizedBox(width: 8),
               TashilIconButton.tonal(
-                icon: Icons.tune_rounded,
+                icon: Icons.settings_rounded,
                 size: 38,
                 iconSize: 20,
                 tooltip: loc.tr('settings'),
@@ -372,8 +372,8 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
             onTap: () => setState(() => _selectedIndex = _teamTab),
           ),
         TashilRailDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           isExpanded: isExpanded,
@@ -532,7 +532,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
         ),
         actions: [
           TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             size: 38,
             iconSize: 18,
             tooltip: loc.tr('settings'),
@@ -762,8 +762,8 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
           ),
         const TashilDivider.middleInset(height: 16.0),
         TashilDrawerDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           onTap: () {

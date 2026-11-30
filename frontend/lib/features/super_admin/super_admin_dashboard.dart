@@ -406,7 +406,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
               ),
               const SizedBox(width: 8),
               TashilIconButton.tonal(
-                icon: Icons.tune_rounded,
+                icon: Icons.settings_rounded,
                 size: 38,
                 iconSize: 20,
                 tooltip: loc.tr('settings'),
@@ -560,8 +560,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           onTap: () => AiImageModeratorDialog.show(context),
         ),
         TashilRailDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           isExpanded: isExpanded,
@@ -746,7 +746,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                   ListTile(
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: Icon(Icons.tune_rounded, size: 20, color: colorScheme.primary),
+                    leading: Icon(Icons.settings_rounded, size: 20, color: colorScheme.primary),
                     title: Text(
                       loc.tr('settings'),
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
@@ -882,7 +882,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           ),
           const SizedBox(width: 4),
           TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             size: 38,
             iconSize: 20,
             tooltip: loc.tr('settings'),
@@ -1123,8 +1123,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           title: loc.tr('settings'),
         ),
         TashilDrawerDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           trailing: Icon(

@@ -116,8 +116,26 @@ Widget sheetOpener(RequestsBackend backend) => Builder(
       ),
     );
 
+class PrefillBackend extends FakeBackend implements OwnContactSource {
+  @override
+  Future<({String name, String phone})> ownContact() async => (name: 'Test Tenant', phone: '+971500000000');
+}
+
 void main() {
   group('RequestListingSheet', () {
+    testWidgets('TAQ-281: the form starts with the account name and phone', (tester) async {
+      await tester.pumpWidget(app(RequestListingSheet(listingId: 'p1', listingTitle: 'Flat', service: RequestsService(backend: PrefillBackend()))));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text, 'Test Tenant');
+      expect(tester.widget<TextField>(find.byType(TextField).at(1)).controller!.text, '+971500000000');
+    });
+
+    testWidgets('TAQ-281: a backend without a profile leaves the fields empty', (tester) async {
+      await tester.pumpWidget(app(RequestListingSheet(listingId: 'p1', listingTitle: 'Flat', service: RequestsService(backend: FakeBackend()))));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text, isEmpty);
+    });
+
     testWidgets('signed out: asks to sign in and sends nothing', (tester) async {
       final backend = FakeBackend(signedIn: false);
       await tester.pumpWidget(app(RequestListingSheet(listingId: 'p1', listingTitle: 'Flat', service: RequestsService(backend: backend))));
