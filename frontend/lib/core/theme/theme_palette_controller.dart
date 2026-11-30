@@ -21,8 +21,9 @@ enum M3ThemePalette {
 
   /// Ocean Royal Blue (#0061A4) - Institutional Confidence & Enterprise SaaS
   oceanBlue(
+    // TAQ-268: one name in every language (Arabic and Hindi already say "Royal Blue").
     nameAr: 'الأزرق الملكي',
-    nameEn: 'Ocean Blue',
+    nameEn: 'Royal Blue',
     nameHi: 'रॉयल ब्लू',
     color: Color(0xFF0061A4),
   ),

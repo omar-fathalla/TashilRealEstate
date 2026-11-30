@@ -150,6 +150,8 @@ class TenantNotification {
   final Map<String, String> body;
   final bool read;
   final DateTime? createdAt;
+  /// TAQ-266: the listing a viewing or application decision is about (server field `listingTitles`).
+  final Map<String, String> listingTitles;
 
   const TenantNotification({
     required this.id,
@@ -158,7 +160,12 @@ class TenantNotification {
     this.body = const {},
     this.read = false,
     this.createdAt,
+    this.listingTitles = const {},
   });
+
+  String listingTitleFor(String lang) => listingTitles[lang]?.isNotEmpty == true
+      ? listingTitles[lang]!
+      : (listingTitles['en'] ?? listingTitles['ar'] ?? '');
 
   String titleFor(String lang) => title[lang]?.isNotEmpty == true ? title[lang]! : (title['en'] ?? title['ar'] ?? '');
   String bodyFor(String lang) => body[lang]?.isNotEmpty == true ? body[lang]! : (body['en'] ?? body['ar'] ?? '');
@@ -169,6 +176,7 @@ class TenantNotification {
       type: _text(data['type']),
       title: _texts(data['title']),
       body: _texts(data['body']),
+      listingTitles: _texts(data['listingTitles']),
       read: data['read'] == true,
       createdAt: _date(data['createdAt']),
     );
