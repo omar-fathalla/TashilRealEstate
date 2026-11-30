@@ -295,9 +295,11 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
               Builder(
                 builder: (context) {
                   final locations = properties.map((p) => p.getLocation(lang)).where((l) => l.isNotEmpty).toSet().toList();
+                  // TAQ-271: a signed-in owner with no units here sees the country, not demo cities.
+                  final scope = loc.tr(isUAE ? 'ownerScope_ae' : 'ownerScope_eg');
                   final String totalUnitsSubtitle = locations.isNotEmpty
                       ? locations.take(2).join('، ')
-                      : (isUAE ? loc.tr('ownerLoc_dubai_abudhabi') : loc.tr('ownerLoc_cairo_zayed'));
+                      : (hasAuth ? scope : (isUAE ? loc.tr('ownerLoc_dubai_abudhabi') : loc.tr('ownerLoc_cairo_zayed')));
 
                   final vacantLocations = properties.where((p) => !p.isOccupied).map((p) => p.getLocation(lang)).where((l) => l.isNotEmpty).toSet().toList();
                   final String vacantSubtitle = properties.isNotEmpty
@@ -306,13 +308,14 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                           : (vacantLocations.isNotEmpty
                               ? vacantLocations.take(2).join('، ')
                               : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast'))))
-                      : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast'));
+                      : (hasAuth ? scope : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast')));
 
                   final String revenueSubtitle = occupiedUnits > 0
                       ? loc.tr('payoutCompleted')
                       : loc.tr('noCollectedRevenue');
 
-                  return TashilKpiGrid(
+                  final otherCountry = hasPropertiesOutsideCountry(allManagedProps, targetCountry);
+                  final grid = TashilKpiGrid(
                     cards: [
                       TashilKpiCard(
                         title: loc.tr('totalUnits'),
@@ -350,6 +353,29 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                         iconColor: colorScheme.primary,
                         iconBgColor: colorScheme.surfaceContainerHigh,
                       ),
+                    ],
+                  );
+                  if (!otherCountry) return grid;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.public_rounded, size: 16, color: colorScheme.onSurfaceVariant),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                loc.tr(isUAE ? 'ownerScopeNote_ae' : 'ownerScopeNote_eg'),
+                                key: const ValueKey('ownerOverviewCountryScopeNote'),
+                                style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      grid,
                     ],
                   );
                 },
