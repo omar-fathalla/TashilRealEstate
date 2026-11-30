@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/features/public_marketplace/recent_searches.dart';
 import 'package:tashil_real_estate/core/design_system/search/tashil_search.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -55,6 +56,9 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       CountryController.setCountry('EG');
+      // TAQ-258: suggestions are the visitor's own recent searches; seed one.
+      RecentSearches.record('EG', 'شقة في الشيخ زايد');
+      addTearDown(RecentSearches.clear);
 
       await tester.pumpWidget(_app(const PublicMarketplaceScreen()));
       for (var i = 0; i < 10; i++) {
@@ -70,7 +74,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
       }
 
-      const suggestion = 'شقة للبيع في الشيخ زايد';
+      const suggestion = 'شقة في الشيخ زايد';
       expect(find.text(suggestion), findsOneWidget);
       await tester.runAsync(() async {
         await tester.tap(find.text(suggestion));

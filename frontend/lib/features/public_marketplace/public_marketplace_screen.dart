@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/features/public_marketplace/recent_searches.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/role_session.dart';
 import '../../core/localization/app_localizations.dart';
@@ -410,6 +411,7 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
                 }
               },
               onSubmitted: (val) {
+                RecentSearches.record(currentCountry, val);
                 if (_isSemanticSearchActive) {
                   _semanticDebounce?.cancel();
                   _performSemanticSearch(val, currentCountry);
@@ -430,6 +432,7 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
                 VisualSearchModal.show(context, countryCode: currentCountry);
               },
               onSelectSuggestion: (suggestion) {
+                RecentSearches.record(currentCountry, suggestion);
                 _searchController.text = suggestion;
                 _semanticDebounce?.cancel();
                 if (_isSemanticSearchActive) {
@@ -493,25 +496,8 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
     );
   }
 
-  List<String> _getSearchSuggestions(String currentCountry) {
-    if (currentCountry == 'EG') {
-      return const [
-        'شقة للبيع في الشيخ زايد',
-        'شقق للإيجار في التجمع الخامس',
-        'فيلا مستقلة في المعادي',
-        'مكتب إداري في العاصمة الإدارية',
-        'شاليه بإطلالة بحرية في الساحل الشمالي',
-      ];
-    } else {
-      return const [
-        'Apartment for rent in Dubai Marina',
-        'Luxury Villa in Palm Jumeirah',
-        'Studio in Downtown Dubai',
-        'Commercial office in Business Bay',
-        'Townhouse in Sharjah Waterfront',
-      ];
-    }
-  }
+  /// TAQ-258: real recent searches only (none on a fresh install), never invented examples.
+  List<String> _getSearchSuggestions(String currentCountry) => RecentSearches.forCountry(currentCountry);
 
   Widget _buildHeroActions(
     BuildContext context,
