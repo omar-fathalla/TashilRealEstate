@@ -8,6 +8,7 @@ import 'package:tashil_real_estate/core/routing/route_access.dart';
 import 'package:tashil_real_estate/core/routing/browser_address_stub.dart'
     if (dart.library.js_interop) 'package:tashil_real_estate/core/routing/browser_address_web.dart';
 import 'package:tashil_real_estate/features/public_marketplace/public_marketplace_screen.dart';
+import 'package:tashil_real_estate/features/public_marketplace/widgets/property_link_opener.dart';
 import 'package:tashil_real_estate/features/auth/login_screen.dart';
 import 'package:tashil_real_estate/features/super_admin/super_admin_dashboard.dart';
 import 'package:tashil_real_estate/features/agency_workspace/agency_dashboard.dart';
@@ -65,6 +66,8 @@ String? guardRedirect(Uri uri, RoleSessionStatus status, String role) {
 /// so those arrive with an empty hash and would open the marketplace. Start on the matching legal
 /// page instead. Only an empty fragment counts: after navigating, the URL becomes `/privacy#/...`
 /// and a reload must follow the hash, not the path.
+///
+/// TAQ-321: a shared listing link (`/property/<id>`) starts on that listing the same way.
 String initialLocationFor(Uri browserUrl) {
   if (browserUrl.fragment.isNotEmpty) return '/';
   var path = browserUrl.path;
@@ -72,7 +75,7 @@ String initialLocationFor(Uri browserUrl) {
   for (final document in LegalDocument.values) {
     if (path == document.route) return document.route;
   }
-  return '/';
+  return listingRouteForPath(path) ?? '/';
 }
 
 GoRouter buildAppRouter({
@@ -100,6 +103,12 @@ GoRouter buildAppRouter({
     redirect: (context, state) => guardRedirect(state.uri, session.status, session.role),
     routes: [
       route('/', (_) => const PublicMarketplaceScreen()),
+      // TAQ-321: share links open the listing itself, on top of the marketplace.
+      route('/property/:id', (state) => PropertyLinkOpener(
+            key: ValueKey('listing-link-${state.pathParameters['id']}'),
+            propertyId: state.pathParameters['id'] ?? '',
+            child: const PublicMarketplaceScreen(),
+          )),
       route('/valuation', (_) => const SmartValuationScreen()),
       route('/lease-builder', (_) => const LeaseBuilderScreen()),
       route('/rent-collection', (_) => const RentCollectionScreen()),
