@@ -166,6 +166,17 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
 
   Timer? _quotaRecheck;
 
+  // TAQ-337: the used-up notice sits at the top of the form; bring it into view when shown.
+  final GlobalKey _quotaNoticeKey = GlobalKey();
+
+  void _revealQuotaNotice() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _quotaNoticeKey.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+  }
+
   @override
   void dispose() {
     _quotaRecheck?.cancel();
@@ -179,6 +190,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
       setState(() {
         _errorMessage = 'quota_exceeded';
       });
+      _revealQuotaNotice();
       return;
     }
 
@@ -247,6 +259,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           _currentStep = 0;
           _errorMessage = e is QuotaExceededException ? 'quota_exceeded' : e.toString();
         });
+        if (e is QuotaExceededException) _revealQuotaNotice();
       }
     }
   }
@@ -526,6 +539,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           // Error Message Banner
           // TAQ-322: a used-up daily allowance is a notice, not an error.
           if (_errorMessage == 'quota_exceeded') ...[
+            SizedBox(key: _quotaNoticeKey, width: double.infinity),
             Container(
               key: const ValueKey('valuationQuotaNotice'),
               padding: const EdgeInsets.all(12),

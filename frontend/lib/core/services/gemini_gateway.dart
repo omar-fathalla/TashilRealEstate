@@ -71,11 +71,14 @@ class GeminiGateway {
     required GeminiFeature feature,
     required Map<String, dynamic> request,
     Duration timeout = const Duration(seconds: 55),
+    String? requestId,
   }) {
     // TAQ-326: no model is sent; the server picks it.
     final payload = <String, dynamic>{
       'feature': feature.wireName,
       'request': request,
+      // TAQ-334: a run's idempotency key; a retry with the same key is answered once.
+      if (requestId != null) 'requestId': requestId,
     };
     final String key;
     try {

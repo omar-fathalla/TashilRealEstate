@@ -54,6 +54,7 @@ void main() {
 
   test('TAQ-330: a valuation that cannot reach the server marks the count last known', () async {
     await quota.refresh();
+    online = false; // the device is offline: the valuation and the status check both fail
     GeminiGateway.callOverride = (payload) async => throw Exception('offline');
     final result = await GeminiAiService().estimateRentalValue(
       countryCode: 'AE',
