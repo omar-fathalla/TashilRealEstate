@@ -23,6 +23,7 @@ class RouteAccess {
     '/market-index': null,
     '/financial-dashboard': null,
     '/privacy': null, // TAQ-239
+    '/property/:id': null, // TAQ-321: shared listing links are public
     '/terms': null, // TAQ-239
     '/super-admin': {TrustedRole.superAdmin},
     '/admin': {TrustedRole.admin, TrustedRole.superAdmin},
