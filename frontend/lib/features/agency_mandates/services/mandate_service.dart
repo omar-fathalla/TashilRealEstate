@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -30,7 +31,7 @@ class FirebaseMandateBackend implements MandateBackend {
       .collection('PropertyMandates')
       .where(field, isEqualTo: value)
       .limit(200)
-      .snapshots()
+      .snapshots().untilSignOut()
       .map((s) => s.docs.map((d) => PropertyMandate.fromMap(d.id, d.data())).toList());
 
   @override
@@ -43,7 +44,7 @@ class FirebaseMandateBackend implements MandateBackend {
   Stream<AgencyApplicationItem?> watchApplication(String uid) => _db
       .collection('AgencyApplications')
       .doc(uid)
-      .snapshots()
+      .snapshots().untilSignOut()
       .map((d) => d.exists ? AgencyApplicationItem.fromMap(d.id, d.data() ?? const {}) : null);
 
   @override
@@ -51,7 +52,7 @@ class FirebaseMandateBackend implements MandateBackend {
       .collection('AgencyApplications')
       .where('status', isEqualTo: 'pending')
       .limit(100)
-      .snapshots()
+      .snapshots().untilSignOut()
       .map((s) => s.docs.map((d) => AgencyApplicationItem.fromMap(d.id, d.data())).toList());
 
   @override

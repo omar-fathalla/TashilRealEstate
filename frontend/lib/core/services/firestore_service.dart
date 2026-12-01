@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -226,7 +227,7 @@ class FirestoreService {
         .collection('Users')
         .doc(ownerId)
         .collection('properties')
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
         return ManagedPropertyModel.fromMap(doc.data(), docId: doc.id);
@@ -318,7 +319,7 @@ class FirestoreService {
     return _db
         .collection('Properties')
         .where('is_published', isEqualTo: true)
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => PropertyItem.fromMap(d.data(), docId: d.id)).toList());
   }
 

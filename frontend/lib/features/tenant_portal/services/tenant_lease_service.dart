@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -32,7 +33,7 @@ class FirebaseTenantBackend implements TenantBackend {
     return _db
         .collection(collection)
         .where('tenant_id', isEqualTo: uid)
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => parse(d.id, d.data())).toList());
   }
 
@@ -51,7 +52,7 @@ class FirebaseTenantBackend implements TenantBackend {
         .collection('Users')
         .doc(uid)
         .collection('notifications')
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => TenantNotification.fromMap(d.id, d.data())).toList());
   }
 

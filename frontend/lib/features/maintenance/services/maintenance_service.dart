@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -30,7 +31,7 @@ class FirebaseMaintenanceBackend implements MaintenanceBackend {
     return FirebaseFirestore.instance
         .collection('Maintenance')
         .where(field, isEqualTo: value)
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => MaintenanceTicket.fromMap(d.id, d.data())).toList());
   }
 

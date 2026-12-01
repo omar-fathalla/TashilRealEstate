@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -24,7 +25,7 @@ class FirebaseAgencyPropertiesBackend implements AgencyPropertiesBackend {
       .collection('Properties')
       .where('agency_id', isEqualTo: agencyId)
       .limit(limit)
-      .snapshots()
+      .snapshots().untilSignOut()
       .map((snap) => snap.docs.map((d) => ManagedPropertyModel.fromMap(d.data(), docId: d.id)).toList());
 
   @override
