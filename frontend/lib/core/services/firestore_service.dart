@@ -118,13 +118,19 @@ class FirestoreService {
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
+      // TAQ-292: a listing whose photos are still files on this device stays hidden from the
+      // marketplace until every photo is uploaded, so it is never public with missing photos.
+      final uploadsPhotos =
+          currentUser.uid == ownerId && _photoRefs(property).any(ListingPhotoUploader.isLocalFile);
+      if (uploadsPhotos) propData['isPublished'] = false;
+
       // 1. Save to Owner's Dedicated Private Tree
       final propertyRef = _db.collection('Users').doc(ownerId).collection('properties').doc(property.id);
       await propertyRef.set(propData, SetOptions(merge: true));
 
       // 2. TAQ-283: upload photos that are still files on this device. storage.rules need the
       // private doc above to exist first. The sync trigger then publishes the download URLs.
-      if (currentUser.uid == ownerId) {
+      if (uploadsPhotos) {
         await _uploadLocalPhotos(propertyRef, ownerId, property);
       }
 
@@ -138,29 +144,31 @@ class FirestoreService {
     }
   }
 
+  static List<String> _photoRefs(ManagedPropertyModel property) =>
+      property.imageUrls.isNotEmpty ? property.imageUrls : [property.image];
+
+  /// Uploads the device photos, then publishes the download URLs. Any failure keeps the listing
+  /// hidden and throws [ListingPhotoUploadException]; saving again retries the upload.
   Future<void> _uploadLocalPhotos(
     DocumentReference<Map<String, dynamic>> propertyRef,
     String ownerId,
     ManagedPropertyModel property,
   ) async {
-    final refs = property.imageUrls.isNotEmpty ? property.imageUrls : [property.image];
-    if (!refs.any(ListingPhotoUploader.isLocalFile)) return;
-    try {
-      final uploaded = await ListingPhotoUploader().uploadLocal(
-        ownerId: ownerId,
-        propertyId: property.id,
-        refs: refs,
-      );
-      if (listEquals(uploaded, refs)) return;
-      await propertyRef.update({
-        'imageUrls': uploaded,
-        'image': uploaded.first,
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      // The listing itself is saved; the photos can be uploaded on the next save.
-      debugPrint('Listing photo upload failed: $e');
-    }
+    final refs = _photoRefs(property);
+    final total = refs.where(ListingPhotoUploader.isLocalFile).length;
+    final uploaded = await ListingPhotoUploader().uploadLocal(
+      ownerId: ownerId,
+      propertyId: property.id,
+      refs: refs,
+    );
+    final failed = uploaded.where(ListingPhotoUploader.isLocalFile).length;
+    await propertyRef.update({
+      'imageUrls': uploaded,
+      'image': uploaded.first,
+      if (failed == 0) 'isPublished': property.isPublished,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+    if (failed > 0) throw ListingPhotoUploadException(failed: failed, total: total);
   }
 
   /// Fetches all properties belonging to an owner's dedicated tree

@@ -8,9 +8,12 @@ import 'local_file_stub.dart' if (dart.library.io) 'local_file_io.dart';
 /// photos anywhere. Before they can be shown to anyone they are uploaded to
 /// public/listings/{ownerUid}/{propertyId}/ (see storage.rules) and replaced by download URLs.
 class ListingPhotoUploader {
-  ListingPhotoUploader({FirebaseStorage? storage}) : _storage = storage;
+  ListingPhotoUploader({FirebaseStorage? storage, @visibleForTesting this.uploadOverride}) : _storage = storage;
 
   final FirebaseStorage? _storage;
+
+  /// Test seam: replaces the Storage upload of one local file (returns the new ref).
+  final Future<String> Function(String ref, int index)? uploadOverride;
 
   /// True for a path to a file on this device (not a URL, bundled asset, or inline image).
   static bool isLocalFile(String ref) {
@@ -34,37 +37,74 @@ class ListingPhotoUploader {
         _ => 'jpg',
       };
 
+  /// TAQ-292: how many photos are uploaded at the same time.
+  static const int maxParallel = 3;
+
+  /// TAQ-292: (done, total) while photos are uploading, null otherwise. Publish buttons show it.
+  static final ValueNotifier<(int, int)?> progress = ValueNotifier<(int, int)?>(null);
+
   /// Returns [refs] with each local file replaced by its download URL. A file that cannot be read
-  /// or uploaded keeps its original ref, so nothing the owner picked is silently dropped.
+  /// or uploaded keeps its original ref, so nothing the owner picked is silently dropped; callers
+  /// treat a remaining local ref as a failed upload. Up to [maxParallel] uploads run at once and
+  /// the order of [refs] is kept.
   Future<List<String>> uploadLocal({
     required String ownerId,
     required String propertyId,
     required List<String> refs,
   }) async {
-    final out = <String>[];
+    final out = List<String>.of(refs);
+    final local = [for (var i = 0; i < refs.length; i++) if (isLocalFile(refs[i])) i];
+    if (local.isEmpty) return out;
     final stamp = DateTime.now().millisecondsSinceEpoch;
-    for (var i = 0; i < refs.length; i++) {
-      final ref = refs[i];
-      if (!isLocalFile(ref)) {
-        out.add(ref);
-        continue;
-      }
-      try {
-        final bytes = await readLocalFile(ref.trim());
-        if (bytes == null) {
-          out.add(ref);
-          continue;
-        }
-        final type = contentTypeFor(ref);
-        final object = (_storage ?? FirebaseStorage.instance)
-            .ref('public/listings/$ownerId/$propertyId/photo_${stamp}_$i.${_extensionFor(type)}');
-        await object.putData(Uint8List.fromList(bytes), SettableMetadata(contentType: type));
-        out.add(await object.getDownloadURL());
-      } catch (e) {
-        debugPrint('[ListingPhotoUploader] upload failed: $e');
-        out.add(ref);
+    final watch = Stopwatch()..start();
+    var next = 0;
+    var done = 0;
+    progress.value = (0, local.length);
+    Future<void> worker() async {
+      while (next < local.length) {
+        final i = local[next++];
+        out[i] = uploadOverride != null
+            ? await uploadOverride!(refs[i], i)
+            : await _uploadOne(ownerId, propertyId, refs[i], stamp, i);
+        done++;
+        progress.value = (done, local.length);
       }
     }
+
+    try {
+      final workers = local.length < maxParallel ? local.length : maxParallel;
+      await Future.wait(List.generate(workers, (_) => worker()));
+    } finally {
+      progress.value = null;
+    }
+    debugPrint('[TAQ-292] uploaded ${local.length} photos in ${watch.elapsedMilliseconds} ms');
     return out;
   }
+
+  Future<String> _uploadOne(String ownerId, String propertyId, String ref, int stamp, int i) async {
+    try {
+      final bytes = await readLocalFile(ref.trim());
+      if (bytes == null) return ref;
+      final type = contentTypeFor(ref);
+      final object = (_storage ?? FirebaseStorage.instance)
+          .ref('public/listings/$ownerId/$propertyId/photo_${stamp}_$i.${_extensionFor(type)}');
+      await object.putData(Uint8List.fromList(bytes), SettableMetadata(contentType: type));
+      return await object.getDownloadURL();
+    } catch (e) {
+      debugPrint('[ListingPhotoUploader] upload failed: $e');
+      return ref;
+    }
+  }
+}
+
+/// TAQ-292: some photos did not upload. The listing stays hidden (isPublished false) until a
+/// later save uploads them all.
+class ListingPhotoUploadException implements Exception {
+  const ListingPhotoUploadException({required this.failed, required this.total});
+
+  final int failed;
+  final int total;
+
+  @override
+  String toString() => 'ListingPhotoUploadException($failed of $total photos failed)';
 }

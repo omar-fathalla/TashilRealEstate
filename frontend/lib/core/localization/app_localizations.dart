@@ -12,6 +12,8 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'photoUploadFailedRetry': 'تعذّر رفع بعض الصور، لذلك يبقى الإعلان مخفياً حتى تُرفع كل الصور. تحقق من الاتصال ثم اضغط نشر مرة أخرى للمحاولة.',
+      'uploadingPhotosProgress': 'جارٍ رفع الصور',
       'aiFeaturesChip': 'ميزات Gemini',
       'netMarginExpensesNote': 'المصروفات غير محتسبة',
       'illustrativeCompBadge': 'مثال توضيحي',
@@ -2476,6 +2478,8 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'photoUploadFailedRetry': 'Some photos could not be uploaded, so the listing stays hidden until all photos are uploaded. Check your connection and tap Publish again to retry.',
+      'uploadingPhotosProgress': 'Uploading photos',
       'aiFeaturesChip': 'Gemini features',
       'netMarginExpensesNote': 'Expenses not tracked',
       'illustrativeCompBadge': 'Illustrative',
@@ -4940,6 +4944,8 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'photoUploadFailedRetry': 'कुछ फ़ोटो अपलोड नहीं हो सकीं, इसलिए सभी फ़ोटो अपलोड होने तक लिस्टिंग छिपी रहेगी। कनेक्शन जांचें और दोबारा कोशिश करने के लिए फिर से प्रकाशित करें दबाएं।',
+      'uploadingPhotosProgress': 'फ़ोटो अपलोड हो रही हैं',
       'aiFeaturesChip': 'Gemini सुविधाएं',
       'netMarginExpensesNote': 'खर्च शामिल नहीं',
       'illustrativeCompBadge': 'उदाहरण',

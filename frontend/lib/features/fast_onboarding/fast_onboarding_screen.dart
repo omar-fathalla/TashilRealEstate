@@ -19,6 +19,7 @@ import 'package:tashil_real_estate/core/services/location/gps_service.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
+import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/core/services/storage/property_draft_cache_service.dart';
@@ -80,6 +81,19 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   final PropertyMarketingTone _selectedTone = PropertyMarketingTone.luxuryExecutive;
   bool _isGeneratingDesc = false;
   bool _isSubmitting = false;
+
+  /// TAQ-292: a new listing keeps its id across retries, so a failed photo upload is retried on
+  /// the same hidden listing instead of leaving it behind.
+  String? _pendingPropertyId;
+
+  void _onPhotoProgress() {
+    if (mounted) setState(() {});
+  }
+
+  String _submittingLabel(AppLocalizations loc) {
+    final p = ListingPhotoUploader.progress.value;
+    return p == null ? loc.tr('savingListing') : '${loc.tr('uploadingPhotosProgress')} ${p.$1}/${p.$2}';
+  }
   bool _isLocatingGps = false;
   bool _isSearchingAddress = false;
   bool _hasRestoredDraft = false;
@@ -87,6 +101,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   @override
   void initState() {
     super.initState();
+    ListingPhotoUploader.progress.addListener(_onPhotoProgress);
     final isUAE = CountryController.isUAE;
     if (widget.initialDraft != null) {
       _draft = widget.initialDraft!;
@@ -184,6 +199,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   @override
   void dispose() {
+    ListingPhotoUploader.progress.removeListener(_onPhotoProgress);
     _cityCtrl.dispose();
     _districtCtrl.dispose();
     _buildingNameCtrl.dispose();
@@ -517,7 +533,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final propId = isEditing ? widget.existingPropertyId! : newPropertyId();
+      final propId = isEditing ? widget.existingPropertyId! : (_pendingPropertyId ??= newPropertyId());
       final cityCode = deriveCityCode(
         city: _draft.city,
         district: _draft.district,
@@ -639,6 +655,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       router?.go(goTo ?? '/owner');
     } catch (e) {
       if (mounted) {
+        if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
         setState(() => _isSubmitting = false);
         TashilSnackBar.showError(
           context: context,
@@ -754,7 +771,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                               onPressed: _isSubmitting ? null : () => _handleSubmit(loc),
                               icon: isEditing ? Icons.save_rounded : Icons.publish_rounded,
                               label: _isSubmitting
-                                  ? loc.tr('savingListing')
+                                  ? _submittingLabel(loc)
                                   : (isEditing ? loc.tr('saveChangesAction') : loc.tr('publishPropertyDirectBtn')),
                             ),
                           ),
