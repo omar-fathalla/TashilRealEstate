@@ -773,6 +773,20 @@ test("TAQ-322: aiQuotaStatus reports only the caller's own count and writes noth
   assert.deepEqual(ids.sort(), ["uid_owner-1"], "status reads never create documents");
 });
 
+test("TAQ-328: an owner's used-up uid count never reaches a visitor on the same IP", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 12, 30, 0);
+  for (let i = 0; i < 15; i += 1) await call({ feature: VALUATION, uid: "owner-1", ip: "203.0.113.40" });
+  await expectCode(call({ feature: VALUATION, uid: "owner-1", ip: "203.0.113.40" }), "resource-exhausted");
+  assert.equal((await status({ uid: "owner-1", ip: "203.0.113.40" })).remaining, 0);
+  // Same phone, signed out: the visitor's own IP bucket is fresh.
+  const visitor = await status({ ip: "203.0.113.40" });
+  assert.deepEqual([visitor.limit, visitor.used, visitor.remaining], [3, 0, 3]);
+  const result = await call({ feature: VALUATION, ip: "203.0.113.40" });
+  assert.equal(result.quota.remaining, 2);
+  // A tenant signing in on the same phone has their own count too.
+  assert.equal((await status({ uid: "tenant-1", ip: "203.0.113.40" })).remaining, 15);
+});
+
 test("TAQ-322: aiQuotaStatus is a callable gated like the gateway (App Check, secret, no public HTTP)", () => {
   const status = fns.aiQuotaStatus.__endpoint;
   const gateway = fns.geminiGenerate.__endpoint;
