@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/services/firestore_service.dart';
 import 'package:tashil_real_estate/core/services/storage/local_storage_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
@@ -124,6 +125,12 @@ class PropertyLifecycleService {
 
   void _initCloudSync() {
     try {
+      // TAQ-287: close the owner-properties listener before sign-out, not after it.
+      FirebaseAuthService.addBeforeSignOut(() async {
+        await _cloudSubscription?.cancel();
+        _cloudSubscription = null;
+        _activeOwnerId = null;
+      });
       FirebaseAuth.instance.authStateChanges().listen((user) {
         if (user != null && user.uid.isNotEmpty) {
           LocalStorageService().setString(_lastOwnerKey, user.uid);

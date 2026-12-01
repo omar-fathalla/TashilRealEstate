@@ -294,7 +294,21 @@ class FirebaseAuthService {
     }
   }
 
+  static final List<Future<void> Function()> _beforeSignOut = [];
+
+  /// TAQ-287: lets long-lived services close their Firestore listeners while the user is still
+  /// signed in. Closing them after sign-out let the server reject the open query first, which
+  /// logged a permission-denied on every logout.
+  static void addBeforeSignOut(Future<void> Function() hook) => _beforeSignOut.add(hook);
+
   Future<void> signOut() async {
+    for (final hook in List.of(_beforeSignOut)) {
+      try {
+        await hook();
+      } catch (e) {
+        debugPrint('before sign-out hook failed: $e');
+      }
+    }
     await _auth.signOut();
   }
 }

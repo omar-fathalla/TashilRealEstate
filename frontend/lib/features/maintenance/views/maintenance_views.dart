@@ -40,13 +40,24 @@ class _EmptyState extends StatelessWidget {
 }
 
 /// The tenant's maintenance requests, with a "+" button to send a new one.
-class TenantMaintenanceView extends StatelessWidget {
+class TenantMaintenanceView extends StatefulWidget {
   final MaintenanceService? service;
   const TenantMaintenanceView({super.key, this.service});
 
   @override
+  State<TenantMaintenanceView> createState() => _TenantMaintenanceViewState();
+}
+
+class _TenantMaintenanceViewState extends State<TenantMaintenanceView> {
+  late final MaintenanceService svc = widget.service ?? MaintenanceService.instance;
+
+  // TAQ-286: one query for the life of the view. Building it in build() restarted the query on
+  // every rebuild (e.g. when the new-request dialog closed), so the list went back to its waiting
+  // state until the server answered. Kept open, the new request shows at once from the local write.
+  late final Stream<List<MaintenanceTicket>> _mine = svc.streamMine();
+
+  @override
   Widget build(BuildContext context) {
-    final svc = service ?? MaintenanceService.instance;
     return ValueListenableBuilder<Locale>(
       valueListenable: LocaleController.currentLocale,
       builder: (context, locale, _) {
@@ -73,9 +84,9 @@ class TenantMaintenanceView extends StatelessWidget {
                 const SizedBox(height: 24),
                 Expanded(
                   child: StreamBuilder<List<MaintenanceTicket>>(
-                    stream: svc.streamMine(),
+                    stream: _mine,
                     builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
+                      if (!snapshot.hasData && !snapshot.hasError) {
                         return const Center(child: CircularProgressIndicator());
                       }
                       final tickets = _newestFirst(snapshot.data);
