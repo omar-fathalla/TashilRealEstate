@@ -7,4 +7,8 @@ class LocationText {
     if (lang == 'ar' || !text.contains('،')) return text;
     return text.replaceAll(RegExp(r'\s*،\s*'), ', ');
   }
+
+  /// TAQ-301: joins place names with the comma of [lang] («،» in Arabic, ', ' otherwise).
+  static String join(Iterable<String> parts, String lang) =>
+      parts.map((p) => forLanguage(p, lang)).join(lang == 'ar' ? '، ' : ', ');
 }

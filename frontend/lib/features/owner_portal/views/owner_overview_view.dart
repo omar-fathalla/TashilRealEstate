@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/utils/location_text.dart';
 import 'package:tashil_real_estate/core/widgets/active_ai_model_text.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -298,7 +299,7 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                   // TAQ-271: a signed-in owner with no units here sees the country, not demo cities.
                   final scope = loc.tr(isUAE ? 'ownerScope_ae' : 'ownerScope_eg');
                   final String totalUnitsSubtitle = locations.isNotEmpty
-                      ? locations.take(2).join('، ')
+                      ? LocationText.join(locations.take(2), lang)
                       : (hasAuth ? scope : (isUAE ? loc.tr('ownerLoc_dubai_abudhabi') : loc.tr('ownerLoc_cairo_zayed')));
 
                   final vacantLocations = properties.where((p) => !p.isOccupied).map((p) => p.getLocation(lang)).where((l) => l.isNotEmpty).toSet().toList();
@@ -306,7 +307,7 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                       ? (vacantUnits == 0
                           ? loc.tr('allUnitsOccupied')
                           : (vacantLocations.isNotEmpty
-                              ? vacantLocations.take(2).join('، ')
+                              ? LocationText.join(vacantLocations.take(2), lang)
                               : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast'))))
                       : (hasAuth ? scope : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast')));
 
