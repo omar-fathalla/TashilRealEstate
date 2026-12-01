@@ -9,6 +9,7 @@ import 'package:tashil_real_estate/core/services/speech_recognition/speech_recog
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/services/gemini_onboarding_service.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
 
 enum VoiceInputStep {
   listening,
@@ -39,14 +40,31 @@ class MandatoryFieldStatus {
 }
 
 class VoicePropertyInputModal extends StatefulWidget {
-  const VoicePropertyInputModal({super.key});
+  const VoicePropertyInputModal({super.key, this.formValues});
 
-  static Future<FastPropertyDraft?> show(BuildContext context) {
+  /// TAQ-349: what the form already holds; a field filled there isn't listed as missing.
+  final AiFillFormValues? formValues;
+
+  static Future<FastPropertyDraft?> show(BuildContext context, {AiFillFormValues? formValues}) {
     return TashilTransitions.showM3Dialog<FastPropertyDraft>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => const VoicePropertyInputModal(),
+      builder: (_) => VoicePropertyInputModal(formValues: formValues),
     );
+  }
+
+  /// TAQ-349: the dialog text's values, plus the form's values for fields the text doesn't
+  /// mention (used for the missing-fields check only; the AI fill itself is merged later).
+  static FastPropertyDraft withFormValues(FastPropertyDraft draft, AiFillFormValues? form) {
+    if (form == null) return draft;
+    if (draft.monthlyRent <= 0 && form.rent > 0) draft.monthlyRent = form.rent;
+    if (draft.areaSqm <= 0 && form.area > 0) draft.areaSqm = form.area;
+    final beds = form.bedrooms;
+    if (draft.bedrooms <= 0 && draft.propertyType != 'studio' && beds != null && beds > 0) draft.bedrooms = beds;
+    if (draft.bathrooms <= 0 && form.bathrooms > 0) draft.bathrooms = form.bathrooms;
+    if (draft.city.isEmpty && form.city.isNotEmpty) draft.city = form.city;
+    if (draft.district.isEmpty && form.district.isNotEmpty) draft.district = form.district;
+    return draft;
   }
 
   @override
@@ -85,7 +103,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
     final text = _transcriptionController.text.trim();
     if (_showMissingWarning && text.isNotEmpty) {
       final countryCode = CountryController.isUAE ? 'AE' : 'EG';
-      final draft = _service.parseVoiceHeuristically(text, countryCode);
+      final draft = VoicePropertyInputModal.withFormValues(_service.parseVoiceHeuristically(text, countryCode), widget.formValues);
       final isLocationOk = draft.city.isNotEmpty && draft.district.isNotEmpty;
       final isRentOk = draft.monthlyRent > 0;
       final isAreaOk = draft.areaSqm > 0;
@@ -242,7 +260,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
 
   List<MandatoryFieldStatus> _buildFieldStatuses(String text, String countryCode) {
     final isUAE = countryCode == 'AE';
-    final draft = _service.parseVoiceHeuristically(text, countryCode);
+    final draft = VoicePropertyInputModal.withFormValues(_service.parseVoiceHeuristically(text, countryCode), widget.formValues);
 
     final isLocationOk = draft.city.isNotEmpty && draft.district.isNotEmpty;
     final isRentOk = draft.monthlyRent > 0;
@@ -374,7 +392,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
     if (text.isEmpty || _step == VoiceInputStep.parsing) return;
 
     final countryCode = CountryController.isUAE ? 'AE' : 'EG';
-    final heuristicDraft = _service.parseVoiceHeuristically(text, countryCode);
+    final heuristicDraft = VoicePropertyInputModal.withFormValues(_service.parseVoiceHeuristically(text, countryCode), widget.formValues);
 
     if (!bypassValidation) {
       final isLocationOk = heuristicDraft.city.isNotEmpty && heuristicDraft.district.isNotEmpty;
