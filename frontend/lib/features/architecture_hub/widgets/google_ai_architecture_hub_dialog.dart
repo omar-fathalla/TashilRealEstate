@@ -380,7 +380,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.mic_external_on_rounded,
-                  title: ingestionModel.name,
+                  title: ingestionModel.id,
                   subtitle: 'Voice & Property Ingestion',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiEngineHubDialog.show(context),
@@ -388,7 +388,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.balance_rounded,
-                  title: legalModel.name,
+                  title: legalModel.id,
                   subtitle: 'Legal Reasoning & Tenancy RAG',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiLegalClauseAdvisorDialog.show(context),
@@ -396,7 +396,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.price_check_rounded,
-                  title: valuationModel.name,
+                  title: valuationModel.id,
                   subtitle: 'Rental Valuation & Comps',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiEngineHubDialog.show(context),
@@ -404,7 +404,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.travel_explore_rounded,
-                  title: searchModel.name,
+                  title: searchModel.id,
                   subtitle: 'Semantic Vector Embeddings',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiEngineHubDialog.show(context),
@@ -412,7 +412,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.auto_awesome,
-                  title: stagingModel.name,
+                  title: stagingModel.id,
                   subtitle: 'Room-Preserving Virtual Staging',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiVirtualStagingDialog.show(context),

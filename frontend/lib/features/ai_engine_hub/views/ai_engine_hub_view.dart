@@ -7,6 +7,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../models/ai_model_definition.dart';
+import '../../../core/services/gemini_gateway.dart';
 import '../services/ai_engine_config_controller.dart';
 
 /// Full-featured Material Design 3 AI Models & Engine Hub View for Super Admin.
@@ -492,12 +493,15 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                     children: [
                       Icon(Icons.check_circle_rounded, color: colorScheme.primary, size: 14),
                       const SizedBox(width: 5),
-                      Text(
-                        activeModel.name,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
+                      ValueListenableBuilder<String?>(
+                        valueListenable: GeminiGateway.servedModel,
+                        builder: (context, served, _) => Text(
+                          served ?? activeModel.id,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -594,7 +598,7 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                         _controller.switchModel(category.serviceType, model.id);
                         TashilSnackBar.showSuccess(
                           context: context,
-                          message: '${model.name} — ${loc.tr('modelActivatedNotification')}',
+                          message: '${model.id} — ${loc.tr('modelActivatedNotification')}',
                         );
                       }
                     },
@@ -699,7 +703,7 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    model.name,
+                    model.id,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,

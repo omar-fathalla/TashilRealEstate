@@ -56,6 +56,17 @@ class GeminiGateway {
   @visibleForTesting
   static int get inFlightCount => _inFlight.length;
 
+  /// TAQ-291: the model id the server actually answered with (the response's
+  /// `modelVersion`). Only a plain model id is kept; nothing else from the
+  /// server config is exposed. Null until the first successful call.
+  static final ValueNotifier<String?> servedModel = ValueNotifier<String?>(null);
+  static final RegExp _modelId = RegExp(r'^[a-z0-9][a-z0-9.\-]{0,63}$');
+
+  @visibleForTesting
+  static void recordServedModel(Object? value) {
+    if (value is String && _modelId.hasMatch(value.trim())) servedModel.value = value.trim();
+  }
+
   static Future<http.Response> generate({
     required GeminiFeature feature,
     required Map<String, dynamic> request,
@@ -84,6 +95,7 @@ class GeminiGateway {
   static Future<http.Response> _send(GeminiFeature feature, Map<String, dynamic> payload, Duration timeout) async {
     try {
       final data = await _invoke(payload, timeout).timeout(timeout);
+      if (data is Map) recordServedModel(data['modelVersion']);
       return http.Response(jsonEncode(data), 200, headers: _jsonHeaders);
     } on FirebaseFunctionsException catch (error) {
       return _failure(statusForCode(error.code), error.message ?? error.code);
