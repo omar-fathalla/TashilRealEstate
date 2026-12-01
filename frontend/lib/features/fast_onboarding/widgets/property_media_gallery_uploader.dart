@@ -8,6 +8,13 @@ import 'package:tashil_real_estate/core/services/media/media_picker_service.dart
 import 'package:tashil_real_estate/core/utils/image_utils.dart';
 
 class PropertyMediaGalleryUploader extends StatefulWidget {
+  /// TAQ-325: each tile is decoded at the size it is shown, not at the photo's full size.
+  static const double tileWidth = 170;
+
+  @visibleForTesting
+  static int? thumbnailDecodeWidth(String url, double devicePixelRatio) =>
+      url.startsWith('data:') ? null : (tileWidth * devicePixelRatio).round();
+
   final List<String> photoUrls;
   final ValueChanged<List<String>> onPhotosChanged;
   final int maxPhotos;
@@ -305,8 +312,12 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
     required AppLocalizations loc,
     required ThemeData theme,
   }) {
-    return Container(
-      width: 170,
+    final decodeWidth = PropertyMediaGalleryUploader.thumbnailDecodeWidth(url, MediaQuery.devicePixelRatioOf(context));
+    // TAQ-325: one repaint boundary per tile, so one tile changing never repaints the others.
+    return RepaintBoundary(
+      key: ValueKey('galleryTile$index'),
+      child: Container(
+      width: PropertyMediaGalleryUploader.tileWidth,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
@@ -333,8 +344,8 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
               child: ImageUtils.cachedImage(
                 imageUrl: url,
                 fit: BoxFit.cover,
-                cacheWidth: url.startsWith('data:') ? null : 400,
-                cacheHeight: url.startsWith('data:') ? null : 300,
+                cacheWidth: decodeWidth,
+                cacheHeight: null,
               ),
             ),
 
@@ -399,8 +410,8 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
                         ],
                       ),
                     )
-                      .animate(onPlay: (c) => c.repeat(reverse: true))
-                      .shimmer(duration: 2200.ms, color: Colors.white38)
+                  // TAQ-325: a static badge. The old endless shimmer redrew the gallery every
+                  // frame while the form sat idle (high CPU on an emulator after an offline save).
                   : Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
@@ -474,7 +485,8 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
           begin: const Offset(0.88, 0.88),
           end: const Offset(1, 1),
           curve: Curves.easeOutBack,
-        );
+        ),
+    );
   }
 }
 
