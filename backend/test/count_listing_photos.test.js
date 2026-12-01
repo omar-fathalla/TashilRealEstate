@@ -6,7 +6,7 @@ const { parseArgs, countPhotos } = require("../scripts/count_listing_photos");
 
 test("count_listing_photos refuses every project except exactly tashil-aqar-dev", () => {
   assert.deepStrictEqual(parseArgs(["--project", "tashil-aqar-dev"]).project, "tashil-aqar-dev");
-  for (const p of ["tashil-dev", "tashil-proptech-os", "tashil-aqar-dev2", "demo-x", ""]) {
+  for (const p of ["tashil-proptech-os", "tashil-aqar-dev2", "tashil-aqar", "demo-x", ""]) {
     assert.throws(() => parseArgs(["--project", p]), /Refusing/);
   }
   assert.throws(() => parseArgs([]), /Refusing/);
