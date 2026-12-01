@@ -26,6 +26,7 @@ class RouteAccess {
     '/property/:id': null, // TAQ-321: shared listing links are public
     '/property': null, // TAQ-339: a malformed share link (shows "not available")
     '/terms': null, // TAQ-239
+    '/delete-account': null, // TAQ-347: public deletion instructions (Google Play)
     '/super-admin': {TrustedRole.superAdmin},
     '/admin': {TrustedRole.admin, TrustedRole.superAdmin},
     '/agency': {TrustedRole.agencyAdmin, TrustedRole.agencyAgent},

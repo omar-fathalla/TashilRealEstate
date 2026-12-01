@@ -26,6 +26,7 @@ import 'package:tashil_real_estate/features/financial_kpi_dashboard/financial_kp
 import 'package:tashil_real_estate/features/rent_collection/tenant_checkout_screen.dart';
 import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/owner_portal/payment_schedule_screen.dart';
+import 'package:tashil_real_estate/features/account/account_deletion_screen.dart';
 import 'package:tashil_real_estate/features/legal/legal_page_screen.dart';
 
 /// Decides where a navigation to [uri] should go, using [RouteAccess]:
@@ -61,7 +62,7 @@ String? guardRedirect(Uri uri, RoleSessionStatus status, String role) {
 
 /// TAQ-239: where the router starts for the address the browser opened.
 ///
-/// The app uses hash URLs (`/#/privacy`), but `/privacy` and `/terms` are the plain addresses
+/// The app uses hash URLs (`/#/privacy`), but `/privacy`, `/terms` and `/delete-account` are the plain addresses
 /// people, signup consent links and app stores use. Hosting answers every path with index.html,
 /// so those arrive with an empty hash and would open the marketplace. Start on the matching legal
 /// page instead. Only an empty fragment counts: after navigating, the URL becomes `/privacy#/...`
@@ -75,6 +76,7 @@ String initialLocationFor(Uri browserUrl) {
   for (final document in LegalDocument.values) {
     if (path == document.route) return document.route;
   }
+  if (path == AccountDeletionScreen.route) return AccountDeletionScreen.route; // TAQ-347
   return listingRouteForPath(path) ?? '/';
 }
 
@@ -133,6 +135,7 @@ GoRouter buildAppRouter({
       route('/financial-dashboard', (_) => const FinancialKpiScreen()),
       route(LegalDocument.privacy.route, (_) => const LegalPageScreen(document: LegalDocument.privacy)),
       route(LegalDocument.terms.route, (_) => const LegalPageScreen(document: LegalDocument.terms)),
+      route(AccountDeletionScreen.route, (_) => const AccountDeletionScreen()), // TAQ-347
       route(RouteAccess.login, (_) => const LoginScreen()),
       route(RouteAccess.authCheck, (_) => const RoleCheckingView()),
       route('/super-admin', (_) => const SuperAdminDashboard()),

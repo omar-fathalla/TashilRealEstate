@@ -113,14 +113,14 @@ const String legalPrivacyAr = r'''
 - **سحب موافقتك** في أي وقت؛
 - **إخطارك** بأي اختراق للبيانات يمسّك.
 
-لممارسة أي حق، ومنه إغلاق حسابك وحذف بياناتك، راسلنا عبر بيانات التواصل في البند 1. قد نطلب التحقق من هويتك أولًا، ونسعى للرد خلال 30 يومًا. لا نتقاضى مقابلًا عن الطلبات، إلا إذا أجاز قانون مصر مقابلًا يحدده مركز حماية البيانات الشخصية لطلب مفرط بوضوح. وإذا لم تقتنع بردّنا فيمكنك تقديم شكوى إلى **مكتب الإمارات للبيانات** (أو الجهة التي تحل محله) أو إلى **مركز حماية البيانات الشخصية** في مصر.
+يمكنك حذف حسابك بنفسك في أي وقت من التطبيق (الإعدادات ثم حذف الحساب) أو باتباع الخطوات في صفحة «كيف تحذف حسابك في تسهيل عقار» على العنوان /delete-account، ويتم الحذف فورًا. ولممارسة أي حق آخر، أو إذا لم تستطع استخدام التطبيق، راسلنا عبر بيانات التواصل في البند 1. قد نطلب التحقق من هويتك أولًا، ونسعى للرد خلال 30 يومًا. لا نتقاضى مقابلًا عن الطلبات، إلا إذا أجاز قانون مصر مقابلًا يحدده مركز حماية البيانات الشخصية لطلب مفرط بوضوح. وإذا لم تقتنع بردّنا فيمكنك تقديم شكوى إلى **مكتب الإمارات للبيانات** (أو الجهة التي تحل محله) أو إلى **مركز حماية البيانات الشخصية** في مصر.
 
 ## 10. مدة الاحتفاظ بالبيانات
 
 نحتفظ بالبيانات الشخصية بالقدر الذي يحتاجه الغرض فقط، ثم نحذفها أو نجعلها مجهولة الهوية.
 
-- **بيانات الحساب:** ما دام حسابك مفتوحًا، ولمدة تصل إلى 12 شهرًا بعد إغلاقه.
-- **سجلات العقود والمدفوعات والفواتير ومستندات الهوية المرتبطة بالعقد:** حتى 7 سنوات بعد انتهاء العقد، أو أكثر إذا أوجب القانون.
+- **بيانات الحساب** (حساب تسجيل الدخول والملف الشخصي والإعلانات وملفاتها والإعلانات المحفوظة والإشعارات والطلبات التي أرسلتها أو استلمتها وعدّادات الاستخدام): ما دام حسابك مفتوحًا. وعند حذفك حسابك نحذف كل ذلك فورًا.
+- **سجلات العقود والمدفوعات والفواتير والصيانة والإيجار المرتبطة بعقد:** حتى 7 سنوات بعد انتهاء العقد، أو أكثر إذا أوجب القانون. وإذا حذفت حسابك نحتفظ بهذه السجلات للمدة نفسها لكن نفصلها عنك: يُستبدل معرّف حسابك برمز عشوائي، وتُزال منها أسماؤك وأرقام هاتفك وبريدك الإلكتروني والصور التي رفعتها. ولا يمكن حذف حساب هو طرف في عقد ساري أو ينتظر الموافقة حتى ينتهي العقد أو يُلغى.
 - **نسخ مستندات الهوية:** بالقدر اللازم للتحقق منك أو إعداد العقد فقط، ما لم يوجب القانون حفظها.
 - **سجل المراجعة:** 365 يومًا ثم يُحذف تلقائيًا.
 - **بيانات الأعطال والأداء:** بقدر ما يلزم لاكتشاف المشكلات وإصلاحها.
@@ -255,14 +255,14 @@ Subject to the conditions and exceptions of the applicable law, you have the rig
 - **withdraw your consent** at any time; and
 - be **told about a data breach** that affects you.
 
-To use any right, including closing your account and deleting your data, write to us through the contact details in section 1. We may ask you to verify who you are first, and we aim to answer within 30 days. We do not charge for requests, unless the Egyptian PDPL allows a fee set by the Personal Data Protection Centre for a request that is manifestly excessive. If you are not satisfied, you may complain to the **UAE Data Office** (or the authority that replaces it) or to Egypt's **Personal Data Protection Centre**.
+You can delete your account yourself at any time in the app (Settings, then Delete account) or follow the steps on the page "How to delete your Tashil Aqar account" at /delete-account; the deletion happens at once. To use any other right, or if you cannot use the app, write to us through the contact details in section 1. We may ask you to verify who you are first, and we aim to answer within 30 days. We do not charge for requests, unless the Egyptian PDPL allows a fee set by the Personal Data Protection Centre for a request that is manifestly excessive. If you are not satisfied, you may complain to the **UAE Data Office** (or the authority that replaces it) or to Egypt's **Personal Data Protection Centre**.
 
 ## 10. How long we keep data
 
 We keep personal data only as long as the purpose needs, then we delete it or make it anonymous.
 
-- **Account data:** while your account is open, and for up to 12 months after it is closed.
-- **Lease, payment, invoice and identity records connected to a lease:** up to 7 years after the lease ends, or longer where the law requires.
+- **Account data** (your sign-in account, profile, listings and their files, saved listings, notifications, requests you sent or received, and usage counters): while your account is open. When you delete your account, we delete all of this at once.
+- **Lease, payment, invoice, maintenance and rent records connected to a lease:** up to 7 years after the lease ends, or longer where the law requires. If you delete your account, we keep these records for that period but detach them from you: your user ID is replaced by a random code and your name, phone number, email address and uploaded photos are removed from them. We cannot delete an account that is a party to a lease that is active or waiting for approval until that lease ends or is cancelled.
 - **Identity document copies:** only as long as needed to verify you or prepare the lease, unless the law requires us to keep them.
 - **Audit log:** 365 days, then deleted automatically.
 - **Crash and performance data:** as long as needed to find and fix problems.
@@ -371,7 +371,7 @@ const String legalTermsAr = r'''
 
 ## 10. الإيقاف وإغلاق الحساب
 
-يجوز لنا إيقاف أو إغلاق أي حساب يخالف هذه الشروط أو القانون، أو عند طلب جهة مختصة. ولك التوقف عن استخدام المنصة في أي وقت وطلب إغلاق حسابك وحذف بياناتك عبر بيانات التواصل في سياسة الخصوصية. وتُحفظ السجلات التي يوجب القانون حفظها وفق ما تبينه سياسة الخصوصية. وتبقى سارية بعد الإغلاق البنود التي تقتضي طبيعتها ذلك (مثل 11 و12 و13).
+يجوز لنا إيقاف أو إغلاق أي حساب يخالف هذه الشروط أو القانون، أو عند طلب جهة مختصة. ولك التوقف عن استخدام المنصة في أي وقت وحذف حسابك بنفسك من التطبيق (الإعدادات ثم حذف الحساب) أو باتباع الصفحة على العنوان /delete-account، كما يمكنك طلب ذلك عبر بيانات التواصل في سياسة الخصوصية. وتُحفظ السجلات التي يوجب القانون حفظها وفق ما تبينه سياسة الخصوصية. وتبقى سارية بعد الإغلاق البنود التي تقتضي طبيعتها ذلك (مثل 11 و12 و13).
 
 ## 11. المسؤولية
 
@@ -490,7 +490,7 @@ The Platform, including its software, design, text and trademarks, belongs to Sw
 
 ## 10. Suspension and closing your account
 
-We may suspend or close an account that breaches these terms or the law, or where an authority requires it. You may stop using the Platform at any time and ask us to close your account and delete your data through the contact details in the Privacy Policy. Records the law requires us to keep are kept as the Privacy Policy describes. Clauses that by their nature should continue (for example 11, 12 and 13) continue after closing.
+We may suspend or close an account that breaches these terms or the law, or where an authority requires it. You may stop using the Platform at any time and delete your account yourself in the app (Settings, then Delete account) or by following the page at /delete-account; you can also ask us through the contact details in the Privacy Policy. Records the law requires us to keep are kept as the Privacy Policy describes. Clauses that by their nature should continue (for example 11, 12 and 13) continue after closing.
 
 ## 11. Liability
 
@@ -521,4 +521,96 @@ These terms are available in Arabic and English. If they differ, the Arabic vers
 ## 15. Contact
 
 Write to Switch Point through the contact details published for Tashil Aqar on the website and the app store listing.
+''';
+
+const String accountDeletionAr = r'''
+# كيف تحذف حسابك في تسهيل عقار
+
+**تسهيل عقار (Tashil Aqar)** — تشغّلها **سويتش بوينت (Switch Point)**
+**الإصدار 1.0 — آخر تحديث: 1 ديسمبر 2026**
+
+## 1. احذفه من التطبيق (الأسرع)
+
+1. سجّل الدخول إلى تسهيل عقار.
+2. افتح **الإعدادات** ثم انزل إلى **حذف الحساب**.
+3. أكّد أنك صاحب الحساب: أدخل كلمة المرور، أو سجّل الدخول مجددًا بحساب Google أو Apple. ضع علامة على المربع واضغط **حذف حسابي نهائيًا**.
+
+يتم الحذف فورًا. يُسجَّل خروجك ولا يمكن استخدام الحساب لتسجيل الدخول مرة أخرى. وإذا عدت لاحقًا فستسجّل كمستخدم جديد بلا أي سجل سابق.
+
+وإذا كنت مسجّلًا للدخول فيمكنك تنفيذ كل ذلك من مربع **حذف حسابي** في أسفل هذه الصفحة.
+
+## 2. إذا لم تستطع استخدام التطبيق
+
+راسلنا على **support@sw-point.com** من البريد الإلكتروني المسجّل في حسابك، وبعنوان «حذف حسابي». قد نطلب منك إثبات أن الحساب حسابك، ونسعى للرد خلال 30 يومًا كما تنص سياسة الخصوصية.
+
+## 3. ما يُحذف فورًا
+
+- حساب تسجيل الدخول (البريد الإلكتروني أو الهاتف أو ربط Google/Apple)، فلا يمكن استخدامه بعد ذلك.
+- ملفك الشخصي، ومنه الاسم ورقم الهاتف وبيانات الهوية والبيانات البنكية التي أدخلتها وتفضيلاتك.
+- إعلاناتك العقارية وصورها وفيديوهاتها، والإعلانات المحفوظة لديك وإشعاراتك.
+- طلبات المعاينة وطلبات الإيجار التي أرسلتها أو استلمتها، ومسودات العقود التي بدأتها ولم ترسلها.
+- طلب انضمامك إلى وكالة وعضويتك في فريق وكالة والدعوات المرسلة إلى بريدك الإلكتروني.
+- عدّادات الاستخدام (مثل ميزات الذكاء الاصطناعي وحدود الطلبات).
+
+## 4. ما نحتفظ به ولمدة كم
+
+- **سجلات العقود والفواتير ومدفوعات الإيجار والصيانة وسجلات الإيجار المرتبطة بعقد كنت طرفًا فيه:** حتى **7 سنوات بعد انتهاء العقد**، أو أكثر إذا أوجب القانون. فالطرف الآخر في العقد وحساباتنا والقانون يحتاجون هذه السجلات. ونفصلها عنك: يُستبدل معرّف حسابك برمز عشوائي، وتُزال منها أسماؤك وأرقام هاتفك وبريدك الإلكتروني والصور التي رفعتها. وتبقى شروط العقد والعقار والمبالغ والتواريخ. أما النص الذي كتبته بنفسك في عقد أو طلب (مثل الوصف) فيبقى كما كُتب.
+- **سجل معرّفات العقارات:** يبقى معرّف الإعلان الذي حذفته محجوزًا برمز عشوائي، حتى لا يستولي عليه شخص آخر.
+- **سجل المراجعة الأمني:** لا يحوي إلا رمزًا عشوائيًا ونوع الإجراء وأعدادًا، بلا اسم أو بريد أو هاتف. ويُحذف تلقائيًا بعد 365 يومًا.
+- **سجلات مزوّد الدفع:** تحتفظ Paymob، مزوّد الدفع لدينا، بسجلاتها الخاصة لمدفوعات البطاقات والمحافظ وفق التزاماتها القانونية.
+
+## 5. متى لا نستطيع الحذف الآن
+
+- لديك **عقد ينتظر موافقة المستأجر أو عقد ساري**، سواء كنت مالكًا أو مستأجرًا. أنهِه أو ألغِه أولًا حتى لا يبقى الطرف الآخر بلا عقد.
+- لديك **تفويض وكالة ساري** على عقار. أنهِه أولًا.
+- الحساب **مالك وكالة**: راسلنا على **support@sw-point.com** وسنغلق الوكالة معك.
+- الحساب تجريبي أو للاختبار أو للموظفين نستخدمه لتشغيل المنصة. هذه الحسابات لا تُحذف.
+
+وللمزيد اقرأ **سياسة الخصوصية** (البند 9: حقوقك، والبند 10: مدة الاحتفاظ بالبيانات).
+''';
+
+const String accountDeletionEn = r'''
+# How to delete your Tashil Aqar account
+
+**Tashil Aqar**, operated by **Switch Point**
+**Version 1.0 — last updated: 1 December 2026**
+
+## 1. Delete it in the app (fastest)
+
+1. Sign in to Tashil Aqar.
+2. Open **Settings** and scroll to **Delete account**.
+3. Confirm it is you: enter your password, or sign in again with Google or Apple. Tick the box and press **Delete my account permanently**.
+
+The deletion happens at once. You are signed out and the account cannot be used to sign in again. If you come back later, you sign up as a new user with no history.
+
+If you are signed in, you can also do all of this from the **Delete my account** box at the bottom of this page.
+
+## 2. If you cannot use the app
+
+Write to **support@sw-point.com** from the email address of your account, with the subject "Delete my account". We may ask you to prove it is your account, and we aim to answer within 30 days, as our Privacy Policy says.
+
+## 3. What is deleted at once
+
+- Your sign-in account (email, phone or Google/Apple link), so it can no longer be used.
+- Your profile, including the name, phone number, identity and bank details you entered, and your preferences.
+- Your property listings, their photos and videos, your saved listings and your notifications.
+- Viewing requests and rental applications you sent or received, and lease drafts you started but did not send.
+- Your agency join request, team membership and invitations sent to your email address.
+- Your usage counters (for example AI features and request limits).
+
+## 4. What we keep, and for how long
+
+- **Lease, invoice, rent payment, maintenance and rent-record entries connected to a lease you were part of:** up to **7 years after the lease ends**, or longer where the law requires. The other party to the lease, our accounting and the law need these records. We detach them from you: your user ID is replaced by a random code and your name, phone number, email address and uploaded photos are removed from them. The lease terms, the property, the amounts and the dates stay. Text you typed into a lease or request (for example a description) is kept as written.
+- **The registry of property ids:** the id of a listing you deleted stays reserved under a random code, so nobody else can claim it.
+- **Security audit log:** it holds only a random code, the type of action and counts, no name, email or phone number. It is deleted automatically after 365 days.
+- **Payment provider records:** Paymob, our payment provider, keeps its own records of card and wallet payments under its own legal duties.
+
+## 5. When we cannot delete it yet
+
+- You have a **lease that is waiting for the tenant or is active**, as owner or as tenant. End or cancel it first, so the other person is not left without a contract.
+- You have an **active agency mandate** on a property. End it first.
+- It is an **agency owner account**: write to **support@sw-point.com** and we will close the agency with you.
+- It is a demonstration, test or staff account that we use to run the platform. Those are not deleted.
+
+For more, read our **Privacy Policy** (section 9, your rights, and section 10, how long we keep data).
 ''';

@@ -83,7 +83,7 @@ The Platform, including its software, design, text and trademarks, belongs to Sw
 
 ## 10. Suspension and closing your account
 
-We may suspend or close an account that breaches these terms or the law, or where an authority requires it. You may stop using the Platform at any time and ask us to close your account and delete your data through the contact details in the Privacy Policy. Records the law requires us to keep are kept as the Privacy Policy describes. Clauses that by their nature should continue (for example 11, 12 and 13) continue after closing.
+We may suspend or close an account that breaches these terms or the law, or where an authority requires it. You may stop using the Platform at any time and delete your account yourself in the app (Settings, then Delete account) or by following the page at /delete-account; you can also ask us through the contact details in the Privacy Policy. Records the law requires us to keep are kept as the Privacy Policy describes. Clauses that by their nature should continue (for example 11, 12 and 13) continue after closing.
 
 ## 11. Liability
 

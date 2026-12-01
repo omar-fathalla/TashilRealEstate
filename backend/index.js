@@ -996,6 +996,8 @@ exports.listAgencyStock = require("./agency_team").listAgencyStock;
 exports.acceptAgencyInvite = require("./agency_team").acceptAgencyInvite;
 exports.declineAgencyInvite = require("./agency_team").declineAgencyInvite;
 exports.removeAgencyAgent = require("./agency_team").removeAgencyAgent;
+// TAQ-347: in-app account deletion (Google Play).
+exports.deleteMyAccount = require("./account_deletion").deleteMyAccount;
 
 // Listing photo download tokens are replaced when a listing goes offline and again when it goes live (TAQ-109).
 exports.revokePhotoTokensOnOffline = require("./listing_photos").revokePhotoTokensOnOffline;
