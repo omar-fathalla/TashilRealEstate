@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -90,7 +91,7 @@ class FirebasePortfolioBackend implements PortfolioBackend {
         ? _db.collection(collection).limit(platformLimit)
         : _db.collection(collection).where(scope.field, isEqualTo: scope.value);
     return query
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => parse(d.id, d.data())).toList());
   }
 

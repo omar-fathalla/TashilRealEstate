@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/features/admin/admin_operations.dart';
@@ -17,7 +18,7 @@ class FirebaseAdminOperationsSource implements AdminOperationsSource {
 
   @override
   Stream<List<MaintenanceTicket>> watchMaintenance() {
-    return _maintenance.limit(200).snapshots().map(
+    return _maintenance.limit(200).snapshots().untilSignOut().map(
           (snap) => snap.docs.map((d) => MaintenanceTicket.fromMap(d.id, d.data())).toList(),
         );
   }
@@ -51,7 +52,7 @@ class FirebaseAdminOperationsSource implements AdminOperationsSource {
 
   @override
   Stream<List<PortfolioLease>> watchContracts() {
-    return _db.collection('Leases').limit(200).snapshots().map(
+    return _db.collection('Leases').limit(200).snapshots().untilSignOut().map(
           (snap) => snap.docs.map((d) => PortfolioLease.fromMap(d.id, d.data())).toList(),
         );
   }

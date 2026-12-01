@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -179,7 +180,7 @@ class FirebaseAdminDataSource implements AdminDataSource {
 
   @override
   Stream<List<AdminListing>> watchListings(String langCode) {
-    return _db.collection('Properties').limit(200).snapshots().map(
+    return _db.collection('Properties').limit(200).snapshots().untilSignOut().map(
           (snap) => snap.docs.map((d) => AdminListing.fromMap(d.id, d.data(), langCode)).toList(),
         );
   }
@@ -246,7 +247,7 @@ class FirebaseAdminDataSource implements AdminDataSource {
 
   @override
   Stream<List<AdminAgencyRow>> watchAgencies(String langCode) {
-    return _db.collection('Agencies').limit(200).snapshots().map(
+    return _db.collection('Agencies').limit(200).snapshots().untilSignOut().map(
           (snap) => snap.docs.map((d) {
             final data = d.data();
             final names = data['names'];

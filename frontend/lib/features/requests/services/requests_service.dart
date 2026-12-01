@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -104,7 +105,7 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, Requ
     return FirebaseFirestore.instance
         .collection('ViewingRequests')
         .where(scope.field, isEqualTo: scope.value)
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => ViewingRequestItem.fromMap(d.id, d.data())).toList());
   }
 
@@ -113,7 +114,7 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, Requ
     return FirebaseFirestore.instance
         .collection('RentalApplications')
         .where(scope.field, isEqualTo: scope.value)
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => s.docs.map((d) => RentalApplicationItem.fromMap(d.id, d.data())).toList());
   }
 
@@ -122,7 +123,7 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, Requ
     return FirebaseFirestore.instance
         .collection('Leases')
         .doc(leaseId)
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((s) => (s.data()?['status'] as String?) ?? '');
   }
 

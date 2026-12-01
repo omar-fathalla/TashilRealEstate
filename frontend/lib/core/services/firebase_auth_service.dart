@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -302,7 +303,13 @@ class FirebaseAuthService {
   /// logged a permission-denied on every logout.
   static void addBeforeSignOut(Future<void> Function() hook) => _beforeSignOut.add(hook);
 
+  /// Test hook standing in for `FirebaseAuth.signOut`.
+  @visibleForTesting
+  static Future<void> Function()? authSignOutOverride;
+
   Future<void> signOut() async {
+    // TAQ-336: every role's Firestore listeners stop while the user is still signed in.
+    await SignOutListeners.cancelAll();
     for (final hook in List.of(_beforeSignOut)) {
       try {
         await hook();
@@ -312,6 +319,11 @@ class FirebaseAuthService {
     }
     // TAQ-322: the next account never sees this one's valuation count.
     await ValuationQuota.clearCache();
+    final override = authSignOutOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
     await _auth.signOut();
   }
 }
