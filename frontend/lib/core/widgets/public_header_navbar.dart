@@ -9,6 +9,7 @@ import 'package:tashil_real_estate/core/routing/route_access.dart';
 import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
+import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/features/smart_valuation/smart_valuation_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -45,6 +46,18 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
       default:
         return 'English';
     }
+  }
+
+  /// TAQ-290: the Settings button's tooltip, which is also its screen-reader label, rebuilds as soon
+  /// as the country or the language changes instead of waiting for the next full rebuild.
+  Widget _withSettingsTooltip(Widget Function(String tooltip) builder) {
+    return ValueListenableBuilder<String>(
+      valueListenable: CountryController.currentCountry,
+      builder: (context, _, __) => ValueListenableBuilder<Locale>(
+        valueListenable: LocaleController.currentLocale,
+        builder: (context, locale, __) => builder(_getSettingsTooltip(AppLocalizations(locale))),
+      ),
+    );
   }
 
   String _getSettingsTooltip(AppLocalizations loc) {
@@ -452,12 +465,14 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           // Mobile Mode: Settings Icon Button + Menu Hamburger
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: TashilIconButton.tonal(
-              icon: Icons.settings_outlined, // TAQ-261: gear, not "filters"
-              size: 38,
-              iconSize: 18,
-              tooltip: _getSettingsTooltip(loc),
-              onPressed: () => AppSettingsDialog.show(context),
+            child: _withSettingsTooltip(
+              (tooltip) => TashilIconButton.tonal(
+                icon: Icons.settings_outlined, // TAQ-261: gear, not "filters"
+                size: 38,
+                iconSize: 18,
+                tooltip: tooltip,
+                onPressed: () => AppSettingsDialog.show(context),
+              ),
             ),
           ),
           IconButton.filledTonal(
@@ -500,7 +515,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
   ) {
     final isIndexActive = currentRoute == '/market-index';
 
-    return Padding(
+    return _withSettingsTooltip((settingsTooltip) => Padding(
       padding: const EdgeInsetsDirectional.only(end: 16),
       child: TashilConnectedIconButtonGroup(
         height: 42.0,
@@ -525,7 +540,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           // 3. Unified App Settings Icon Button (Country, Language, Theme Palette & Font)
           TashilConnectedIconItem(
             icon: Icons.settings_outlined,
-            tooltip: _getSettingsTooltip(loc),
+            tooltip: settingsTooltip,
             onTap: () => AppSettingsDialog.show(context),
           ),
 
@@ -548,7 +563,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
             ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildUserDropdown(
