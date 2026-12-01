@@ -169,9 +169,8 @@ class ValuationQuota {
       statusFunction,
       options: HttpsCallableOptions(timeout: const Duration(seconds: 10)),
     );
-    final result = await SessionGuard.instance
-        .run(() => callable.call<Object?>({'feature': 'valuation'}))
-        .timeout(const Duration(seconds: 12));
+    final call = SessionGuard.instance.run(() => callable.call<Object?>({'feature': 'valuation'}));
+    final result = await call.timeout(const Duration(seconds: 12));
     return result.data;
   }
 
