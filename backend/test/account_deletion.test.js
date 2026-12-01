@@ -53,7 +53,7 @@ test.beforeEach(async () => {
     removedPrefixes.push(prefix);
   };
   delete process.env.PROTECTED_ACCOUNT_EMAILS;
-  for (const c of ["Users", "Properties", "PropertyOwners", "PropertyLeaseLocks", "PropertyMandates", "Leases", "Invoices", "Transactions", "Maintenance", "RentRowStates", "ViewingRequests", "RentalApplications", "AgencyAgents", "AgencyApplications", "AgencyInvites", "AiRateLimits", "AuditLog"]) {
+  for (const c of ["Users", "Properties", "PropertyOwners", "PropertyLeaseLocks", "PropertyMandates", "Leases", "Invoices", "Transactions", "Maintenance", "RentRowStates", "Telemetry_Crashes", "ViewingRequests", "RentalApplications", "AgencyAgents", "AgencyApplications", "AgencyInvites", "AiRateLimits", "AuditLog"]) {
     await db.recursiveDelete(db.collection(c));
   }
   await fetch(`http://${AUTH}/emulator/v1/projects/${projectId}/accounts`, { method: "DELETE" });
@@ -145,6 +145,8 @@ test("deleting an owner removes the profile and listings, detaches the records, 
   await db.doc("Transactions/t1").set({ owner_id: "own1", tenant_id: "ten1", amount: 5000, auditTrail: [{ action: "created", by: "ten1" }, { action: "paid", by: "own1" }, { action: "x", by: "paymob_webhook" }] });
   await db.doc("Maintenance/m1").set({ owner_id: "own1", tenant_id: "ten1", description: "leak", tenant_name: "Tenant Name" });
   await db.doc("RentRowStates/r1").set({ owner_id: "own1" });
+  await db.doc("Telemetry_Crashes/c1").set({ message: "boom", isFatal: false, platform: "web", uid: "own1" });
+  await db.doc("Telemetry_Crashes/c2").set({ message: "boom", isFatal: false, platform: "web", uid: "ten1" });
   await db.doc("ViewingRequests/v1").set({ owner_id: "own1", requester_id: "ten1", requester_name: "T", message: "hi" });
   await db.doc("ViewingRequests/v2").set({ owner_id: "someone", requester_id: "own1", requester_name: "O" });
   await db.doc("RentalApplications/a1").set({ owner_id: "someone", applicant_id: "own1", applicant_name: "O" });
@@ -183,6 +185,8 @@ test("deleting an owner removes the profile and listings, detaches the records, 
   assert.deepEqual(tx.auditTrail.map((e) => e.by), ["ten1", pseudo, "paymob_webhook"]);
   assert.equal((await db.doc("Maintenance/m1").get()).get("owner_id"), pseudo);
   assert.equal((await db.doc("RentRowStates/r1").get()).get("owner_id"), pseudo);
+  assert.equal((await db.doc("Telemetry_Crashes/c1").get()).get("uid"), pseudo);
+  assert.equal((await db.doc("Telemetry_Crashes/c2").get()).get("uid"), "ten1");
 
   // Other users untouched.
   assert.ok((await getAuth().getUser("ten1")).uid);

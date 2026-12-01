@@ -184,6 +184,8 @@ async function removeAccountData(db, uid, email, pseudonym) {
   counts.maintenance = (await detach(db, "Maintenance", "tenant_id", uid, pseudonym, tenantMaintenancePii))
     + (await detach(db, "Maintenance", "owner_id", uid, pseudonym, ownerPii));
   counts.rent_rows = await detach(db, "RentRowStates", "owner_id", uid, pseudonym);
+  // Crash reports may carry the signed-in uid (rules allow only the reporter's own).
+  counts.crash_reports = await detach(db, "Telemetry_Crashes", "uid", uid, pseudonym);
 
   // Agency membership and invitations.
   counts.agency_rows = 0;

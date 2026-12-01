@@ -42,7 +42,7 @@ no Auth user, so no rule ever grants it access. The same uid always gets the sam
 | `PropertyOwners/{propertyId}` (`owner_id`) | **Anonymised** (id stays reserved) | Stops another user claiming the id | as long as the id exists |
 | `PaymentSessions` | **Kept as is** | No personal data (gateway order and links only), server-only | gateway session life |
 | `PropertyModeration` | **Kept as is** | No personal data (hold flags per property id) | as long as the id exists |
-| `Telemetry_Crashes` | **Kept as is** | No account identifiers | per Privacy Policy section 10 |
+| `Telemetry_Crashes` (`uid`, when the reporter was signed in) | **Anonymised** (uid → pseudonym); the technical message and stack stay | Fixing bugs | as long as needed to fix problems (Privacy Policy section 10) |
 | `AuditLog` | **Kept**; this deletion writes `account_deleted` with the pseudonym, the role and counts only, no uid, email, name or phone | Security accountability | 365 days, then purged daily by `purgeExpiredAuditLog` |
 | Paymob (processor) | Not under our control | Its own legal duties | its policy |
 
