@@ -87,13 +87,15 @@ class ValuationQuota {
 
   /// Called when the valuation dialog opens: asks the server for the caller's own count, and
   /// falls back to today's cached value for this account when the server can't be reached.
-  Future<void> refresh() async {
+  /// TAQ-346: [timeout] shortens the status call (e.g. while the count is last known), so a
+  /// call on a dead connection doesn't hold up the next check.
+  Future<void> refresh({Duration? timeout}) async {
     final owner = _owner();
     final day = utcDay(clock());
     final generation = ++_generation;
     _ensureCurrent(owner, day);
     try {
-      final data = await _fetchStatus();
+      final data = await _fetchStatus(timeout ?? const Duration(seconds: 10));
       if (!_stillCurrent(generation, owner)) return;
       if (data is Map && _apply(data, owner: owner, day: day)) return;
     } catch (_) {
@@ -185,15 +187,15 @@ class ValuationQuota {
     return true;
   }
 
-  Future<Object?> _fetchStatus() async {
+  Future<Object?> _fetchStatus(Duration timeout) async {
     final override = statusOverride;
     if (override != null) return override();
     final callable = FirebaseFunctions.instance.httpsCallable(
       statusFunction,
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 10)),
+      options: HttpsCallableOptions(timeout: timeout),
     );
     final call = SessionGuard.instance.run(() => callable.call<Object?>({'feature': 'valuation'}));
-    final result = await call.timeout(const Duration(seconds: 12));
+    final result = await call.timeout(timeout + const Duration(seconds: 2));
     return result.data;
   }
 
