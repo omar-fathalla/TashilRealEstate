@@ -367,7 +367,7 @@ class AiEngineConfigController extends ChangeNotifier {
         locationInAppAr: 'معرض صور العقار، نافذة الفرش الافتراضي، وأداة كشف عيوب الصيانة البصرية.',
         locationInAppEn: 'Property Photo Gallery, Virtual Staging Modal, and Vision Maintenance Dialog.',
         locationInAppHi: 'संपत्ति फोटो गैलरी, वर्चुअल स्टेजिंग और विज़न मेंटेनेंस संवाद।',
-        featureBadge: 'Visual AI (Demo)',
+        featureBadge: 'demoSimulated',
         top3Models: [
           AiModelOption(
             id: 'imagen-3-fast',
@@ -447,55 +447,6 @@ class AiEngineConfigController extends ChangeNotifier {
     );
   }
 
-  /// Switches the active model for a specific service and notifies all listeners
-  void switchModel(AiServiceType type, String modelId) {
-    if (_activeModelMap[type] == modelId) return;
-    _activeModelMap[type] = modelId;
-    notifyListeners();
-  }
-
-  /// Calculates total estimated tokens consumed by the organization per month
-  /// based on active model choices assuming ~2,500 monthly transactions
-  int calculateEstimatedMonthlyTokens() {
-    int total = 0;
-    const monthlyRequests = 2500;
-    for (final cat in _categories) {
-      final active = getActiveModel(cat.serviceType);
-      total += (active.typicalTokensPerCall * (monthlyRequests ~/ _categories.length));
-    }
-    return total;
-  }
-
-  /// Calculates estimated monthly expense in USD based on active models
-  double calculateEstimatedMonthlyCost() {
-    double cost = 0.0;
-    const monthlyRequests = 2500;
-    for (final cat in _categories) {
-      final active = getActiveModel(cat.serviceType);
-      cost += (active.costPerThousandCalls * ((monthlyRequests ~/ _categories.length) / 1000.0));
-    }
-    return double.parse(cost.toStringAsFixed(2));
-  }
-
-  /// Calculates cost savings index compared to using legacy heavy models exclusively
-  int calculateEstimatedSavingsPercentage() {
-    // If all services used high reasoning legacy models, cost would be ~$32/mo
-    final currentCost = calculateEstimatedMonthlyCost();
-    const benchmarkLegacyCost = 28.50;
-    if (currentCost >= benchmarkLegacyCost) return 10;
-    final savings = ((benchmarkLegacyCost - currentCost) / benchmarkLegacyCost) * 100;
-    return savings.clamp(15, 88).round();
-  }
-
-  /// Resets all models across all 6 services to their recommended default settings
-  void resetToDefaults() {
-    for (final cat in _categories) {
-      final recommended = cat.top3Models.firstWhere(
-        (m) => m.isRecommended,
-        orElse: () => cat.top3Models.first,
-      );
-      _activeModelMap[cat.serviceType] = recommended.id;
-    }
-    notifyListeners();
-  }
+  // TAQ-300: there is no model switching, reset or cost/savings estimate here. The model is
+  // set on the server, so nothing in the app can change it.
 }

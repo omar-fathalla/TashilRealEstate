@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/cards/tashil_cards.dart';
-import '../../../core/design_system/dividers/tashil_dividers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/utils/responsive_layout.dart';
@@ -10,7 +9,7 @@ import '../../../core/widgets/active_ai_model_text.dart';
 import '../services/ai_engine_config_controller.dart';
 
 /// Full-featured Material Design 3 AI Models & Engine Hub View for Super Admin.
-/// Enables switching between the top 3 latest models per AI service, with comprehensive
+/// TAQ-300: read-only overview of where each AI feature is used. The model is set on the server;
 /// token consumption, latency, and budget expenditure insights.
 class AiEngineHubView extends StatefulWidget {
   const AiEngineHubView({super.key});
@@ -36,9 +35,6 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
       animation: _controller,
       builder: (context, _) {
         final categories = _getFilteredCategories();
-        final totalTokens = _controller.calculateEstimatedMonthlyTokens();
-        final totalCost = _controller.calculateEstimatedMonthlyCost();
-        final savings = _controller.calculateEstimatedSavingsPercentage();
 
         return SingleChildScrollView(
           padding: EdgeInsets.symmetric(
@@ -52,7 +48,7 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 1. Top Header Banner & Insights
-                  _buildHeaderSection(context, loc, colorScheme, isMobile, totalTokens, totalCost, savings),
+                  _buildHeaderSection(context, loc, colorScheme, isMobile),
 
                   const SizedBox(height: 24),
 
@@ -61,7 +57,7 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
 
                   const SizedBox(height: 20),
 
-                  // 3. Service Cards List (The 6 AI Tasks with Top 3 Switchable Models)
+                  // 3. Service cards (read-only; the server picks the model)
                   ListView.separated(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -115,9 +111,6 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
     AppLocalizations loc,
     ColorScheme colorScheme,
     bool isMobile,
-    int totalTokens,
-    double totalCost,
-    int savings,
   ) {
     return Container(
       padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -182,29 +175,6 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                             ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: Colors.green.withValues(alpha: 0.35)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.cloud_done_rounded, size: 12, color: Colors.green),
-                              const SizedBox(width: 4),
-                              Text(
-                                loc.tr('autoSaveActiveBadge'),
-                                style: const TextStyle(
-                                  color: Colors.green,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -217,143 +187,6 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                     ),
                   ],
                 ),
-              ),
-              if (!isMobile)
-                TashilButton.tonal(
-                  icon: Icons.restore_rounded,
-                  label: loc.tr('resetAiDefaultsBtn'),
-                  onPressed: () {
-                    _controller.resetToDefaults();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(loc.tr('aiSettingsResetSuccess')),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ),
-
-          if (isMobile) ...[
-            const SizedBox(height: 12),
-            TashilButton.tonal(
-              icon: Icons.restore_rounded,
-              label: loc.tr('resetAiDefaultsBtn'),
-              onPressed: () {
-                _controller.resetToDefaults();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(loc.tr('aiSettingsResetSuccess')),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
-            ),
-          ],
-
-          const SizedBox(height: 20),
-          const TashilDivider.fullWidth(),
-          const SizedBox(height: 20),
-
-          // 4 KPI Metric Cards
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _buildMetricPill(
-                context: context,
-                icon: Icons.all_inclusive_rounded,
-                title: loc.tr('activeAiEnginesCount'),
-                value: '6 / 6',
-                subtitle: loc.tr('allEnginesOperational'),
-                color: colorScheme.primary,
-              ),
-              _buildMetricPill(
-                context: context,
-                icon: Icons.token_rounded,
-                title: loc.tr('monthlyTokenEstimate'),
-                value: '${(totalTokens / 1000).toStringAsFixed(1)}K',
-                subtitle: loc.tr('basedOnMonthlyRequests'),
-                color: colorScheme.secondary,
-              ),
-              _buildMetricPill(
-                context: context,
-                icon: Icons.attach_money_rounded,
-                title: loc.tr('estimatedMonthlySpend'),
-                value: '\$$totalCost',
-                subtitle: loc.tr('monthlyAiBudget'),
-                color: colorScheme.tertiary,
-              ),
-              _buildMetricPill(
-                context: context,
-                icon: Icons.trending_down_rounded,
-                title: loc.tr('tokenSavingsIndex'),
-                value: '+$savings%',
-                subtitle: loc.tr('savingsComparedToHeavy'),
-                color: Colors.teal,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetricPill({
-    required BuildContext context,
-    required IconData icon,
-    required String title,
-    required String value,
-    required String subtitle,
-    required Color color,
-  }) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Container(
-      constraints: const BoxConstraints(minWidth: 200),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
-              ),
-              Row(
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w600),
-                  ),
-                ],
               ),
             ],
           ),
@@ -397,7 +230,7 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
     );
   }
 
-  /// Section 3: The AI Service Card with Top 3 Switchable Models
+  /// Section 3: one AI service card (read-only)
   Widget _buildServiceCard(
     BuildContext context,
     AiServiceCategory category,
@@ -406,7 +239,6 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
     bool isMobile,
     String lang,
   ) {
-    final activeModel = _controller.getActiveModel(category.serviceType);
     final title = lang == 'ar'
         ? category.titleAr
         : (lang == 'hi' ? category.titleHi : category.titleEn);
@@ -424,7 +256,8 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Header: Icon, Title, Feature Badge, and Active Model Badge
+            // 1. Header. TAQ-300: the title has the full card width (up to 3 lines); the badge and
+            // the server's model chip wrap below it.
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -438,48 +271,41 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: TextStyle(
-                                fontSize: isMobile ? 15 : 17,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              category.featureBadge,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        loc.tr('switchBetweenLatest3ModelsNotice'),
-                        style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
+                  child: Text(
+                    title,
+                    key: ValueKey('aiHubCardTitle-${category.serviceType.name}'),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: isMobile ? 15 : 17,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
                   ),
                 ),
-                // Active Model Status Indicator
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    category.featureBadge == 'demoSimulated' ? loc.tr('demoSimulated') : category.featureBadge,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
@@ -492,11 +318,15 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                     children: [
                       Icon(Icons.check_circle_rounded, color: colorScheme.primary, size: 14),
                       const SizedBox(width: 5),
-                      ActiveAiModelText(
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
+                      Flexible(
+                        child: ActiveAiModelText(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -575,50 +405,8 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
               key: const ValueKey('aiHubServerModelNote'),
               style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
             ),
-
-            const SizedBox(height: 14),
-            const TashilDivider.cardAction(),
-            const SizedBox(height: 12),
-
-            // 4. Token & Expense Transparency Breakdown Footer
-            _buildTokenExpenseFooter(context, activeModel, loc, colorScheme),
           ],
         ),
-      ),
-    );
-  }
-
-  /// Model Selection Pill / Card
-  Widget _buildTokenExpenseFooter(
-    BuildContext context,
-    AiModelOption activeModel,
-    AppLocalizations loc,
-    ColorScheme colorScheme,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.analytics_outlined, size: 16, color: colorScheme.primary),
-              const SizedBox(width: 8),
-              Text(
-                '${loc.tr('averageTokenPerCallLabel')}: ~${activeModel.typicalTokensPerCall} ${loc.tr('tokensUnit')}',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorScheme.onSurface),
-              ),
-            ],
-          ),
-          Text(
-            '${loc.tr('costPerThousandCallsLabel')}: ~\$${activeModel.costPerThousandCalls.toStringAsFixed(3)}',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.primary),
-          ),
-        ],
       ),
     );
   }
