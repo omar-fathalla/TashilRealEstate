@@ -70,12 +70,11 @@ class GeminiGateway {
   static Future<http.Response> generate({
     required GeminiFeature feature,
     required Map<String, dynamic> request,
-    String? model,
     Duration timeout = const Duration(seconds: 55),
   }) {
+    // TAQ-326: no model is sent; the server picks it.
     final payload = <String, dynamic>{
       'feature': feature.wireName,
-      if (model != null) 'model': model,
       'request': request,
     };
     final String key;

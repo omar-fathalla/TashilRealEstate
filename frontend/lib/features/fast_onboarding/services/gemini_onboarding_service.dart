@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
-import 'package:tashil_real_estate/features/ai_engine_hub/models/ai_model_definition.dart';
-import 'package:tashil_real_estate/features/ai_engine_hub/services/ai_engine_config_controller.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
 
 class GeminiOnboardingService {
@@ -11,11 +9,7 @@ class GeminiOnboardingService {
   factory GeminiOnboardingService() => _instance;
   GeminiOnboardingService._internal();
 
-  String get _propertyIngestionModel =>
-      AiEngineConfigController().getModelName(AiServiceType.propertyIngestion);
 
-  String get _copywritingModel =>
-      AiEngineConfigController().getModelName(AiServiceType.marketingCopywriting);
 
   /// Converts Eastern Arabic numerals (٠١٢٣٤٥٦٧٨٩) to standard Western digits (0-9)
   static String normalizeArabicDigits(String input) {
@@ -111,7 +105,6 @@ Only output the raw JSON object without markdown fences.
 
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.onboarding,
-          model: _propertyIngestionModel,
           request: {
             'contents': [
               {
@@ -212,7 +205,6 @@ Do not mix languages inside each field.
 
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.onboarding,
-          model: _copywritingModel,
           request: {
             'contents': [
               {

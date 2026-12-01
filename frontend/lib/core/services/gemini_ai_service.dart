@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
-import 'package:tashil_real_estate/features/ai_engine_hub/models/ai_model_definition.dart';
-import 'package:tashil_real_estate/features/ai_engine_hub/services/ai_engine_config_controller.dart';
 import 'package:tashil_real_estate/features/smart_valuation/models/smart_valuation_model.dart';
 import 'package:tashil_real_estate/features/smart_valuation/valuation_text.dart';
 
@@ -19,9 +17,6 @@ class GeminiAiService {
   static final GeminiAiService _instance = GeminiAiService._internal();
   factory GeminiAiService() => _instance;
   GeminiAiService._internal();
-
-  String get _valuationModel =>
-      AiEngineConfigController().getModelName(AiServiceType.smartValuation);
 
   /// Performs a smart AI valuation for a real estate unit
   Future<SmartValuationModel> estimateRentalValue({
@@ -158,7 +153,6 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     try {
       final response = await GeminiGateway.generate(
         feature: GeminiFeature.valuation,
-        model: _valuationModel,
         request: {
           'contents': [
             {
