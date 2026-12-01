@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
@@ -12,15 +13,8 @@ class GeminiOnboardingService {
 
 
   /// Converts Eastern Arabic numerals (٠١٢٣٤٥٦٧٨٩) to standard Western digits (0-9)
-  static String normalizeArabicDigits(String input) {
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    const english = '0123456789';
-    var output = input;
-    for (int i = 0; i < arabic.length; i++) {
-      output = output.replaceAll(arabic[i], english[i]);
-    }
-    return output;
-  }
+  /// TAQ-338: Hindi (०-९) and Persian digits too, and thousands separators between digit groups.
+  static String normalizeArabicDigits(String input) => ListingNumbers.normalizeNumbers(input);
 
   /// Synchronous heuristic parsing for real-time live preview & guidance in voice modal
   FastPropertyDraft parseVoiceHeuristically(String text, String countryCode) {
@@ -308,7 +302,7 @@ Do not mix languages inside each field.
       lng = countryCode == 'AE' ? 55.1396 : (city == 'الإسكندرية' ? 29.7130387 : 31.4913);
     }
 
-    final area = (s3['areaSqm'] as num?)?.toInt() ?? 0;
+    final area = ListingNumbers.count(s3['areaSqm']) ?? 0;
     String titleAr = s5['titleAr']?.toString() ?? '';
     if (titleAr.isEmpty || titleAr.contains('null') || titleAr == 'عنوان جذاب بالعربية') {
       final areaPart = area > 0 ? '$area م² ' : '';
@@ -348,19 +342,21 @@ Do not mix languages inside each field.
       photoUrls: [],
 
       // Section 2: Financials
-      monthlyRent: (s2['monthlyRent'] as num?)?.toDouble() ?? 0.0,
+      monthlyRent: ListingNumbers.amount(s2['monthlyRent']) ?? 0.0,
       currency: s2['currency']?.toString() ?? (countryCode == 'AE' ? 'AED' : 'EGP'),
       paymentFrequency: freq,
-      securityDeposit: (s2['securityDeposit'] as num?)?.toDouble(),
+      securityDeposit: ListingNumbers.amount(s2['securityDeposit']),
       isBillsIncluded: s2['isBillsIncluded'] == true,
       isNegotiable: s2['isNegotiable'] != false,
 
       // Section 3: Technical Specs
-      propertyType: s3['propertyType']?.toString() ?? 'apartment',
+      propertyType: ListingNumbers.isStudio(s3['bedrooms'])
+          ? 'studio'
+          : s3['propertyType']?.toString() ?? 'apartment',
       areaSqm: area,
-      bedrooms: (s3['bedrooms'] as num?)?.toInt() ?? 0,
-      bathrooms: (s3['bathrooms'] as num?)?.toInt() ?? 0,
-      floor: (s3['floor'] as num?)?.toInt(),
+      bedrooms: ListingNumbers.count(s3['bedrooms']) ?? 0,
+      bathrooms: ListingNumbers.count(s3['bathrooms']) ?? 0,
+      floor: ListingNumbers.count(s3['floor']),
       buildingAge: age,
       hasMaidsRoom: s3['hasMaidsRoom'] == true,
 
@@ -392,7 +388,7 @@ Do not mix languages inside each field.
       propertyType = 'villa';
     } else if (lower.contains('دوبلكس') || lower.contains('duplex')) {
       propertyType = 'villa';
-    } else if (lower.contains('استوديو') || lower.contains('studio')) {
+    } else if (ListingNumbers.isStudio(lower)) {
       propertyType = 'studio';
     } else if (lower.contains('شاليه') || lower.contains('chalet')) {
       propertyType = 'chalet';
@@ -416,8 +412,11 @@ Do not mix languages inside each field.
 
     // 3. Bedrooms
     int beds = 0;
-    if (propertyType == 'studio' || lower.contains('استوديو') || lower.contains('studio')) {
+    final hindiBeds = RegExp(r'(\d+)\s*(?:बेडरूम|बेड रूम|कमरे|कमरा|शयनकक्ष|bedrooms?\b)', caseSensitive: false).firstMatch(text);
+    if (propertyType == 'studio' || ListingNumbers.isStudio(lower)) {
       beds = 0;
+    } else if (hindiBeds != null) {
+      beds = int.tryParse(hindiBeds.group(1)!) ?? 0;
     } else if (lower.contains('غرفة واحدة') || lower.contains('غرفة نوم واحدة') || lower.contains('1 غرفة') || lower.contains('1 غرف') || lower.contains('1 bed') || lower.contains('1 bhk')) {
       beds = 1;
     } else if (lower.contains('غرفتين') || lower.contains('غرفتان') || lower.contains('2 غرفة') || lower.contains('2 غرف') || lower.contains('2 غرفه') || lower.contains('اثنين غرف') || lower.contains('غرفتين نوم') || lower.contains('2 bed') || lower.contains('2 bhk')) {
@@ -490,7 +489,9 @@ Do not mix languages inside each field.
     // 6. Monthly Rent
     double rent = 0;
     final rentRegex = RegExp(r'(?:[إا]يجار(?:ه|ها|ي|ية)?|سعر|قيمة\s*(?:[إا]يجاري[ةه])?|بـ|مبلغ)\s*(?:شهري[اً]?|هو|هي)?\s*[:=]?\s*(\d+(?:[.,]\d+)?)(?:\s*(ألف|الف|k))?', caseSensitive: false);
-    final rm = rentRegex.firstMatch(text);
+    final rm = rentRegex.firstMatch(text) ??
+        RegExp(r'(?:rent|monthly|price|किराया|किराए|किराये|मासिक)\D{0,15}?(\d+(?:[.,]\d+)?)(?:\s*(k))?', caseSensitive: false)
+            .firstMatch(text);
     if (rm != null) {
       final val = double.tryParse(rm.group(1)?.replaceAll(',', '') ?? '') ?? 0;
       final isThousand = rm.group(2) != null;
