@@ -65,14 +65,14 @@ void main() {
     ValuationQuota.ownerForTesting = null;
     ValuationQuota.statusOverride = null;
     GeminiGateway.callOverride = null;
-    GeminiAiService.valuationTimeout = const Duration(seconds: 20);
+    GeminiAiService.valuationTimeout = const Duration(seconds: 28);
     GeminiAiService().resetPendingForTesting();
     quota.resetForTesting();
   });
 
   group('TAQ-334', () {
-    test('the valuation timeout is 20 s (dev p95 10.4 s)', () {
-      expect(GeminiAiService.valuationTimeout, const Duration(seconds: 20));
+    test('the valuation timeout is 28 s (server max + ~10 s)', () {
+      expect(GeminiAiService.valuationTimeout, const Duration(seconds: 28));
     });
 
     test('no answer: the fallback comes within the timeout, the count is marked last known and refreshed at once',

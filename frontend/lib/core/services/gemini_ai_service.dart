@@ -4,7 +4,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:tashil_real_estate/core/services/app_check_service.dart';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
+import 'package:tashil_real_estate/core/services/valuation_timing.dart';
 import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
 import 'package:tashil_real_estate/features/smart_valuation/models/smart_valuation_model.dart';
@@ -23,10 +25,36 @@ class GeminiAiService {
   factory GeminiAiService() => _instance;
   GeminiAiService._internal();
 
-  /// TAQ-334: how long one valuation waits for the server. Dev logs: valuation p95 10.4 s,
-  /// max 17.2 s (n=31), so 20 s leaves headroom and the offline fallback comes quickly.
+  /// TAQ-334/342: how long one valuation waits for the server. Dev logs (retest 9, 4,096-token
+  /// cap): server max 12.0 s; earlier max 17.2 s (n=31). 28 s = that max plus about 10 s.
   @visibleForTesting
-  static Duration valuationTimeout = const Duration(seconds: 20);
+  static Duration valuationTimeout = const Duration(seconds: 28);
+
+  /// TAQ-342 (Plan T): the one automatic retry runs only with at least this much time left.
+  static const Duration minRetryBudget = Duration(seconds: 12);
+
+  /// TAQ-342 (Plan T): the address check before a valuation waits at most this long.
+  static const Duration geocodeBudget = Duration(seconds: 2);
+
+  /// Test stand-in for the address check: returns the corrected address, or null.
+  @visibleForTesting
+  static Future<String?> Function(String address, String countryCode)? geocodeOverride;
+
+  /// The last valuation's timing (tests).
+  @visibleForTesting
+  static ValuationTiming? lastTiming;
+
+  static Future<String?> _geocode(String address, String countryCode) async {
+    final override = geocodeOverride;
+    if (override != null) return override(address, countryCode);
+    final verification = await LocationGeocodingService().verifyAndCorrectAddress(address, countryCode: countryCode);
+    return verification.isVerified && verification.formattedAddress.isNotEmpty ? verification.formattedAddress : null;
+  }
+
+  static void _logTiming(ValuationTiming timing, Stopwatch total) {
+    timing.totalMs = total.elapsedMilliseconds;
+    debugPrint(timing.toLogLine());
+  }
 
   static const Duration _keyReuseWindow = Duration(minutes: 9);
   _PendingValuation? _pending;
@@ -45,7 +73,7 @@ class GeminiAiService {
   /// TAQ-342: at most one automatic retry per run (same key, same time budget): after a fast
   /// failure (dead connection), or when the server refunded an unusable answer (invalid_output).
   /// The key is dropped only after a usable answer or when today's allowance is used up.
-  Future<http.Response> _sendValuation(Map<String, dynamic> request, String countryCode) async {
+  Future<http.Response> _sendValuation(Map<String, dynamic> request, String countryCode, ValuationTiming timing) async {
     final fingerprint = jsonEncode(request);
     final now = DateTime.now();
     final pending = _pending;
@@ -54,6 +82,7 @@ class GeminiAiService {
     _pending = run;
     final watch = Stopwatch()..start();
     final context = <String, Object>{'country': countryCode == 'AE' ? 'AE' : 'EG'};
+    timing.calls = 1;
     var response = await GeminiGateway.generate(
       feature: GeminiFeature.valuation,
       request: request,
@@ -63,8 +92,9 @@ class GeminiAiService {
     );
     final left = valuationTimeout - watch.elapsed - const Duration(seconds: 1);
     final fastFailure = response.statusCode == 503 && watch.elapsed < const Duration(seconds: 5);
-    if ((fastFailure || _isInvalidOutput(response)) && left > const Duration(seconds: 3)) {
+    if ((fastFailure || _isInvalidOutput(response)) && left >= minRetryBudget) {
       await Future<void>.delayed(const Duration(seconds: 1));
+      timing.calls = 2;
       response = await GeminiGateway.generate(
         feature: GeminiFeature.valuation,
         request: request,
@@ -74,6 +104,8 @@ class GeminiAiService {
       );
     }
     if (response.statusCode == 429 && _valuationQuotaRefusal(response.body) != null) _pending = null;
+    timing.status = response.statusCode;
+    timing.sendMs = watch.elapsedMilliseconds;
     return response;
   }
 
@@ -105,17 +137,30 @@ class GeminiAiService {
         ? verifiedAddress.trim()
         : cityOrArea.trim();
 
-    try {
-      final verification = await LocationGeocodingService().verifyAndCorrectAddress(
-        targetAddress,
-        countryCode: countryCode,
-      );
-      if (verification.isVerified && verification.formattedAddress.isNotEmpty) {
-        targetAddress = verification.formattedAddress;
+    // TAQ-342 (Plan T): the App Check token is warmed (at most 1 s) while the address is checked;
+    // an address already picked/verified isn't checked again, and the check waits at most 2 s.
+    final timing = ValuationTiming(country: countryCode == 'AE' ? 'AE' : 'EG');
+    lastTiming = timing;
+    final total = Stopwatch()..start();
+    final appCheck = AppCheckService().prefetch().then((value) {
+      timing.appCheck = value;
+      timing.appCheckMs = total.elapsedMilliseconds;
+    });
+    if (verifiedAddress == null || verifiedAddress.trim().isEmpty) {
+      final geoWatch = Stopwatch()..start();
+      try {
+        final corrected = await _geocode(targetAddress, countryCode).timeout(geocodeBudget);
+        if (corrected != null) targetAddress = corrected;
+        timing.geocode = GeocodeOutcome.ok;
+      } on TimeoutException {
+        timing.geocode = GeocodeOutcome.timeout;
+      } catch (_) {
+        // Keep targetAddress as input if geocoding service encounters a hiccup
+        timing.geocode = GeocodeOutcome.error;
       }
-    } catch (_) {
-      // Keep targetAddress as input if geocoding service encounters a hiccup
+      timing.geocodeMs = geoWatch.elapsedMilliseconds;
     }
+    await appCheck;
 
     // 3. Build Structured System Prompt with Top 4 Portals Google Grounding for Gemini Flash
     final isAE = countryCode == 'AE';
@@ -230,7 +275,18 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
             'responseMimeType': 'application/json',
           }
       };
-      final response = await _sendValuation(request, countryCode);
+      final response = await _sendValuation(request, countryCode, timing);
+      timing.reason = response.statusCode == 200
+          ? ValuationEndReason.notUsable
+          : _isInvalidOutput(response)
+              ? ValuationEndReason.invalidOutput
+              : response.statusCode == 504
+                  ? ValuationEndReason.timeout
+                  : response.statusCode == 503
+                      ? ValuationEndReason.unavailable
+                      : response.statusCode == 429
+                          ? ValuationEndReason.refused
+                          : ValuationEndReason.error;
 
       if (response.statusCode == 429) quotaRefusal = _valuationQuotaRefusal(response.body);
       final data = response.statusCode == 200 ? jsonDecode(response.body) : null;
@@ -265,6 +321,10 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
           // TAQ-322: the answer carries the server's count after this valuation.
           quota.applyServerQuota(data['quota']);
           _pending = null;
+          timing
+            ..outcome = ValuationOutcome.ai
+            ..reason = ValuationEndReason.ok;
+          _logTiming(timing, total);
           return model;
         }
       }
@@ -275,6 +335,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     // TAQ-322: the server refused because today's allowance is used up: say so, no estimate.
     if (quotaRefusal != null) {
       quota.markExhausted(details: quotaRefusal);
+      timing.outcome = ValuationOutcome.quota;
+      _logTiming(timing, total);
       throw QuotaExceededException('Daily valuation quota reached for today.');
     }
 
@@ -282,6 +344,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     // server counts valuations (a usable AI answer); an offline or failed run is never counted.
     // TAQ-330/342: no usable answer: the shown count is last known and is asked for again at once.
     _noServerAnswer(quota);
+    timing.outcome = ValuationOutcome.offline;
+    _logTiming(timing, total);
     return _generateStatisticalValuation(
       countryCode: countryCode,
       cityOrArea: cityOrArea,

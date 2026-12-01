@@ -96,7 +96,7 @@ void main() {
     ValuationQuota.ownerForTesting = null;
     ValuationQuota.statusOverride = null;
     GeminiGateway.callOverride = null;
-    GeminiAiService.valuationTimeout = const Duration(seconds: 20);
+    GeminiAiService.valuationTimeout = const Duration(seconds: 28);
     GeminiAiService().resetPendingForTesting();
     quota.resetForTesting();
   });
