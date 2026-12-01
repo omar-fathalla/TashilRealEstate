@@ -198,7 +198,7 @@ class _AiVirtualStagingDialogState extends State<AiVirtualStagingDialog> {
                       border: Border.all(color: theme.colorScheme.secondary.withValues(alpha: 0.3)),
                     ),
                     child: Text(
-                      'Google Imagen 3',
+                      AppLocalizations.of(context).tr('demoSimulated'),
                       style: TextStyle(color: theme.colorScheme.onSecondaryContainer, fontSize: 10.5, fontWeight: FontWeight.bold),
                     ),
                   ),

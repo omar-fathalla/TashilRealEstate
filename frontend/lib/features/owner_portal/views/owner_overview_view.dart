@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/widgets/active_ai_model_text.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
@@ -191,8 +192,7 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                           ),
-                          child: const Text(
-                            'Gemini Flash',
+                          child: const ActiveAiModelText(
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 10,

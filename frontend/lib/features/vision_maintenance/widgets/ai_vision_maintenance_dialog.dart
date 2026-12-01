@@ -172,7 +172,7 @@ class _AiVisionMaintenanceDialogState extends State<AiVisionMaintenanceDialog> {
                       border: Border.all(color: theme.colorScheme.outlineVariant),
                     ),
                     child: Text(
-                      'Gemini 2.0 Flash Vision',
+                      AppLocalizations.of(context).tr('demoSimulated'),
                       style: TextStyle(
                         color: theme.colorScheme.onSecondaryContainer,
                         fontSize: 10.5,

@@ -367,7 +367,7 @@ class AiEngineConfigController extends ChangeNotifier {
         locationInAppAr: 'معرض صور العقار، نافذة الفرش الافتراضي، وأداة كشف عيوب الصيانة البصرية.',
         locationInAppEn: 'Property Photo Gallery, Virtual Staging Modal, and Vision Maintenance Dialog.',
         locationInAppHi: 'संपत्ति फोटो गैलरी, वर्चुअल स्टेजिंग और विज़न मेंटेनेंस संवाद।',
-        featureBadge: 'Imagen & Vision',
+        featureBadge: 'Visual AI (Demo)',
         top3Models: [
           AiModelOption(
             id: 'imagen-3-fast',
