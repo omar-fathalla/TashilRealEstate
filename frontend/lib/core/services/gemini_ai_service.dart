@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
-import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
+import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/models/ai_model_definition.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/services/ai_engine_config_controller.dart';
@@ -37,9 +37,10 @@ class GeminiAiService {
     required List<String> specialAmenities,
     required String langCode, // 'ar', 'en', 'hi'
   }) async {
-    // 1. Enforce Quota Limits to protect API credits
-    final quotaManager = AiQuotaManager();
-    if (!quotaManager.hasAvailableQuota) {
+    // 1. TAQ-322: the server counts and enforces the daily allowance; the app only stops early
+    // when the server has already said today's allowance is used up.
+    final quota = ValuationQuota.instance;
+    if (quota.knownExhausted) {
       throw QuotaExceededException('Daily valuation quota reached for today.');
     }
 
@@ -153,7 +154,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
 }
 ''';
 
-    var aiCalled = false;
+    Map<String, dynamic>? quotaRefusal;
     try {
       final response = await GeminiGateway.generate(
         feature: GeminiFeature.valuation,
@@ -179,10 +180,11 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
         },
       );
 
-      // TAQ-303: only a 200 is an answer from the AI; offline/timeout/denied come back as errors.
-      aiCalled = response.statusCode == 200;
+      if (response.statusCode == 429) quotaRefusal = _valuationQuotaRefusal(response.body);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        // TAQ-322: the answer carries the server's count after this valuation.
+        quota.applyServerQuota(data is Map ? data['quota'] : null);
         final candidate = data['candidates']?[0];
         final rawText = candidate?['content']?['parts']?[0]?['text'];
         final groundingMeta = candidate?['groundingMetadata'];
@@ -208,7 +210,6 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
           parsed['verifiedAddress'] = parsed['verifiedAddress'] ?? targetAddress;
           parsed['groundingSources'] = parsed['groundingSources'] ?? defaultSources;
 
-          quotaManager.recordUsage();
           return SmartValuationModel.fromJson(
               SmartValuationModel.toMonthly(parsed, countryCode: countryCode, areaSqm: areaSqm), currency, countryCode);
         }
@@ -217,10 +218,14 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       // If network fails or API is temporarily blocked, gracefully use statistical fallback
     }
 
-    // 4. Offline indicative estimate (TAQ-259: labelled as such; no invented comps). TAQ-303: it
-    // costs a valuation only when the AI answered (200) but unusably, as before; a run that never
-    // got an answer (offline, timeout, unavailable) is free.
-    if (aiCalled) quotaManager.recordUsage();
+    // TAQ-322: the server refused because today's allowance is used up: say so, no estimate.
+    if (quotaRefusal != null) {
+      quota.markExhausted(details: quotaRefusal);
+      throw QuotaExceededException('Daily valuation quota reached for today.');
+    }
+
+    // 4. Offline indicative estimate (TAQ-259: labelled as such; no invented comps). Only the
+    // server counts valuations (a 200 from the AI); an offline or failed run is never counted.
     return _generateStatisticalValuation(
       countryCode: countryCode,
       cityOrArea: cityOrArea,
@@ -233,6 +238,16 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       currency: currency,
       langCode: langCode,
     );
+  }
+
+  /// The details of a 429 that means "today's valuation allowance is used up" (not a busy AI).
+  static Map<String, dynamic>? _valuationQuotaRefusal(String body) {
+    try {
+      final data = jsonDecode(body);
+      final details = data is Map && data['error'] is Map ? (data['error'] as Map)['details'] : null;
+      if (details is Map && details['quota'] == 'valuation') return Map<String, dynamic>.from(details);
+    } catch (_) {}
+    return null;
   }
 
   String _cleanJsonString(String raw) {

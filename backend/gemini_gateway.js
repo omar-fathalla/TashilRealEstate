@@ -78,6 +78,14 @@ const LIMITS = {
   visitorsPerDay: 3000,
 };
 
+// TAQ-322: AI valuations have their own daily allowance, per signed-in user and per visitor IP
+// bucket, checked in the same transaction as the limits above and reset at UTC midnight. A unit
+// is kept only when Gemini answers 200; anything else is handed back here on the server, once.
+// The client cannot refund or read anyone else's count.
+const FEATURE_DAILY_LIMITS = {
+  valuation: { user: 15, visitor: 3 },
+};
+
 const CAPS = {
   requestBytes: 6 * 1024 * 1024,
   textChars: 40000,
@@ -356,15 +364,52 @@ function windowCount(data, windowField, countField, current) {
   return data && data[windowField] === current ? Number(data[countField] || 0) : 0;
 }
 
-async function consumeQuota({ uid, ip, secret }) {
+function utcDay(now) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+function nextUtcMidnight(now) {
+  const date = new Date(now);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1)).toISOString();
+}
+
+function quotaRef(db, uid, ip, secret) {
+  return db.collection(RATE_LIMIT_COLLECTION).doc(uid ? `uid_${uid}` : visitorBucket(ip, secret));
+}
+
+function featureLimit(feature, uid) {
+  const limits = Object.prototype.hasOwnProperty.call(FEATURE_DAILY_LIMITS, feature) ? FEATURE_DAILY_LIMITS[feature] : null;
+  if (!limits) return null;
+  return uid ? limits.user : limits.visitor;
+}
+
+/** The caller's own allowance for `feature` today, read from their rate-limit document. */
+function featureQuota(feature, uid, data, now) {
+  const limit = featureLimit(feature, uid);
+  const used = Math.min(windowCount(data, `${feature}Day`, `${feature}Count`, utcDay(now)), limit);
+  return { feature, limit, used, remaining: limit - used, day: utcDay(now), resetsAt: nextUtcMidnight(now) };
+}
+
+// Units held for calls still waiting on Gemini, keyed by a random id, valued by their UTC day.
+function openHolds(data, field, day) {
+  const holds = data && isPlainObject(data[field]) ? data[field] : {};
+  const kept = {};
+  for (const [id, holdDay] of Object.entries(holds)) if (holdDay === day) kept[id] = holdDay;
+  return kept;
+}
+
+async function consumeQuota({ uid, ip, secret, feature }) {
   const db = getFirestore();
   const now = deps.now();
   const minute = Math.floor(now / 60000);
-  const day = new Date(now).toISOString().slice(0, 10);
+  const day = utcDay(now);
   const limits = uid ? LIMITS.user : LIMITS.visitor;
-  const ref = db.collection(RATE_LIMIT_COLLECTION).doc(uid ? `uid_${uid}` : visitorBucket(ip, secret));
+  const ref = quotaRef(db, uid, ip, secret);
   const globalRef = uid ? null : db.collection(RATE_LIMIT_COLLECTION).doc("visitors_global");
   const expiresAt = Timestamp.fromMillis(now + 2 * 24 * 60 * 60 * 1000);
+  const featureMax = featureLimit(feature, uid);
+  const holdId = featureMax === null ? null : crypto.randomBytes(12).toString("hex");
+  let quota = null;
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -378,6 +423,26 @@ async function consumeQuota({ uid, ip, secret }) {
     if (dayCount >= limits.perDay) {
       throw new HttpsError("resource-exhausted", "The daily AI limit has been reached.", { retry: "day" });
     }
+    let featureFields = {};
+    quota = null;
+    if (featureMax !== null) {
+      const used = windowCount(data, `${feature}Day`, `${feature}Count`, day);
+      if (used >= featureMax) {
+        throw new HttpsError("resource-exhausted", "Today's AI allowance for this feature is used up.", {
+          retry: "day",
+          quota: feature,
+          limit: featureMax,
+          remaining: 0,
+          resetsAt: nextUtcMidnight(now),
+        });
+      }
+      featureFields = {
+        [`${feature}Day`]: day,
+        [`${feature}Count`]: used + 1,
+        [`${feature}Holds`]: { ...openHolds(data, `${feature}Holds`, day), [holdId]: day },
+      };
+      quota = { feature, limit: featureMax, used: used + 1, remaining: featureMax - used - 1, day, resetsAt: nextUtcMidnight(now) };
+    }
     if (globalRef) {
       const globalCount = windowCount(globalSnap.exists ? globalSnap.data() : null, "day", "dayCount", day);
       if (globalCount >= LIMITS.visitorsPerDay) {
@@ -386,15 +451,55 @@ async function consumeQuota({ uid, ip, secret }) {
       tx.set(globalRef, { day, dayCount: globalCount + 1, updatedAt: FieldValue.serverTimestamp(), expiresAt });
     }
     tx.set(ref, {
+      ...(data || {}),
       kind: uid ? "user" : "visitor",
       minute,
       minuteCount: minuteCount + 1,
       day,
       dayCount: dayCount + 1,
+      ...featureFields,
       updatedAt: FieldValue.serverTimestamp(),
       expiresAt,
     });
   });
+  return { ref, feature, holdId, quota };
+}
+
+/**
+ * TAQ-322: Gemini did not answer 200, so the held unit goes back. Runs only here on the server
+ * and is idempotent: the hold id is removed in the same transaction, so a retry or a second
+ * call changes nothing. A hold from an earlier UTC day is dropped without touching today's count.
+ */
+async function releaseHold(hold) {
+  if (!hold || !hold.holdId) return false;
+  const field = `${hold.feature}Holds`;
+  try {
+    return await getFirestore().runTransaction(async (tx) => {
+      const snap = await tx.get(hold.ref);
+      const data = snap.exists ? snap.data() : null;
+      const holds = data && isPlainObject(data[field]) ? data[field] : {};
+      const holdDay = holds[hold.holdId];
+      if (!holdDay) return false;
+      const update = { [`${field}.${hold.holdId}`]: FieldValue.delete() };
+      const countField = `${hold.feature}Count`;
+      if (data[`${hold.feature}Day`] === holdDay) update[countField] = Math.max(Number(data[countField] || 0) - 1, 0);
+      tx.update(hold.ref, update);
+      return true;
+    });
+  } catch (error) {
+    logger.warn("geminiGenerate quota release failed", { feature: hold.feature });
+    return false;
+  }
+}
+
+/** Gemini answered 200: the unit stays used; only the hold marker is cleared. */
+async function settleHold(hold) {
+  if (!hold || !hold.holdId) return;
+  try {
+    await hold.ref.update({ [`${hold.feature}Holds.${hold.holdId}`]: FieldValue.delete() });
+  } catch (error) {
+    logger.warn("geminiGenerate quota settle failed", { feature: hold.feature });
+  }
 }
 
 function upstreamError(status) {
@@ -446,10 +551,19 @@ async function handleGeminiGenerate(request) {
   if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
 
   const address = uid ? null : clientAddress(request.rawRequest);
-  await consumeQuota({ uid, ip: address ? address.ip : null, secret: key });
+  const hold = await consumeQuota({ uid, ip: address ? address.ip : null, secret: key, feature });
 
   const started = deps.now();
-  const result = await callGemini({ model, body, key });
+  let result;
+  try {
+    result = await callGemini({ model, body, key });
+  } catch (error) {
+    await releaseHold(hold);
+    throw error;
+  }
+  // TAQ-322: a 200 from Gemini is a used unit, even if the app has stopped waiting.
+  if (result.status === 200) await settleHold(hold);
+  else await releaseHold(hold);
   // Sizes and outcome only. Prompts, files and answers can hold personal data and are never logged.
   const logEntry = {
     feature,
@@ -473,7 +587,26 @@ async function handleGeminiGenerate(request) {
   logger.info("geminiGenerate", logEntry);
 
   const { candidates, promptFeedback, usageMetadata, modelVersion } = result.payload;
-  return { candidates: candidates || [], promptFeedback, usageMetadata, modelVersion };
+  const response = { candidates: candidates || [], promptFeedback, usageMetadata, modelVersion };
+  if (hold.quota) response.quota = hold.quota;
+  return response;
+}
+
+/**
+ * TAQ-322: the caller's own remaining allowance (signed in: their uid; signed out: their IP
+ * bucket, from the same trusted X-Forwarded-For hop as the gateway). It takes no uid or bucket
+ * from the request, writes nothing and never logs the address.
+ */
+async function handleAiQuotaStatus(request) {
+  const data = isPlainObject(request.data) ? request.data : {};
+  const feature = data.feature === undefined ? "valuation" : data.feature;
+  if (typeof feature !== "string" || featureLimit(feature, null) === null) throw invalid("Unknown AI quota.");
+  const uid = request.auth && request.auth.uid ? request.auth.uid : null;
+  const key = GEMINI_API_KEY.value();
+  if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
+  const address = uid ? null : clientAddress(request.rawRequest);
+  const snap = await quotaRef(getFirestore(), uid, address ? address.ip : null, key).get();
+  return featureQuota(feature, uid, snap.exists ? snap.data() : null, deps.now());
 }
 
 const geminiGenerate = onCall(
@@ -487,12 +620,28 @@ const geminiGenerate = onCall(
   handleGeminiGenerate,
 );
 
+const aiQuotaStatus = onCall(
+  {
+    secrets: [GEMINI_API_KEY],
+    enforceAppCheck: appCheckEnforced(),
+    maxInstances: 5,
+    timeoutSeconds: 10,
+    memory: "256MiB",
+  },
+  handleAiQuotaStatus,
+);
+
 module.exports = {
   geminiGenerate,
+  aiQuotaStatus,
   _internal: {
     deps,
     FEATURES,
     LIMITS,
+    FEATURE_DAILY_LIMITS,
+    releaseHold,
+    utcDay,
+    nextUtcMidnight,
     CAPS,
     ALLOWED_MODELS,
     MODEL_ALIASES,

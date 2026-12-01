@@ -12,7 +12,7 @@ import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
-import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
+import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'package:tashil_real_estate/core/services/gemini_ai_service.dart';
 import 'package:tashil_real_estate/core/services/location/gps_service.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
@@ -152,8 +152,9 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
     _areaSqm = widget.initialArea ?? 140;
     _cityController.text = _cityOrArea;
     _areaController.text = _areaSqm.toString();
-    // TAQ-303: show the signed-in user's real remaining count from the start.
-    AiQuotaManager().refresh();
+    // TAQ-322: the counter shows the server's count for whoever is signed in (or the visitor's
+    // IP bucket); offline it shows today's last server value, marked as such.
+    ValuationQuota.instance.refresh();
   }
 
   @override
@@ -164,8 +165,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
   }
 
   Future<void> _startValuation() async {
-    final quotaManager = AiQuotaManager();
-    if (!quotaManager.hasAvailableQuota) {
+    if (ValuationQuota.instance.knownExhausted) {
       setState(() {
         _errorMessage = 'quota_exceeded';
       });
@@ -235,7 +235,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
         setState(() {
           _isLoading = false;
           _currentStep = 0;
-          _errorMessage = e.toString();
+          _errorMessage = e is QuotaExceededException ? 'quota_exceeded' : e.toString();
         });
       }
     }
@@ -386,10 +386,13 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
   }
 
   Widget _buildQuotaPill(AppLocalizations loc, ColorScheme colorScheme) {
-    return ValueListenableBuilder<int>(
-      valueListenable: AiQuotaManager().remainingQuotaNotifier,
-      builder: (context, remaining, _) {
-        final hasQuota = remaining > 0;
+    return ValueListenableBuilder<ValuationQuotaState>(
+      valueListenable: ValuationQuota.instance.state,
+      builder: (context, quota, _) {
+        final hasQuota = !quota.exhausted;
+        final remaining = quota.remaining;
+        final count = remaining == null ? '–' : '$remaining';
+        final lastKnown = remaining != null && !quota.live ? ' ${loc.tr('valuationQuotaLastKnown')}' : '';
         return Container(
           key: const ValueKey('valuationQuotaPill'),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -417,7 +420,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
               ),
               const SizedBox(width: 4),
               Text(
-                '$remaining ${loc.tr('evaluationsLeftToday')}',
+                '$count ${loc.tr('evaluationsLeftToday')}$lastKnown',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -507,7 +510,31 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           const SizedBox(height: 20),
 
           // Error Message Banner
-          if (_errorMessage != null) ...[
+          // TAQ-322: a used-up daily allowance is a notice, not an error.
+          if (_errorMessage == 'quota_exceeded') ...[
+            Container(
+              key: const ValueKey('valuationQuotaNotice'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.hourglass_bottom_rounded, color: colorScheme.onSecondaryContainer, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      loc.tr('quotaExceededMsg'),
+                      style: TextStyle(color: colorScheme.onSecondaryContainer, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else if (_errorMessage != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -521,9 +548,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      _errorMessage == 'quota_exceeded'
-                          ? loc.tr('quotaExceededMsg')
-                          : _errorMessage!,
+                      _errorMessage!,
                       style: TextStyle(color: colorScheme.error, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
