@@ -20,6 +20,7 @@ import 'package:tashil_real_estate/core/services/location/location_geocoding_ser
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
 import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
+import 'package:tashil_real_estate/core/widgets/form_focus.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/core/services/storage/property_draft_cache_service.dart';
@@ -1126,7 +1127,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   },
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
+                RepaintBoundary(child: TextFormField(
+                  onTapOutside: unfocusOnTapOutside,
                   controller: _addressSearchCtrl,
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
@@ -1150,7 +1152,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                           ),
                   ),
                   onFieldSubmitted: (_) => _handleSearchAddress(loc),
-                ),
+                )),
                 if (_draft.latitude != 0.0 && _draft.longitude != 0.0) ...[
                   const SizedBox(height: 8),
                   Row(
@@ -1181,7 +1183,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('cityLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _cityCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('cityHint'),
@@ -1191,7 +1194,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.city = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1200,7 +1203,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('districtLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _districtCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('districtHint'),
@@ -1210,7 +1214,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.district = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1244,7 +1248,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: false, label: loc.tr('buildingCompoundLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _buildingNameCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('buildingCompoundHint'),
@@ -1253,7 +1258,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     onChanged: (v) => _draft.buildingName = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1262,7 +1267,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: false, label: loc.tr('unitNumberFieldLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _unitNumberCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('unitNumberFieldHint'),
@@ -1271,7 +1277,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     onChanged: (v) => _draft.unitNumber = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1318,7 +1324,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('rentPriceFieldLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _rentCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1328,7 +1335,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.monthlyRent = double.tryParse(v) ?? _draft.monthlyRent,
-                  ),
+                  )),
                 ],
               );
 
@@ -1412,7 +1419,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             children: [
               _buildFieldBadge(isMandatory: false, label: loc.tr('securityDepositLabel'), loc: loc, theme: theme),
               const SizedBox(height: 6),
-              TextFormField(
+              RepaintBoundary(child: TextFormField(
+                onTapOutside: unfocusOnTapOutside,
                 controller: _depositCtrl,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
@@ -1422,7 +1430,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 onChanged: (v) => _draft.securityDeposit = double.tryParse(v),
-              ),
+              )),
             ],
           ),
           const SizedBox(height: 14),
@@ -1561,7 +1569,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('areaSqmFieldLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _areaCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1572,7 +1581,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.areaSqm = int.tryParse(v) ?? _draft.areaSqm,
-                  ),
+                  )),
                 ],
               );
 
@@ -1606,7 +1615,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('bedroomsLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _bedroomsCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1616,7 +1626,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.bedrooms = int.tryParse(v) ?? _draft.bedrooms,
-                  ),
+                  )),
                 ],
               );
 
@@ -1625,7 +1635,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('bathroomsLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _bathroomsCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1635,7 +1646,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.bathrooms = int.tryParse(v) ?? _draft.bathrooms,
-                  ),
+                  )),
                 ],
               );
 
@@ -1669,7 +1680,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: false, label: loc.tr('floorNumberLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _floorCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1679,7 +1691,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     onChanged: (v) => _draft.floor = int.tryParse(v),
-                  ),
+                  )),
                 ],
               );
 
@@ -1856,7 +1868,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           // Mandatory Listing Title
           _buildFieldBadge(isMandatory: true, label: loc.tr('propertyTitleField'), loc: loc, theme: theme),
           const SizedBox(height: 6),
-          TextFormField(
+          RepaintBoundary(child: TextFormField(
+            onTapOutside: unfocusOnTapOutside,
             controller: _titleArCtrl,
             decoration: InputDecoration(
               hintText: loc.tr('propertyTitleHint'),
@@ -1866,7 +1879,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             ),
             validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
             onChanged: (v) => _draft.titleAr = v,
-          ),
+          )),
           const SizedBox(height: 18),
 
           // Mandatory AI-Assisted Detailed Description
@@ -1885,7 +1898,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          TextFormField(
+          RepaintBoundary(child: TextFormField(
+            onTapOutside: unfocusOnTapOutside,
             controller: _descArCtrl,
             maxLines: 4,
             decoration: InputDecoration(
@@ -1903,7 +1917,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
               _draft.descriptionEn = '';
               _draft.descriptionHi = '';
             },
-          ),
+          )),
           const SizedBox(height: 18),
 
           // Optional Video Tour
@@ -1912,7 +1926,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             children: [
               _buildFieldBadge(isMandatory: false, label: loc.tr('videoTourUrlLabel'), loc: loc, theme: theme),
               const SizedBox(height: 6),
-              TextFormField(
+              RepaintBoundary(child: TextFormField(
+                onTapOutside: unfocusOnTapOutside,
                 controller: _videoTourCtrl,
                 decoration: InputDecoration(
                   hintText: loc.tr('videoTourUrlHint'),
@@ -1921,7 +1936,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 onChanged: (v) => _draft.videoTourUrl = v,
-              ),
+              )),
             ],
           ),
         ],
