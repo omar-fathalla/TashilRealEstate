@@ -33,6 +33,7 @@ import 'package:tashil_real_estate/features/owner_portal/models/managed_property
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
 
 class FastOnboardingScreen extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
@@ -473,9 +474,30 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     }
   }
 
+  // TAQ-349: what the form holds now, compared with an AI fill before anything is replaced.
+  AiFillFormValues _typedValues() => AiFillFormValues({
+        AiFillField.rent: _rentCtrl.text,
+        AiFillField.deposit: _depositCtrl.text,
+        AiFillField.area: _areaCtrl.text,
+        AiFillField.bedrooms: _bedroomsCtrl.text,
+        AiFillField.bathrooms: _bathroomsCtrl.text,
+        AiFillField.floor: _floorCtrl.text,
+        AiFillField.city: _cityCtrl.text,
+        AiFillField.district: _districtCtrl.text,
+        AiFillField.titleAr: _titleArCtrl.text,
+        AiFillField.titleEn: _titleEnCtrl.text,
+        AiFillField.descriptionAr: _descArCtrl.text,
+        AiFillField.descriptionEn: _descEnCtrl.text,
+      });
+
   Future<void> _handleVoiceAutofill() async {
-    final result = await VoicePropertyInputModal.show(context);
-    if (result != null) {
+    final typed = _typedValues();
+    final result = await VoicePropertyInputModal.show(context, formValues: typed);
+    if (result != null && mounted) {
+      // TAQ-349: the AI never replaces a value the user typed without their OK.
+      final conflicts = mergeTypedValues(result, typed);
+      if (conflicts.isNotEmpty && await confirmAiValues(context, conflicts)) useAiValues(result, conflicts);
+      if (!mounted) return;
       _applyDraft(result);
       if (mounted) {
         final loc = AppLocalizations.of(context);
