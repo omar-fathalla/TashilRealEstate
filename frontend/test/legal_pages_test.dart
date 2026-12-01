@@ -68,7 +68,9 @@ void main() {
           final loc = AppLocalizations(locale);
           expect(find.byType(LegalPageScreen), findsOneWidget);
           expect(find.text(loc.tr(document.titleKey)), findsWidgets);
-          expect(find.byKey(const ValueKey('legalTextPending')), findsOneWidget);
+          expect(find.byKey(ValueKey('legalText-${document.name}-${lang == 'ar' ? 'ar' : 'en'}')), findsOneWidget);
+          expect(find.byKey(const ValueKey('legalHindiNotice')), lang == 'hi' ? findsOneWidget : findsNothing);
+          expect(find.byKey(const ValueKey('legalTextPending')), findsNothing);
           expect(find.textContaining('GoException'), findsNothing);
           expect(find.textContaining('no routes for location'), findsNothing);
           expect(tester.takeException(), isNull);
@@ -79,10 +81,13 @@ void main() {
     testWidgets('the page links to the other legal page and back to the marketplace', (tester) async {
       final router = await start(tester, '/privacy');
       final loc = AppLocalizations(const Locale('en'));
+      // The text is long now, so the buttons sit below the fold.
+      await tester.ensureVisible(find.text(loc.tr('footerTerms')));
       await tester.tap(find.text(loc.tr('footerTerms')));
       await tester.pumpAndSettle();
       expect(router.routerDelegate.currentConfiguration.uri.path, '/terms');
       expect(find.byType(LegalPageScreen), findsOneWidget);
+      await tester.ensureVisible(find.text(loc.tr('legalBackToMarketplace')));
       await tester.tap(find.text(loc.tr('legalBackToMarketplace')));
       await tester.pumpAndSettle();
       expect(find.text('screen:/'), findsOneWidget);

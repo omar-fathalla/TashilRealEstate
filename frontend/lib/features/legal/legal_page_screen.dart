@@ -5,6 +5,8 @@ import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
+import 'package:tashil_real_estate/features/legal/legal_markdown.dart';
+import 'package:tashil_real_estate/features/legal/legal_texts.dart';
 
 enum LegalDocument {
   privacy('/privacy', 'footerPrivacy'),
@@ -14,14 +16,25 @@ enum LegalDocument {
 
   final String route;
   final String titleKey;
+
+  /// TAQ-344: the legal texts exist in Arabic and English (`docs/legal`). Hindi readers get the
+  /// English text with a short notice; Arabic readers get the Arabic text.
+  String textFor(String languageCode) {
+    final arabic = languageCode == 'ar';
+    switch (this) {
+      case LegalDocument.privacy:
+        return arabic ? legalPrivacyAr : legalPrivacyEn;
+      case LegalDocument.terms:
+        return arabic ? legalTermsAr : legalTermsEn;
+    }
+  }
 }
 
-/// TAQ-239: the public privacy policy and terms pages, at `/#/privacy` and `/#/terms` (and the
-/// plain `/privacy` and `/terms` addresses, see `initialLocationFor` in app_router.dart).
+/// TAQ-239 / TAQ-344: the public privacy policy and terms pages, at `/#/privacy` and `/#/terms`
+/// (and the plain `/privacy` and `/terms` addresses, see `initialLocationFor` in app_router.dart).
 ///
-/// The approved legal text is not in the repository yet. Until it is, each page says so plainly
-/// (`legalTextPending`) rather than showing invented policy wording. Put the approved text in the
-/// localization dictionary (ar, en, hi) and render it here when it exists.
+/// The text is the reviewed v1.0 in `docs/legal`, embedded by `tool/gen_legal_texts.dart`. To
+/// change it, edit the markdown, rerun the tool, and bump the version line in the text.
 class LegalPageScreen extends StatelessWidget {
   final LegalDocument document;
 
@@ -36,6 +49,8 @@ class LegalPageScreen extends StatelessWidget {
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
         final other = document == LegalDocument.privacy ? LegalDocument.terms : LegalDocument.privacy;
+        final language = locale.languageCode;
+        final englishText = language != 'ar';
         return Scaffold(
           appBar: PublicHeaderNavbar(isSubPage: true, currentRoute: document.route),
           body: SingleChildScrollView(
@@ -46,6 +61,21 @@ class LegalPageScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (language == 'hi') ...[
+                      TashilCard.outlined(
+                        key: const ValueKey('legalHindiNotice'),
+                        padding: const EdgeInsetsDirectional.all(16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline_rounded, color: scheme.primary),
+                            const SizedBox(width: 12),
+                            Expanded(child: Text(loc.tr('legalHindiNotice'), style: theme.textTheme.bodyMedium)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     Semantics(
                       header: true,
                       child: Text(
@@ -53,17 +83,15 @@ class LegalPageScreen extends StatelessWidget {
                         style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    TashilCard.outlined(
-                      key: const ValueKey('legalTextPending'),
-                      padding: const EdgeInsetsDirectional.all(20),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(Icons.info_outline_rounded, color: scheme.primary),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text(loc.tr('legalTextPending'), style: theme.textTheme.bodyLarge)),
-                        ],
+                    const SizedBox(height: 12),
+                    // The English text stays left-to-right even when the app is set to Hindi.
+                    Directionality(
+                      textDirection: englishText ? TextDirection.ltr : TextDirection.rtl,
+                      child: SelectionArea(
+                        child: KeyedSubtree(
+                          key: ValueKey('legalText-${document.name}-${englishText ? 'en' : 'ar'}'),
+                          child: LegalTextView(source: document.textFor(language), showTitle: false),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),

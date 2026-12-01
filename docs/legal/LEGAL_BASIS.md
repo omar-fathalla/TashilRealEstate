@@ -1,0 +1,62 @@
+# Legal basis and open items for the Tashil Aqar privacy policy and terms (v1.0)
+
+TAQ-344 (under TAQ-260). Prepared 1 December 2026 from public sources. This is research and drafting by Tashil Aqar's engineering agent, **not legal advice**. Mohamed (t198u) chose to publish without waiting for a lawyer.
+
+## Sources
+
+Primary (read for this work):
+
+- UAE Federal Decree-Law No. 45 of 2021 (PDPL), official English text: https://www.uaelegislation.gov.ae/en/legislations/1972/download. Articles checked: 2, 4, 5, 6, 9, 13-18, 19, 20, 22, 23, 24, 28-29.
+- Egypt Law No. 151 of 2020 (PDPL), MCIT translation and a second English translation: https://mcit.gov.eg/Upcont/Documents/Reports%20and%20Documents_1232021000_Law_No_151_2020_Personal_Data_Protection.pdf. Articles checked: 2, 7, 14, 15.
+- Egypt PDPL Executive Regulations, MCIT Decision No. 816 of 2025 (Gazette 1 Nov 2025, in force 2 Nov 2025), and the Personal Data Protection Centre FAQ: https://pdpc.gov.eg/ and https://pdpc.gov.eg/assets/pdf-data/Executive%20Regulation.pdf.
+- Dubai Land Department, real estate ad permit (Trakheesi), Madmoun QR code, AED 50,000 fines: https://dubailand.gov.ae/en/eservices/real-estate-ad-permit/ and the DLD news items of 20 Oct 2020, 26 Dec 2023 and 8 Feb 2024.
+- UAE Federal Law No. 15 of 2020 on Consumer Protection (amended by Decree-Law 5/2023) and its Executive Regulations, Cabinet Resolution No. 66 of 2023: https://uaelegislation.gov.ae/en/legislations/1455 and https://uaelegislation.gov.ae/en/legislations/2157/download.
+- UAE Federal Decree-Law No. 46 of 2021 on Electronic Transactions and Trust Services: https://uaelegislation.gov.ae/en/legislations/1539.
+- Dubai Law No. 26 of 2007 (landlords and tenants) and Decree No. 26 of 2013 (Rental Disputes Settlement Centre): https://dlp.dubai.gov.ae/ .
+
+Secondary (used to confirm status; check before relying):
+
+- Egypt compliance window (1 year from the Executive Regulations, so about 1 Nov 2026) and licensing regime: Legal 500 and Baker McKenzie notes on the Executive Regulations.
+- Egypt brokerage: Law No. 120 of 1982 and Ministerial Decision No. 578 of 2025 (published 17 Jan 2026), as described by Property Finder and GOEIC (https://www.goeic.gov.eg).
+- Egypt Consumer Protection Law No. 181 of 2018 and e-signature Law No. 15 of 2004: Consortio translation and ITIDA (https://www.itida.gov.eg/English/Documents/law-no-15-of-2004-itida-e-signature.pdf). Not read article by article.
+- UAE PDPL Executive Regulations: as of Nov 2026 not yet issued; the UAE Data Office is reported to have been folded into a federal AI and data authority in June 2026. The texts therefore say "UAE Data Office or its successor".
+
+Not found or not verified: the exact Arabic official wording of every cited article; the current text of Dubai Law No. 12 of 2020 (cited only by number as the brokers law); any DIFC/ADGM or free-zone rule (the texts assume onshore mainland use).
+
+## Repo facts used
+
+- Functions region us-central1 (`firebase.json`, client `FirebaseFunctions.instanceFor`). Firestore (default) on prod `tashil-proptech-os` is in multi-region `nam5` (read with `firebase firestore:databases:get --project`). Storage bucket region is not in the repo and was not checked.
+- Processors: Firebase/Google Cloud, Gemini API (`generativelanguage.googleapis.com`, via the `geminiGenerate` gateway only), Paymob; third-party calls from the client: OpenStreetMap Nominatim and ipwho.is; App Check with Play Integrity and reCAPTCHA Enterprise.
+- AI features (`backend/gemini_gateway.js`): valuation, geocoding, market_index, image_moderation, voice_broker, semantic_search, legal_advisor, onboarding, document_ocr (portal roles only). Valuation limits 15/day user, 3/day visitor. IPs are HMAC-hashed for rate limits. The gateway adds no uid to the Gemini request.
+- Audit log retention 365 days (`backend/audit_log.js`, scheduled purge). Audit entries carry no emails, names, phones or bank data.
+- iOS permissions: photos, camera, microphone. Android manifest has no extra permissions beyond Flutter defaults.
+- The sign-up and sign-in screens already require consent to terms and privacy (`legalConsentRequired`), and the footer links to both pages.
+- Sample data label `demoDataLabel` («بيانات تجريبية» / "Sample data").
+
+## Key choices
+
+1. **Controller:** Switch Point, named without any registration number or address.
+2. **Legal bases:** consent, contract, legal obligation only. "Legitimate interest" is deliberately not used because the UAE PDPL (Art. 4) has no such ground. The older draft used it.
+3. **Cross-border:** data sits in the US (nam5, us-central1). Both laws restrict this. The text relies on explicit consent given at sign-up plus contract necessity and provider safeguards (UAE Art. 22-23; Egypt Art. 14-15), and says we will hold any PDPC licence or permit that applies.
+4. **Governing law:** property and lease matters follow the country where the property is (matches the app's own `country_code` AE/EG model and the mandatory local rental regimes). Other disputes follow the user's country in the account, with UAE law and Dubai courts as the fallback. Reason: both countries' consumer laws are mandatory for local consumers, so a single foreign law or forum would be unenforceable against them. Mandatory consumer rights are expressly preserved. No arbitration or DIFC clause, to avoid a forum the consumer cannot afford.
+5. **Not a broker:** the terms say Switch Point does not hold itself out as a licensed broker and does not mark any listing as authorised or verified. They name the Dubai Trakheesi permit and the Egyptian GOEIC registration as the lister's duty.
+6. **AI:** estimates only, never advice or an automated decision. The text explains that the "offline" estimate is computed on the device (TAQ-342 behaviour).
+7. **Hindi:** the app has a Hindi UI. The Arabic and English texts are the legal texts. In Hindi the app shows the English text with a short Hindi note. Say if you want a Hindi translation.
+
+## Items Mohamed must fill in or decide
+
+1. **Contact for privacy requests.** No privacy or support email exists in the repo. The texts point to "the contact details published for Tashil Aqar on the website and app store listing". Publish one (a dedicated mailbox is best) and tell me, so I can name it in the texts.
+2. **Switch Point's legal details:** trade licence number and registered address and country. These were left out. Add them to section 1 of the policy once known. Egypt's PDPL and UAE's PDPL both expect a reachable controller.
+3. **Egypt PDPC compliance.** The one-year window ended about 1 Nov 2026. If Egyptian users' data is processed, Switch Point likely needs a PDPC licence or permit, a registered Data Protection Officer and a cross-border transfer permit (Art. 14). The text promises to hold them "where required". That needs an action, not just text.
+4. **UAE:** check whether a DPO is required (Art. 10), and whether the company sits in a free zone with its own data law (Art. 2(2)(g)).
+5. **Account deletion.** There is no self-service delete in the app. The policy says to ask us by contact. Google Play requires in-app account deletion and a web page for it, so this blocks the Play release. I recommend a follow-up ticket.
+6. **Retention numbers I chose:** 12 months after account closure, 7 years for lease and payment records, 30 days to answer rights requests. Change if your accountant says otherwise.
+7. **Liability cap** in Terms 11.3: AED 1,000 / EGP 20,000 when no fees were paid. A choice. Change it if you want.
+8. **Fees.** The terms say we charge only a price shown before payment. Confirm there is no hidden fee model.
+9. **Fallback jurisdiction** (UAE law, Dubai courts when the account has no country). Confirm, or choose Egypt.
+10. **Storage bucket region** for the prod bucket (not verified here). The policy only names the Firestore and Functions regions.
+11. **Consent screen.** Sign-up has a consent box, but its label should say that it includes explicit consent to the transfer to the US (section 8). Recommend a small follow-up wording change.
+
+## Open risk
+
+The Platform lists properties. If Switch Point also publishes listings for owners in Dubai, an advertising permit may apply to it too. The terms put that duty on the lister and say the Platform does not issue permits. A lawyer should confirm that position.
