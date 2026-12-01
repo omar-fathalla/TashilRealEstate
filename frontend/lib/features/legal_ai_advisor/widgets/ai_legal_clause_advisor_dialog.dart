@@ -270,7 +270,7 @@ class _AiLegalClauseAdvisorDialogState
                     child: ListenableBuilder(
                       listenable: AiEngineConfigController(),
                       builder: (context, _) => Text(
-                        AiEngineConfigController().getActiveModel(AiServiceType.legalAdvisor).name,
+                        AiEngineConfigController().getActiveModel(AiServiceType.legalAdvisor).id,
                         style: TextStyle(
                           color: theme.colorScheme.onSecondaryContainer,
                           fontSize: 10.5,

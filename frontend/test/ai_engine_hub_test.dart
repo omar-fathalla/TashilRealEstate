@@ -100,8 +100,8 @@ void main() {
       expect(find.text('توكن متوازن'), findsWidgets);
 
       // Verify switching a model
-      expect(find.text('Gemini 3.8 Flash'), findsWidgets);
-      await tester.tap(find.text('Gemini 2.5 Flash').first);
+      expect(find.text('gemini-3.8-flash'), findsWidgets);
+      await tester.tap(find.text('gemini-2.5-flash').first);
       await tester.pumpAndSettle();
 
       // Controller should reflect active selection
