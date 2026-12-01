@@ -11,6 +11,9 @@ class SmartValuationModel {
   final String currency;
   final String countryCode;
   final bool isGrounded;
+
+  /// TAQ-295: true for the app's built-in fixed-rate estimate (no network). It is never market data.
+  final bool isOfflineEstimate;
   final List<String> groundingSources;
   final List<String> searchQueries;
   final String? verifiedAddress;
@@ -28,6 +31,7 @@ class SmartValuationModel {
     required this.currency,
     required this.countryCode,
     this.isGrounded = true,
+    this.isOfflineEstimate = false,
     this.groundingSources = const ['Aqarmap', 'Property Finder'],
     this.searchQueries = const [],
     this.verifiedAddress,

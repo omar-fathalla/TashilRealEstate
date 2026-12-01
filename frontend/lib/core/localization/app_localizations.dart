@@ -12,6 +12,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'valuationOfflineNotice': 'تقدير تقريبي دون اتصال من جدول ثابت لسعر المتر مضمَّن في التطبيق (حسب المنطقة والفرش والتشطيب). ليس بيانات سوق ولا مبنياً على إعلانات فعلية ولا يُعد تقييماً معتمداً، وقد يختلف كثيراً عن تقدير الذكاء الاصطناعي عبر الإنترنت.',
       'photoUploadFailedRetry': 'تعذّر رفع بعض الصور، لذلك يبقى الإعلان مخفياً حتى تُرفع كل الصور. تحقق من الاتصال ثم اضغط نشر مرة أخرى للمحاولة.',
       'uploadingPhotosProgress': 'جارٍ رفع الصور',
       'aiFeaturesChip': 'ميزات Gemini',
@@ -2478,6 +2479,7 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'valuationOfflineNotice': 'Rough offline estimate from a fixed rent-per-sqm table built into the app (by area, furnishing and finishing). It is not market data, not based on live listings and not a certified valuation, and it can differ a lot from the online AI estimate.',
       'photoUploadFailedRetry': 'Some photos could not be uploaded, so the listing stays hidden until all photos are uploaded. Check your connection and tap Publish again to retry.',
       'uploadingPhotosProgress': 'Uploading photos',
       'aiFeaturesChip': 'Gemini features',
@@ -3157,7 +3159,7 @@ class AppLocalizations {
       'propChalet': 'Chalet',
       'propStudio': 'Studio',
       'propPenthouse': 'Penthouse',
-      'areaSqm': 'Area (m²)',
+      'areaSqm': 'Area (sqm)',
       'bedroomsCount': 'Bedrooms',
       'rooms': 'Rooms',
       'baths': 'Baths',
@@ -3182,7 +3184,7 @@ class AppLocalizations {
       'confidenceScore': 'Confidence',
       'marketMinRent': 'Market Minimum',
       'marketMaxRent': 'Market Maximum',
-      'pricePerSqmTitle': 'Rent / m²',
+      'pricePerSqmTitle': 'Rent / sqm',
       'neighborCompsTitle': 'Illustrative comparables (not real listings)',
       'aiYieldMaximizerTitle': 'AI Yield Maximizer Recommendations',
       'evaluateAnotherUnit': 'Evaluate Another Unit',
@@ -4192,7 +4194,7 @@ class AppLocalizations {
       'billsIncludedOption': 'Bills Included (Electricity, Water, Maintenance)',
       'isNegotiableOption': 'Negotiable Price',
       'section3TechnicalSpecsTitle': 'Technical Specs',
-      'areaSqmFieldLabel': 'Area (m²)',
+      'areaSqmFieldLabel': 'Area (sqm)',
       'buildingAgeLabel': 'Building Age',
       'ageBrandNew': 'Brand New (First Resident)',
       'ageOneToFive': '1 to 5 Years',
@@ -4944,6 +4946,7 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'valuationOfflineNotice': 'ऐप में बनी प्रति वर्ग मीटर किराये की तय तालिका (क्षेत्र, फर्निशिंग और फिनिशिंग के अनुसार) से मोटा ऑफ़लाइन अनुमान। यह बाज़ार डेटा नहीं है, लाइव लिस्टिंग पर आधारित नहीं है, प्रमाणित मूल्यांकन नहीं है, और ऑनलाइन AI अनुमान से काफ़ी अलग हो सकता है।',
       'photoUploadFailedRetry': 'कुछ फ़ोटो अपलोड नहीं हो सकीं, इसलिए सभी फ़ोटो अपलोड होने तक लिस्टिंग छिपी रहेगी। कनेक्शन जांचें और दोबारा कोशिश करने के लिए फिर से प्रकाशित करें दबाएं।',
       'uploadingPhotosProgress': 'फ़ोटो अपलोड हो रही हैं',
       'aiFeaturesChip': 'Gemini सुविधाएं',
