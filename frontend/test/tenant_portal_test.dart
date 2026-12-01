@@ -92,6 +92,23 @@ class FakeRequestsBackend implements RequestsBackend {
   Future<void> sendLeaseOffer(String leaseId) async {}
 }
 
+/// TAQ-319: a requests backend that also lets the requester withdraw.
+class FakeWithdrawingBackend extends FakeRequestsBackend implements RequestWithdrawer {
+  final withdrawn = <String>[];
+  Object? fail;
+  @override
+  Future<void> withdrawViewing(String requestId) async {
+    if (fail != null) throw fail!;
+    withdrawn.add('v:$requestId');
+  }
+
+  @override
+  Future<void> withdrawApplication(String applicationId) async {
+    if (fail != null) throw fail!;
+    withdrawn.add('a:$applicationId');
+  }
+}
+
 const activeLease = TenantLease(
   id: 'l1',
   status: 'active',
@@ -702,6 +719,69 @@ void main() {
       expect(find.text('Bay Studio'), findsOneWidget);
       expect(find.text('Pending'), findsOneWidget);
     });
+  });
+
+  group('TAQ-319 withdraw a pending request', () {
+    FakeWithdrawingBackend backend() => FakeWithdrawingBackend()
+      ..viewings = const [
+        ViewingRequestItem(id: 'v1', listingId: 'p1', status: 'pending', listingTitles: {'en': 'Marina 2BR', 'ar': 'شقة المارينا'}),
+        ViewingRequestItem(id: 'v2', listingId: 'p2', status: 'confirmed', listingTitles: {'en': 'Bay Studio'}),
+      ]
+      ..applications = const [
+        RentalApplicationItem(id: 'a1', listingId: 'p3', status: 'pending', listingTitles: {'en': 'Palm Villa'}),
+        RentalApplicationItem(id: 'a2', listingId: 'p4', status: 'withdrawn', listingTitles: {'en': 'JLT Loft'}),
+      ];
+
+    testWidgets('only pending items offer Withdraw, and it asks before sending', (tester) async {
+      final b = backend();
+      await pump(tester, TenantRequestsView(requests: RequestsService(backend: b)));
+      expect(find.byKey(const ValueKey('tnWithdraw:v:v1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tnWithdraw:a:a1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tnWithdraw:v:v2')), findsNothing);
+      expect(find.byKey(const ValueKey('tnWithdraw:a:a2')), findsNothing);
+      expect(find.text('Withdrawn'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('tnWithdraw:v:v1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Withdraw this request?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(b.withdrawn, isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('tnWithdraw:a:a1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Withdraw').last);
+      await tester.pumpAndSettle();
+      expect(b.withdrawn, ['a:a1']);
+      expect(find.text('Request withdrawn'), findsOneWidget);
+    });
+
+    testWidgets('a failed withdraw says so and sends nothing else', (tester) async {
+      final b = backend()..fail = Exception('permission-denied');
+      await pump(tester, TenantRequestsView(requests: RequestsService(backend: b)));
+      await tester.tap(find.byKey(const ValueKey('tnWithdraw:v:v1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Withdraw').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Could not withdraw the request. Please try again.'), findsOneWidget);
+    });
+
+    testWidgets('a backend without withdraw shows no button', (tester) async {
+      final b = FakeRequestsBackend()..viewings = const [ViewingRequestItem(id: 'v1', listingId: 'p1', status: 'pending')];
+      await pump(tester, TenantRequestsView(requests: RequestsService(backend: b)));
+      expect(find.byKey(const ValueKey('tnWithdraw:v:v1')), findsNothing);
+    });
+
+    for (final (locale, button, status) in [
+      (const Locale('ar'), 'سحب الطلب', 'تم سحبه'),
+      (const Locale('hi'), 'वापस लें', 'वापस लिया गया'),
+    ]) {
+      testWidgets('labels in ${locale.languageCode}', (tester) async {
+        await pump(tester, TenantRequestsView(requests: RequestsService(backend: backend())), locale: locale);
+        expect(find.text(button), findsNWidgets(2));
+        expect(find.text(status), findsOneWidget);
+      });
+    }
   });
 
   group('TAQ-268 header', () {

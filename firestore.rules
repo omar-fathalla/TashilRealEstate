@@ -1150,13 +1150,28 @@ service cloud.firestore {
     // (Admin SDK): the listing must be live, the caller rate limited, and the owner and agency are
     // copied from the public listing. Readable by the signed-in requester, the owner, the managing
     // agency and SuperAdmin. Not the platform Admin: the docs carry names, phone numbers and
-    // messages, and no Admin screen reads them (TAQ-184). No client writes.
+    // messages, and no Admin screen reads them (TAQ-184). No client writes except the requester's withdraw (TAQ-319).
+
+    // TAQ-319: the only client write is the requester withdrawing their own request while it is
+    // still pending: status becomes 'withdrawn' and updated_at the request time, nothing else
+    // changes. Owners, agencies and staff still answer through the Cloud Functions, which refuse a
+    // request that is no longer pending.
+    function requesterWithdrawOk(requesterField) {
+      return isAuthenticated()
+        && resource.data.get(requesterField, '') == request.auth.uid
+        && resource.data.get('status', '') == 'pending'
+        && changedKeys().hasOnly(['status', 'updated_at'])
+        && request.resource.data.get('status', '') == 'withdrawn'
+        && request.resource.data.get('updated_at', null) == request.time;
+    }
+
     match /ViewingRequests/{requestId} {
       allow read: if isSuperAdmin()
         || (isAuthenticated() && (resource.data.get('requester_id', '') == request.auth.uid
           || resource.data.get('owner_id', '') == request.auth.uid))
         || agencyMemberReads();
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if requesterWithdrawOk('requester_id');
     }
 
     match /RentalApplications/{applicationId} {
@@ -1164,7 +1179,8 @@ service cloud.firestore {
         || (isAuthenticated() && (resource.data.get('applicant_id', '') == request.auth.uid
           || resource.data.get('owner_id', '') == request.auth.uid))
         || agencyMemberReads();
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if requesterWithdrawOk('applicant_id');
     }
 
     // 5. Maintenance Requests
