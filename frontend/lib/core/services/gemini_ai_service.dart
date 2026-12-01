@@ -44,11 +44,15 @@ class GeminiAiService {
   @visibleForTesting
   static ValuationTiming? lastTiming;
 
+  /// The time the last valuation's first call was given (tests).
+  @visibleForTesting
+  static Duration? lastFirstCallTimeout;
+
   static Future<String?> _geocode(String address, String countryCode) async {
     final override = geocodeOverride;
     if (override != null) return override(address, countryCode);
-    final verification = await LocationGeocodingService().verifyAndCorrectAddress(address, countryCode: countryCode);
-    return verification.isVerified && verification.formattedAddress.isNotEmpty ? verification.formattedAddress : null;
+    // TAQ-342 T2: one Nominatim lookup, no Gemini fallback, abandoned after the 2 s budget.
+    return LocationGeocodingService().lookupOnce(address, countryCode: countryCode, timeout: geocodeBudget);
   }
 
   static void _logTiming(ValuationTiming timing, Stopwatch total) {
@@ -73,7 +77,12 @@ class GeminiAiService {
   /// TAQ-342: at most one automatic retry per run (same key, same time budget): after a fast
   /// failure (dead connection), or when the server refunded an unusable answer (invalid_output).
   /// The key is dropped only after a usable answer or when today's allowance is used up.
-  Future<http.Response> _sendValuation(Map<String, dynamic> request, String countryCode, ValuationTiming timing) async {
+  Future<http.Response> _sendValuation(
+    Map<String, dynamic> request,
+    String countryCode,
+    ValuationTiming timing,
+    Stopwatch sinceTap,
+  ) async {
     final fingerprint = jsonEncode(request);
     final now = DateTime.now();
     final pending = _pending;
@@ -83,14 +92,18 @@ class GeminiAiService {
     final watch = Stopwatch()..start();
     final context = <String, Object>{'country': countryCode == 'AE' ? 'AE' : 'EG'};
     timing.calls = 1;
+    // TAQ-342 T2: one budget from the tap, the address check included.
+    var first = valuationTimeout - sinceTap.elapsed;
+    if (first < const Duration(seconds: 1)) first = const Duration(seconds: 1);
+    lastFirstCallTimeout = first;
     var response = await GeminiGateway.generate(
       feature: GeminiFeature.valuation,
       request: request,
       requestId: run.key,
       context: context,
-      timeout: valuationTimeout,
+      timeout: first,
     );
-    final left = valuationTimeout - watch.elapsed - const Duration(seconds: 1);
+    final left = valuationTimeout - sinceTap.elapsed - const Duration(seconds: 1);
     final fastFailure = response.statusCode == 503 && watch.elapsed < const Duration(seconds: 5);
     if ((fastFailure || _isInvalidOutput(response)) && left >= minRetryBudget) {
       await Future<void>.delayed(const Duration(seconds: 1));
@@ -114,6 +127,8 @@ class GeminiAiService {
     required String countryCode, // 'EG' or 'AE'
     required String cityOrArea,
     String? verifiedAddress,
+    bool areaPicked = false, // TAQ-342 T2: picked from suggestions: no address lookup
+    Stopwatch? sinceTap, // TAQ-342 T2: started at the tap; the budget and totalMs count from it
     required String propertyType, // 'apartment', 'villa', 'chalet', 'studio', 'penthouse'
     required int areaSqm,
     required int bedrooms,
@@ -141,12 +156,14 @@ class GeminiAiService {
     // an address already picked/verified isn't checked again, and the check waits at most 2 s.
     final timing = ValuationTiming(country: countryCode == 'AE' ? 'AE' : 'EG');
     lastTiming = timing;
-    final total = Stopwatch()..start();
+    final total = sinceTap ?? (Stopwatch()..start());
     final appCheck = AppCheckService().prefetch().then((value) {
       timing.appCheck = value;
       timing.appCheckMs = total.elapsedMilliseconds;
     });
-    if (verifiedAddress == null || verifiedAddress.trim().isEmpty) {
+    final skipGeocode = areaPicked || (verifiedAddress != null && verifiedAddress.trim().isNotEmpty);
+    if (!skipGeocode) {
+      // Once per tap: the automatic retry reuses this result.
       final geoWatch = Stopwatch()..start();
       try {
         final corrected = await _geocode(targetAddress, countryCode).timeout(geocodeBudget);
@@ -156,7 +173,7 @@ class GeminiAiService {
         timing.geocode = GeocodeOutcome.timeout;
       } catch (_) {
         // Keep targetAddress as input if geocoding service encounters a hiccup
-        timing.geocode = GeocodeOutcome.error;
+        timing.geocode = GeocodeOutcome.fail;
       }
       timing.geocodeMs = geoWatch.elapsedMilliseconds;
     }
@@ -275,7 +292,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
             'responseMimeType': 'application/json',
           }
       };
-      final response = await _sendValuation(request, countryCode, timing);
+      final response = await _sendValuation(request, countryCode, timing, total);
       timing.reason = response.statusCode == 200
           ? ValuationEndReason.notUsable
           : _isInvalidOutput(response)
