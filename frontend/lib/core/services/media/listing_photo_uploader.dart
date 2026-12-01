@@ -37,6 +37,23 @@ class ListingPhotoUploader {
         _ => 'jpg',
       };
 
+  /// TAQ-293: the Storage file name of a photo inside its listing folder. It comes from the photo's
+  /// bytes, not its position, so the same photo always maps to the same file (a
+  /// retry or a second save overwrites it) and reordering or replacing photos never overwrites a
+  /// different photo.
+  static String objectName(List<int> bytes, String contentType) {
+    // Two 32-bit FNV-1a passes with different seeds plus the length (no 64-bit literals, so the
+    // web build compiles; only device files are ever hashed).
+    var h1 = 0x811c9dc5;
+    var h2 = 0x050c5d1f;
+    for (final b in bytes) {
+      h1 = ((h1 ^ (b & 0xff)) * 0x01000193) & 0xffffffff;
+      h2 = ((h2 ^ (b & 0xff)) * 0x01000193) & 0xffffffff;
+    }
+    String hex(int v) => v.toRadixString(16).padLeft(8, '0');
+    return 'photo_${hex(h1)}${hex(h2)}_${bytes.length.toRadixString(16)}.${_extensionFor(contentType)}';
+  }
+
   /// TAQ-292: how many photos are uploaded at the same time.
   static const int maxParallel = 3;
 
@@ -55,7 +72,6 @@ class ListingPhotoUploader {
     final out = List<String>.of(refs);
     final local = [for (var i = 0; i < refs.length; i++) if (isLocalFile(refs[i])) i];
     if (local.isEmpty) return out;
-    final stamp = DateTime.now().millisecondsSinceEpoch;
     final watch = Stopwatch()..start();
     var next = 0;
     var done = 0;
@@ -65,7 +81,7 @@ class ListingPhotoUploader {
         final i = local[next++];
         out[i] = uploadOverride != null
             ? await uploadOverride!(refs[i], i)
-            : await _uploadOne(ownerId, propertyId, refs[i], stamp, i);
+            : await _uploadOne(ownerId, propertyId, refs[i]);
         done++;
         progress.value = (done, local.length);
       }
@@ -81,13 +97,13 @@ class ListingPhotoUploader {
     return out;
   }
 
-  Future<String> _uploadOne(String ownerId, String propertyId, String ref, int stamp, int i) async {
+  Future<String> _uploadOne(String ownerId, String propertyId, String ref) async {
     try {
       final bytes = await readLocalFile(ref.trim());
       if (bytes == null) return ref;
       final type = contentTypeFor(ref);
       final object = (_storage ?? FirebaseStorage.instance)
-          .ref('public/listings/$ownerId/$propertyId/photo_${stamp}_$i.${_extensionFor(type)}');
+          .ref('public/listings/$ownerId/$propertyId/${objectName(bytes, type)}');
       await object.putData(Uint8List.fromList(bytes), SettableMetadata(contentType: type));
       return await object.getDownloadURL();
     } catch (e) {

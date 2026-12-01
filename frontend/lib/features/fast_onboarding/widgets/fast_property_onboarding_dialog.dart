@@ -469,9 +469,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       );
       // 3. Persist to Owner's dedicated Firestore tree first; local lists change only once it is saved.
       final ownerId = PropertyLifecycleService().currentOwnerId;
+      // TAQ-293: save once; the local list gets the uploaded photo URLs without a second save.
+      var savedProp = managedProp;
       final savedOk = await FirestoreService().saveOwnerProperty(
         ownerId: ownerId,
         property: managedProp,
+        onPhotosUploaded: (urls) => savedProp = managedProp.copyWith(imageUrls: urls, image: urls.first),
       );
 
       if (!savedOk) {
@@ -479,10 +482,10 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       }
 
       if (isEditing) {
-        await PropertyLifecycleService().updateProperty(managedProp);
+        await PropertyLifecycleService().updateProperty(savedProp, persist: false);
         PropertyRepository().updateProperty(propertyItem);
       } else {
-        await PropertyLifecycleService().addProperty(managedProp);
+        await PropertyLifecycleService().addProperty(savedProp, persist: false);
         PropertyRepository().addProperty(propertyItem);
       }
 

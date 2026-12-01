@@ -684,11 +684,14 @@ class PropertyLifecycleService {
   // --- ACTIONS ---
 
   /// Add a newly onboarded property to the owner's managed list (تظهر فوراً في عقاراتي وتُحفظ بالسحابة)
-  Future<void> addProperty(ManagedPropertyModel property) async {
+  /// [persist] false only updates this device's list: the caller already saved the property
+  /// (TAQ-293, the publish form saves once and must not upload its photos a second time).
+  Future<void> addProperty(ManagedPropertyModel property, {bool persist = true}) async {
     final list = List<ManagedPropertyModel>.from(propertiesNotifier.value);
     list.removeWhere((p) => p.id == property.id);
     list.insert(0, property);
     propertiesNotifier.value = list;
+    if (!persist) return;
 
     // Persist to Owner's dedicated Firestore tree & Marketplace (safely caught in test/offline environments)
     try {
@@ -702,7 +705,7 @@ class PropertyLifecycleService {
   }
 
   /// Update an existing property's details
-  Future<void> updateProperty(ManagedPropertyModel property) async {
+  Future<void> updateProperty(ManagedPropertyModel property, {bool persist = true}) async {
     final list = List<ManagedPropertyModel>.from(propertiesNotifier.value);
     final idx = list.indexWhere((p) => p.id == property.id);
     if (idx != -1) {
@@ -713,6 +716,7 @@ class PropertyLifecycleService {
       list.insert(0, property);
     }
     propertiesNotifier.value = list;
+    if (!persist) return;
 
     // Persist to Owner's dedicated Firestore tree & Marketplace
     try {
