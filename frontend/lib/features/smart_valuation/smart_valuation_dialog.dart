@@ -152,6 +152,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
     _areaSqm = widget.initialArea ?? 140;
     _cityController.text = _cityOrArea;
     _areaController.text = _areaSqm.toString();
+    // TAQ-303: show the signed-in user's real remaining count from the start.
+    AiQuotaManager().refresh();
   }
 
   @override

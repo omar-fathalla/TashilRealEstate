@@ -153,6 +153,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
 }
 ''';
 
+    var aiCalled = false;
     try {
       final response = await GeminiGateway.generate(
         feature: GeminiFeature.valuation,
@@ -178,6 +179,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
         },
       );
 
+      // TAQ-303: only a 200 is an answer from the AI; offline/timeout/denied come back as errors.
+      aiCalled = response.statusCode == 200;
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final candidate = data['candidates']?[0];
@@ -214,8 +217,10 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       // If network fails or API is temporarily blocked, gracefully use statistical fallback
     }
 
-    // 4. Offline indicative estimate (TAQ-259: labelled as such; no invented comps)
-    quotaManager.recordUsage();
+    // 4. Offline indicative estimate (TAQ-259: labelled as such; no invented comps). TAQ-303: it
+    // costs a valuation only when the AI answered (200) but unusably, as before; a run that never
+    // got an answer (offline, timeout, unavailable) is free.
+    if (aiCalled) quotaManager.recordUsage();
     return _generateStatisticalValuation(
       countryCode: countryCode,
       cityOrArea: cityOrArea,
