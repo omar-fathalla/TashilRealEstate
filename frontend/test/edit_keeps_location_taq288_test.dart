@@ -30,7 +30,8 @@ void main() {
       final again = _resaved(stored, locations, ListingContent.cityCodeFor(draft, 'x'));
       // Both AR and EN displays show the stored string.
       expect(again.getLocation('ar'), 'Business Bay، Dubai');
-      expect(again.getLocation('en'), 'Business Bay، Dubai');
+      expect(again.locations['en'], 'Business Bay، Dubai'); // stored string unchanged
+      expect(again.getLocation('en'), 'Business Bay, Dubai'); // TAQ-297: EN display uses a Latin comma
     });
 
     test('an intentional location edit saves the new value', () {

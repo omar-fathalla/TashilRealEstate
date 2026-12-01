@@ -1,4 +1,5 @@
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
+import 'package:tashil_real_estate/core/utils/location_text.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/services/listing_content.dart';
 import '../../public_marketplace/models/property_item.dart';
 import '../../fast_onboarding/models/property_onboarding_model.dart';
@@ -239,7 +240,7 @@ class ManagedPropertyModel {
 
   String getTitle(String lang) => titles[lang] ?? titles['ar'] ?? '';
   String getDescription(String lang) => descriptions[lang] ?? descriptions['ar'] ?? '';
-  String getLocation(String lang) => locations[lang] ?? locations['ar'] ?? '';
+  String getLocation(String lang) => LocationText.forLanguage(locations[lang] ?? locations['ar'] ?? '', lang);
 
   bool get isOccupied => rentalStatus == PropertyRentalStatus.rented;
   bool get isAvailable => rentalStatus == PropertyRentalStatus.available;

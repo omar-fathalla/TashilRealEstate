@@ -91,8 +91,10 @@ class FastPropertyDraft {
 
   FastPropertyDraft({
     // Section 1: Location
-    this.latitude = 30.0131,
-    this.longitude = 31.4913,
+    // TAQ-297: unknown until the address is resolved (0 hides the coordinates and map pin); a
+    // listing without stored coordinates must not show New Cairo.
+    this.latitude = 0.0,
+    this.longitude = 0.0,
     this.city = 'القاهرة',
     this.district = 'التجمع الخامس',
     this.streetAddress,
@@ -234,8 +236,8 @@ class FastPropertyDraft {
     }
 
     return FastPropertyDraft(
-      latitude: (json['latitude'] as num?)?.toDouble() ?? 30.0131,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? 31.4913,
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       city: json['city']?.toString() ?? 'القاهرة',
       district: json['district']?.toString() ?? 'التجمع الخامس',
       streetAddress: json['streetAddress']?.toString(),
