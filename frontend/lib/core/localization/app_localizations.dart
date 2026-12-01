@@ -12,6 +12,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'listingSaveOfflineError': 'لا يوجد اتصال بالإنترنت، لذلك يبقى الإعلان مخفياً. اتصل بالإنترنت ثم اضغط نشر مرة أخرى.',
       'valuationOfflineNotice': 'تقدير تقريبي دون اتصال من جدول ثابت لسعر المتر مضمَّن في التطبيق (حسب المنطقة والفرش والتشطيب). ليس بيانات سوق ولا مبنياً على إعلانات فعلية ولا يُعد تقييماً معتمداً، وقد يختلف كثيراً عن تقدير الذكاء الاصطناعي عبر الإنترنت.',
       'serverConfiguredModelNote': 'كل خدمات الذكاء الاصطناعي تعمل بالنموذج المُعدّ على الخادم، ولا يمكن تغييره من التطبيق.',
       'serverConfiguredModel': 'النموذج المُعدّ على الخادم',
@@ -2482,6 +2483,7 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'listingSaveOfflineError': 'No internet connection, so the listing stays hidden. Reconnect, then tap Publish again.',
       'valuationOfflineNotice': 'Rough offline estimate from a fixed rent-per-sqm table built into the app (by area, furnishing and finishing). It is not market data, not based on live listings and not a certified valuation, and it can differ a lot from the online AI estimate.',
       'serverConfiguredModelNote': 'All AI features run on the model configured on the server; it can\'t be changed from the app.',
       'serverConfiguredModel': 'Server-configured model',
@@ -4952,6 +4954,7 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'listingSaveOfflineError': 'इंटरनेट कनेक्शन नहीं है, इसलिए लिस्टिंग छिपी रहेगी। फिर से कनेक्ट करें, फिर दोबारा प्रकाशित करें दबाएँ।',
       'valuationOfflineNotice': 'ऐप में बनी प्रति वर्ग मीटर किराये की तय तालिका (क्षेत्र, फर्निशिंग और फिनिशिंग के अनुसार) से मोटा ऑफ़लाइन अनुमान। यह बाज़ार डेटा नहीं है, लाइव लिस्टिंग पर आधारित नहीं है, प्रमाणित मूल्यांकन नहीं है, और ऑनलाइन AI अनुमान से काफ़ी अलग हो सकता है।',
       'serverConfiguredModelNote': 'सभी AI सुविधाएँ सर्वर पर सेट मॉडल पर चलती हैं; इसे ऐप से नहीं बदला जा सकता।',
       'serverConfiguredModel': 'सर्वर पर सेट मॉडल',

@@ -114,11 +114,6 @@ class FirestoreService {
         }
       }
 
-      // Ensure owner user doc exists
-      await _db.collection('Users').doc(ownerId).set({
-        'user_id': ownerId,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
 
       // TAQ-292: a listing whose photos are still files on this device stays hidden from the
       // marketplace until every photo is uploaded, so it is never public with missing photos.
@@ -128,7 +123,19 @@ class FirestoreService {
 
       // 1. Save to Owner's Dedicated Private Tree
       final propertyRef = _db.collection('Users').doc(ownerId).collection('properties').doc(property.id);
-      await propertyRef.set(propData, SetOptions(merge: true));
+      // TAQ-299: offline, these writes stay queued; the owner hears about it within
+      // [OfflineSafeListingWrites.offlineTimeout] and the listing stays hidden until a later save.
+      final wasPublic = await _cachedIsPublished(propertyRef);
+      final userWrite = _db.collection('Users').doc(ownerId).set({
+        'user_id': ownerId,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      final propWrite = propertyRef.set(propData, SetOptions(merge: true));
+      await OfflineSafeListingWrites.writeOrHide(
+        write: Future.wait([userWrite, propWrite]).then((_) {}),
+        wasPublic: wasPublic,
+        hide: () => propertyRef.update({'isPublished': false}),
+      );
 
       // 2. TAQ-283: upload photos that are still files on this device. storage.rules need the
       // private doc above to exist first. The sync trigger then publishes the download URLs.
@@ -164,15 +171,25 @@ class FirestoreService {
       propertyId: property.id,
       refs: refs,
     );
-    final failed = uploaded.where(ListingPhotoUploader.isLocalFile).length;
-    await propertyRef.update({
-      'imageUrls': uploaded,
-      'image': uploaded.first,
-      if (failed == 0) 'isPublished': property.isPublished,
-      'updated_at': FieldValue.serverTimestamp(),
-    });
-    if (failed > 0) throw ListingPhotoUploadException(failed: failed, total: total);
+    await OfflineSafeListingWrites.finishPhotos(
+      update: (data) => propertyRef.update(data),
+      uploaded: uploaded,
+      total: total,
+      publish: property.isPublished,
+      serverTimestamp: FieldValue.serverTimestamp(),
+    );
     return uploaded;
+  }
+
+  /// TAQ-299: whether this listing was already public before this save, from the local cache
+  /// only (no network wait). Unknown counts as not public, so an offline save keeps it hidden.
+  static Future<bool> _cachedIsPublished(DocumentReference<Map<String, dynamic>> ref) async {
+    try {
+      final snap = await ref.get(const GetOptions(source: Source.cache));
+      return snap.data()?['isPublished'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Fetches all properties belonging to an owner's dedicated tree

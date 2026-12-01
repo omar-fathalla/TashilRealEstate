@@ -667,7 +667,9 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
         setState(() {
           _isSubmitting = false;
-          if (e is ListingPhotoUploadException) _photoUploadError = loc.tr('photoUploadFailedRetry');
+          if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
+            _photoUploadError = loc.tr(propertySaveErrorKey(e, creating: !isEditing));
+          }
         });
         TashilSnackBar.showError(
           context: context,

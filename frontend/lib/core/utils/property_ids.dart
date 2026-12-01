@@ -20,6 +20,7 @@ String newPropertyId([Random? random]) {
 /// another owner is refused by the security rules (`permission-denied`); saving again picks a new id.
 String propertySaveErrorKey(Object error, {required bool creating}) {
   if (error is ListingPhotoUploadException) return 'photoUploadFailedRetry';
+  if (error is ListingSaveOfflineException) return 'listingSaveOfflineError';
   if (creating && error is FirebaseException && error.code == 'permission-denied') return 'propIdTakenError';
   return 'propSaveFailedError';
 }
