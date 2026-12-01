@@ -84,16 +84,11 @@ class GeminiLiveVoiceBrokerService {
   /// TAQ-329: the opening line of the (simulated) voice broker. Built only from data already on
   /// the listing (title, price, area), in the dialect's language; no AI call and no quota use.
   VoiceBrokerMessage greeting({required PropertyItem property, required VoiceBrokerDialect dialect}) {
-    final lang = switch (dialect) {
-      VoiceBrokerDialect.english => 'en',
-      VoiceBrokerDialect.hindi => 'hi',
-      _ => 'ar',
-    };
-    final title = property.getTitle(lang).trim();
-    final area = property.areaSqM.toInt();
-    final price = CurrencyFormatter.formatAmount(property.pricePerMonth, langCode: lang);
-    final isAed = property.currencyCode == 'AED';
-    final currency = lang == 'ar' ? (isAed ? 'درهم' : 'جنيه') : property.currencyCode;
+    final facts = listingFacts(property, dialect);
+    final title = facts.title;
+    final area = facts.area;
+    final price = facts.price;
+    final currency = facts.currency;
     final String text;
     switch (dialect) {
       case VoiceBrokerDialect.egyptianArabic:
@@ -590,21 +585,39 @@ $dialectTone
     }
   }
 
+  /// TAQ-332: the scripted reply when the AI is not used (refused, offline or no answer) and the
+  /// question is not about a viewing, the area or payment. It repeats only what the listing
+  /// states (title, area, price), in the dialect's language; nothing invented.
   String _getGeneralWelcomeSpeech(VoiceBrokerDialect dialect, PropertyItem property) {
-    final title = property.getTitle('ar');
-    final price = property.pricePerMonth.toInt();
-    final isUAE = property.countryCode == 'AE';
-
+    final facts = listingFacts(property, dialect);
+    final t = facts.title;
     switch (dialect) {
       case VoiceBrokerDialect.egyptianArabic:
-        return 'أهلاً بيك يا فندم! أنا وسيطك العقاري الذكي لوحدة $title. الشقة مساحتها ${property.areaSqM.toInt()} متر، تشطيب فاخر، وإيجارها $price جنيه شهرياً. حابب تعرف تفاصيل المرافق ولا نحجز موعد للمعاينة؟';
+        return 'حسب الإعلان${t.isEmpty ? '' : ' «$t»'}: المساحة ${facts.area} م² والسعر ${facts.price} ${facts.currency} شهرياً. تحب تسأل عن حاجة تانية؟';
       case VoiceBrokerDialect.emiratiArabic:
-        return 'مرحبابك الغالي! أنا وسيطك الذكي لهالعقار $title. المساحة ${property.areaSqM.toInt()} متر مربع، بإطلالة مميزة وإيجار $price درهم شهرياً. تبا تعرف تفاصيل الشيكات أو أرتبلك معاينة؟';
+        return 'حسب الإعلان${t.isEmpty ? '' : ' «$t»'}: المساحة ${facts.area} م² والسعر ${facts.price} ${facts.currency} شهرياً. تبا تسأل عن شي ثاني؟';
       case VoiceBrokerDialect.english:
-        return 'Hello! I am your AI Voice Broker for $title. It features ${property.bedrooms} bedrooms, ${property.areaSqM.toInt()} sqm, listed at $price ${isUAE ? 'AED' : 'EGP'}/mo. How can I assist your viewing today?';
+        return 'According to the listing${t.isEmpty ? '' : ' "$t"'}: ${facts.area} m², listed at ${facts.price} ${facts.currency} per month. Anything else you would like to ask?';
       case VoiceBrokerDialect.hindi:
-        return 'नमस्ते! मैं ताशिल का एआई वॉयस ब्रोकर हूँ। यह ${property.bedrooms} बीएचके संपत्ति ${property.areaSqM.toInt()} वर्ग मीटर में है। क्या आप विजिट बुक करना चाहते हैं या विवरण जानना चाहते हैं?';
+        return 'लिस्टिंग के अनुसार${t.isEmpty ? '' : ' "$t"'}: ${facts.area} वर्ग मीटर, कीमत ${facts.price} ${facts.currency} प्रति माह। आप और क्या पूछना चाहेंगे?';
     }
+  }
+
+  /// The listing data the scripted lines may use (title, area, price with its currency).
+  static ({String title, int area, String price, String currency}) listingFacts(
+      PropertyItem property, VoiceBrokerDialect dialect) {
+    final lang = switch (dialect) {
+      VoiceBrokerDialect.english => 'en',
+      VoiceBrokerDialect.hindi => 'hi',
+      _ => 'ar',
+    };
+    final isAed = property.currencyCode == 'AED';
+    return (
+      title: property.getTitle(lang).trim(),
+      area: property.areaSqM.toInt(),
+      price: CurrencyFormatter.formatAmount(property.pricePerMonth, langCode: lang),
+      currency: lang == 'ar' ? (isAed ? 'درهم' : 'جنيه') : property.currencyCode,
+    );
   }
 
   List<FacilityDistanceResult> _getFacilitiesForProperty(PropertyItem property) {
