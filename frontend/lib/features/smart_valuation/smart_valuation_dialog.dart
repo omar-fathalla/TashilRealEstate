@@ -295,8 +295,6 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
 
   // --- M3 Structured Header ---
   Widget _buildM3Header(BuildContext context, AppLocalizations loc, ColorScheme colorScheme, bool isMobile) {
-    final quotaManager = AiQuotaManager();
-
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 16 : 24,
@@ -334,13 +332,14 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                     children: [
                       Text(
                         loc.tr('aiValuationTitle'),
+                        key: const ValueKey('valuationHeaderTitle'),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: isMobile ? 16 : 18,
                           color: colorScheme.onSurface,
                           letterSpacing: -0.2,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
@@ -351,9 +350,15 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                           fontWeight: FontWeight.w600,
                           color: colorScheme.primary,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      // TAQ-304: on a phone the quota pill sits under the title so the title keeps the
+                      // width of the header.
+                      if (isMobile) ...[
+                        const SizedBox(height: 6),
+                        _buildQuotaPill(loc, colorScheme),
+                      ],
                     ],
                   ),
                 ),
@@ -366,51 +371,10 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ValueListenableBuilder<int>(
-                valueListenable: quotaManager.remainingQuotaNotifier,
-                builder: (context, remaining, _) {
-                  final hasQuota = remaining > 0;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: hasQuota
-                          ? colorScheme.secondaryContainer.withValues(alpha: 0.7)
-                          : colorScheme.errorContainer.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: hasQuota
-                            ? colorScheme.secondary.withValues(alpha: 0.4)
-                            : colorScheme.error.withValues(alpha: 0.4),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.bolt_rounded,
-                          size: 14,
-                          color: hasQuota
-                              ? colorScheme.onSecondaryContainer
-                              : colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$remaining ${loc.tr('evaluationsLeftToday')}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: hasQuota
-                                ? colorScheme.onSecondaryContainer
-                                : colorScheme.onErrorContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 8),
+              if (!isMobile) ...[
+                _buildQuotaPill(loc, colorScheme),
+                const SizedBox(width: 8),
+              ],
               TashilIconButton.close(
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -418,6 +382,54 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildQuotaPill(AppLocalizations loc, ColorScheme colorScheme) {
+    return ValueListenableBuilder<int>(
+      valueListenable: AiQuotaManager().remainingQuotaNotifier,
+      builder: (context, remaining, _) {
+        final hasQuota = remaining > 0;
+        return Container(
+          key: const ValueKey('valuationQuotaPill'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: hasQuota
+                ? colorScheme.secondaryContainer.withValues(alpha: 0.7)
+                : colorScheme.errorContainer.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: hasQuota
+                  ? colorScheme.secondary.withValues(alpha: 0.4)
+                  : colorScheme.error.withValues(alpha: 0.4),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.bolt_rounded,
+                size: 14,
+                color: hasQuota
+                    ? colorScheme.onSecondaryContainer
+                    : colorScheme.onErrorContainer,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '$remaining ${loc.tr('evaluationsLeftToday')}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: hasQuota
+                      ? colorScheme.onSecondaryContainer
+                      : colorScheme.onErrorContainer,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
