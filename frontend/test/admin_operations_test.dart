@@ -14,10 +14,11 @@ import 'package:tashil_real_estate/features/portfolio/models/portfolio_models.da
 
 /// TAQ-320: a data source with maintenance and contracts, on top of the usual admin calls.
 class _FakeOpsData implements AdminDataSource, AdminOperationsSource {
-  _FakeOpsData({this.superAdmin = false, List<MaintenanceTicket>? tickets, this.leases = const []})
+  _FakeOpsData({this.superAdmin = false, this.contracts = true, List<MaintenanceTicket>? tickets, this.leases = const []})
       : tickets = tickets ?? _defaultTickets();
 
   final bool superAdmin;
+  final bool contracts;
   List<MaintenanceTicket> tickets;
   final List<PortfolioLease> leases;
   final calls = <String>[];
@@ -64,7 +65,7 @@ class _FakeOpsData implements AdminDataSource, AdminOperationsSource {
   @override
   Future<void> resolveMaintenance(String id, {String note = ''}) => _write('resolve:$id');
   @override
-  Future<bool> canReadContracts() async => superAdmin;
+  Future<bool> canReadContracts() async => contracts;
   @override
   Stream<List<PortfolioLease>> watchContracts() {
     calls.add('watchContracts');
@@ -117,8 +118,14 @@ void main() {
   });
 
   group('TAQ-320 admin maintenance', () {
-    testWidgets('an Admin sees Maintenance but not Contracts', (tester) async {
+    testWidgets('TAQ-345: a plain Admin sees Maintenance and Contracts', (tester) async {
       await _pump(tester, _FakeOpsData());
+      expect(find.text('Maintenance'), findsOneWidget);
+      expect(find.text('Contracts'), findsOneWidget);
+    });
+
+    testWidgets('no Contracts tab when the account may not read leases', (tester) async {
+      await _pump(tester, _FakeOpsData(contracts: false));
       expect(find.text('Maintenance'), findsOneWidget);
       expect(find.text('Contracts'), findsNothing);
     });
@@ -212,8 +219,8 @@ void main() {
   });
 
   group('TAQ-320 admin contracts', () {
-    testWidgets('a SuperAdmin reads contracts, with no edit controls', (tester) async {
-      final data = _FakeOpsData(superAdmin: true, leases: [
+    testWidgets('an Admin reads contracts, with no edit controls (TAQ-345)', (tester) async {
+      final data = _FakeOpsData(leases: [
         PortfolioLease(
           id: 'l1',
           status: 'active',
@@ -251,6 +258,8 @@ void main() {
       expect(source.contains(forbidden), isFalse, reason: forbidden);
     }
     expect(RegExp(r"collection\('Leases'\)\.limit\(200\)\.snapshots\(\)").hasMatch(source), isTrue);
+    // TAQ-345: Admin and SuperAdmin read contracts; nobody else.
+    expect(source.contains("claims['role'] == 'SuperAdmin' || claims['role'] == 'Admin'"), isTrue);
   });
 
   test('every TAQ-320 key exists in Arabic, English and Hindi', () {

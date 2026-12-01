@@ -476,10 +476,10 @@ test("TAQ-91: an Admin can read agencies but cannot create, edit, verify or dele
 
 // --- Admin: leases, payments, settings ---
 
-test("TAQ-91: an Admin has no access to leases, invoices or rate-limit counters", async () => {
+test("TAQ-91/345: an Admin reads leases but cannot write them; no invoices or rate-limit counters", async () => {
   const me = as("admin1", CLAIMS.admin);
-  await assertFails(getDoc(doc(me, "Leases/lease-1")));
-  await assertFails(getDocs(collection(me, "Leases")));
+  await assertSucceeds(getDoc(doc(me, "Leases/lease-1")));
+  await assertSucceeds(getDocs(collection(me, "Leases")));
   await assertFails(setDoc(doc(me, "Leases/l2"), { owner_id: "x", agency_id: "agency-1" }));
   await assertFails(updateDoc(doc(me, "Leases/lease-1"), { tenant_id: "admin1" }));
   await assertFails(deleteDoc(doc(me, "Leases/lease-1")));

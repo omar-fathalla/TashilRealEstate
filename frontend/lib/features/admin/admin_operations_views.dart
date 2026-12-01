@@ -130,7 +130,7 @@ class _AdminMaintenancePanelState extends State<AdminMaintenancePanel> {
   }
 }
 
-/// TAQ-320: every lease on the platform, read-only (SuperAdmin; the rules give an Admin no lease data).
+/// TAQ-320/345: every lease on the platform, read-only for Admin and SuperAdmin alike.
 class AdminContractsPanel extends StatefulWidget {
   const AdminContractsPanel({super.key, required this.source, required this.langCode});
 

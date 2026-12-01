@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const test = require("node:test");
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField } = require("firebase/firestore");
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, deleteField } = require("firebase/firestore");
 
 const RULES = path.join(__dirname, "../../firestore.rules");
 let env;
@@ -444,10 +444,27 @@ test("TAQ-110: PropertyLeaseLocks are server-only and AdminAlerts are read by pl
   for (const who of ["ownerA", "tenantA", "ag1", "unauth"]) await assertFails(getDoc(doc(ctx[who], "AdminAlerts/a1")), who);
 });
 
-test("TAQ-13: only lease parties and SuperAdmin read leases (unchanged)", async () => {
+test("TAQ-13/345: lease parties, SuperAdmin and Admin read leases; nobody else", async () => {
   await seed({ "Leases/l1": agencyLease() });
-  for (const who of ["ownerA", "tenantA", "ag1", "sa"]) await assertSucceeds(getDoc(L(ctx[who])), who);
-  for (const who of ["ownerB", "tenantB", "ag2", "admin", "investor", "unauth"]) await assertFails(getDoc(L(ctx[who])), who);
+  for (const who of ["ownerA", "tenantA", "ag1", "sa", "admin"]) await assertSucceeds(getDoc(L(ctx[who])), who);
+  for (const who of ["ownerB", "tenantB", "ag2", "investor", "unauth"]) await assertFails(getDoc(L(ctx[who])), who);
+});
+
+test("TAQ-345: Admin lists every lease, but cannot create, edit or delete any", async () => {
+  await seed({ "Leases/l1": agencyLease(), "Leases/d1": lease(), "Leases/p1": lease({ status: "pending_tenant_approval" }) });
+  await assertSucceeds(getDocs(collection(ctx.admin, "Leases")));
+  for (const who of ["ownerB", "tenantB", "ag2", "investor", "unauth"]) await assertFails(getDocs(collection(ctx[who], "Leases")), who);
+  for (const status of ["draft", "pending_tenant_approval", "active"]) {
+    await assertFails(setDoc(L(ctx.admin, `n-${status}`), lease({ status })), `create ${status}`);
+  }
+  await assertFails(updateDoc(L(ctx.admin), { monthly_rent: 1 }));
+  await assertFails(updateDoc(L(ctx.admin), { status: "terminated" }));
+  await assertFails(updateDoc(L(ctx.admin, "d1"), { late_fee_amount: 10 }));
+  await assertFails(updateDoc(L(ctx.admin, "p1"), { status: "active" }));
+  for (const id of ["l1", "d1", "p1"]) await assertFails(deleteDoc(L(ctx.admin, id)), `delete ${id}`);
+  // SuperAdmin keeps its writes.
+  await assertSucceeds(updateDoc(L(ctx.sa, "d1"), { late_fee_amount: 10 }));
+  await assertSucceeds(deleteDoc(L(ctx.sa, "d1")));
 });
 
 // --- TAQ-164: optional lease terms ---
