@@ -12,18 +12,25 @@ import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
+import 'package:tashil_real_estate/features/admin/admin_operations.dart';
+import 'package:tashil_real_estate/features/admin/admin_operations_firebase.dart';
+import 'package:tashil_real_estate/features/admin/admin_operations_views.dart';
 import 'package:tashil_real_estate/features/auth/widgets/second_factor_dialogs.dart';
 
-enum _AdminView { listings, users, agencies }
+enum _AdminView { listings, users, agencies, maintenance, contracts }
 
-/// Workspace for the platform Admin role (`/admin`): moderate listings, and read users and
-/// agencies. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
+/// Workspace for the platform Admin role (`/admin`): moderate listings, read users and agencies,
+/// and (TAQ-320) follow maintenance requests and, for SuperAdmin, contracts. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
 /// settings or lease data. The server enforces the same limits (firestore.rules,
 /// `listUsersForAdmin`), so hiding a control here is never the only protection.
 class AdminDashboard extends StatefulWidget {
-  const AdminDashboard({super.key, this.dataSource, this.onSignOut, this.initialView});
+  const AdminDashboard({super.key, this.dataSource, this.operations, this.onSignOut, this.initialView});
 
   final AdminDataSource? dataSource;
+
+  /// TAQ-320: maintenance and contracts. Null with a test [dataSource] means no such tabs, unless
+  /// that data source implements [AdminOperationsSource] itself; the real app uses Firestore.
+  final AdminOperationsSource? operations;
 
   /// `users` or `agencies` opens that view first (TAQ-275: SuperAdmin's "users & roles" link).
   final String? initialView;
@@ -43,6 +50,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
   bool _usersFailed = false;
   final Set<String> _busy = {};
   bool _canVerifyAgencies = false;
+  bool _canReadContracts = false;
+
+  late final AdminOperationsSource? _ops = widget.operations ??
+      (widget.dataSource is AdminOperationsSource
+          ? widget.dataSource as AdminOperationsSource
+          : (widget.dataSource == null ? FirebaseAdminOperationsSource() : null));
 
   @override
   void initState() {
@@ -54,7 +67,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
       });
     } else if (widget.initialView == 'agencies') {
       _view = _AdminView.agencies;
+    } else if (widget.initialView == 'maintenance' && _ops != null) {
+      _view = _AdminView.maintenance;
     }
+    _ops?.canReadContracts().then((value) {
+      if (mounted && value) setState(() => _canReadContracts = true);
+    }).catchError((Object _) {});
     _data.canVerifyAgencies().then((value) {
       if (mounted && value) setState(() => _canVerifyAgencies = true);
     }).catchError((Object _) {});
@@ -128,8 +146,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TashilConnectedButtonGroup<_AdminView>(
-                      isFullWidth: true,
+                    _tabs(
+                      (narrow) => TashilConnectedButtonGroup<_AdminView>(
+                      isFullWidth: !narrow,
                       selectedValue: _view,
                       onSelectionChanged: (value) {
                         setState(() => _view = value);
@@ -151,9 +170,22 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           label: loc.tr('adminTabAgencies'),
                           icon: Icons.business_rounded,
                         ),
+                        if (_ops != null)
+                          TashilConnectedButtonSegment(
+                            value: _AdminView.maintenance,
+                            label: loc.tr('adminTabMaintenance'),
+                            icon: Icons.build_circle_outlined,
+                          ),
+                        if (_ops != null && _canReadContracts)
+                          TashilConnectedButtonSegment(
+                            value: _AdminView.contracts,
+                            label: loc.tr('adminTabContracts'),
+                            icon: Icons.description_outlined,
+                          ),
                       ],
                     ),
-                    if (_view != _AdminView.listings) ...[
+                    ),
+                    if (_view == _AdminView.users || _view == _AdminView.agencies || _view == _AdminView.contracts) ...[
                       const SizedBox(height: 8),
                       Text(
                         loc.tr('adminReadOnlyNote'),
@@ -173,6 +205,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
+  /// TAQ-320: on a phone the tabs keep their full labels and scroll sideways instead of truncating.
+  Widget _tabs(Widget Function(bool narrow) group) => LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 600;
+          return narrow
+              ? SingleChildScrollView(key: const Key('admin-tabs-scroll'), scrollDirection: Axis.horizontal, child: group(true))
+              : group(false);
+        },
+      );
+
   Widget _body(AppLocalizations loc, String lang) {
     switch (_view) {
       case _AdminView.listings:
@@ -181,6 +223,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
         return _usersList(loc);
       case _AdminView.agencies:
         return _agencies(loc, lang);
+      case _AdminView.maintenance:
+        final ops = _ops;
+        return ops == null ? _listings(loc, lang) : AdminMaintenancePanel(source: ops);
+      case _AdminView.contracts:
+        final ops = _ops;
+        return ops == null || !_canReadContracts ? _listings(loc, lang) : AdminContractsPanel(source: ops, langCode: lang);
     }
   }
 
