@@ -492,7 +492,8 @@ class _PropertyCardState extends State<PropertyCard> {
                   const SizedBox(width: 6),
                   _HeaderActionPill(
                     icon: Icons.mic_rounded,
-                    label: 'Gemini Live',
+                    // TAQ-305: the voice broker is simulated.
+                    label: 'Gemini Live · ${loc.tr('demoSimulated')}',
                     backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.55),
                     foregroundColor: colorScheme.onPrimaryContainer,
                     borderColor: colorScheme.primary.withValues(alpha: 0.25),

@@ -903,7 +903,7 @@ class _GeminiVoiceBrokerDialogState extends State<GeminiVoiceBrokerDialog> {
               return TashilFloatingActionButton(
                 onPressed: _toggleMicListening,
                 icon: isListening ? Icons.stop_rounded : Icons.mic_rounded,
-                tooltip: loc.tr('talkToVoiceBroker'),
+                tooltip: '${loc.tr('talkToVoiceBroker')} · ${loc.tr('demoSimulated')}',
                 size: TashilFabSize.small,
               );
             },
