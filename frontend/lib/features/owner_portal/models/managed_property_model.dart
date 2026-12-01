@@ -403,6 +403,10 @@ class ManagedPropertyModel {
       descriptionEn: getDescription('en'),
       descriptionHi: getDescription('hi'),
       photoUrls: images,
+      storedLocations: Map<String, String>.from(locations),
+      storedDistrict: district,
+      storedCity: city,
+      storedCityCode: cityCode,
       // TAQ-269: editing keeps the stored furnishing and amenities instead of resetting them.
       furnishingStatus: ListingContent.furnishingFrom(isFurnished: isFurnished, amenities: amenitiesMap),
       hasCentralAc: (amenitiesMap['en'] ?? const []).contains('Central A/C'),

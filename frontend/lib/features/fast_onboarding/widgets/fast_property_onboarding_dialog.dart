@@ -214,7 +214,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     });
 
     final loc = AppLocalizations.of(context);
-    if (_addressSearchCtrl.text.trim().isNotEmpty) {
+    // TAQ-288: editing never geocodes on open; that rewrote the stored location in the UI language.
+    if (!isEditing && _addressSearchCtrl.text.trim().isNotEmpty) {
       _handleSearchAddress(loc);
     }
 
@@ -396,7 +397,6 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
       // TAQ-269: publish the owner's own text and selections (see ListingContent).
       final content = ListingContent.fromDraft(_draft, loc);
-      final locationAr = '${_draft.district}، ${_draft.city}';
 
       // 1. Add to Owner's Managed Properties (شاشة عقاراتي)
       final managedProp = ManagedPropertyModel(
@@ -405,12 +405,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         currencyCode: _draft.currency,
         titles: content.titles,
         descriptions: content.descriptions,
-        locations: {
-          'ar': locationAr,
-          'en': locationAr,
-          'hi': locationAr,
-        },
-        cityCode: cityCode,
+        locations: ListingContent.locationsFor(_draft),
+        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
         propertyTypeCode: _draft.propertyType,
         unitNumber: _draft.unitNumber ?? '',
         buildingName: _draft.buildingName ?? '',
@@ -440,12 +436,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         titles: content.titles,
         descriptions: content.descriptions,
         propertyTypeCode: _draft.propertyType,
-        locations: {
-          'ar': locationAr,
-          'en': locationAr,
-          'hi': locationAr,
-        },
-        cityCode: cityCode,
+        locations: ListingContent.locationsFor(_draft),
+        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
         pricePerMonth: _draft.monthlyRent,
         bedrooms: _draft.bedrooms,
         bathrooms: _draft.bathrooms,
