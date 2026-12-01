@@ -101,7 +101,7 @@ void main() {
       expect(valuation.comparableUnits, isEmpty);
       expect(valuation.confidenceScore, 0);
       expect(valuation.marketAnalysis, isNot(contains('92')));
-      expect(valuation.marketAnalysis, contains('استرشادي'));
+      expect(valuation.marketAnalysis, contains('تقدير تقريبي دون اتصال'));
       expect(valuation.estimatedRent, greaterThan(0));
     });
 
@@ -123,7 +123,7 @@ void main() {
       expect(valuation.isGrounded, isFalse);
       expect(valuation.groundingSources, isEmpty);
       expect(valuation.comparableUnits, isEmpty);
-      expect(valuation.marketAnalysis, contains('Indicative'));
+      expect(valuation.marketAnalysis, contains('Rough offline estimate'));
     });
   });
 

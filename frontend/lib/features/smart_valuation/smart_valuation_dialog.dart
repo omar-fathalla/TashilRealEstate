@@ -188,13 +188,10 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           countryCode: _countryCode,
         );
         if (verification.isVerified && verification.formattedAddress.isNotEmpty) {
+          // TAQ-295: the geocoded address is used for matching only; the owner's own text stays in
+          // the field and on the result card (the geocoder answers in Arabic).
           resolvedAddress = verification.formattedAddress;
-          if (mounted) {
-            setState(() {
-              _cityController.text = resolvedAddress;
-              _cityOrArea = resolvedAddress;
-            });
-          }
+          if (mounted) setState(() => _cityOrArea = rawInput);
         }
       } catch (_) {}
 
@@ -1166,7 +1163,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        res.verifiedAddress ?? _cityOrArea,
+                        ValuationText.inLanguage(res.verifiedAddress ?? '', LocaleController.languageCode,
+                            fallback: _cityOrArea),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -1317,7 +1315,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      loc.tr('valuationIndicativeNotice'),
+                      loc.tr(res.isOfflineEstimate ? 'valuationOfflineNotice' : 'valuationIndicativeNotice'),
                       style: TextStyle(fontSize: 12, height: 1.4, color: colorScheme.onSurfaceVariant),
                     ),
                   ),

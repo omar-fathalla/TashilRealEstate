@@ -263,7 +263,9 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     // Base rates per square meter for Egypt & UAE prime zones
     double baseRatePerSqm = countryCode == 'AE' ? 110.0 : 120.0;
 
-    final lower = displayLoc.toLowerCase();
+    // TAQ-295: match the area on the stored address and the owner's text in every language, so the
+    // same input gives the same offline number in AR and EN.
+    final lower = '$rawLoc $cityOrArea'.toLowerCase();
     if (lower.contains('zayed') || lower.contains('زايد')) baseRatePerSqm = 140.0;
     if (lower.contains('tagamoa') || lower.contains('تجمع') || lower.contains('cairo')) baseRatePerSqm = 150.0;
     if (lower.contains('coast') || lower.contains('ساحل')) baseRatePerSqm = 220.0;
@@ -289,19 +291,19 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     List<String> tips;
 
     if (langCode == 'en') {
-      marketAnalysis = 'Indicative estimate for $displayLoc from the area\'s average price per m² and the unit\'s specs, not from live listings.';
+      marketAnalysis = 'Rough offline estimate for $displayLoc from a fixed rent-per-sqm table built into the app and the unit\'s specs. It is not market data and not from live listings.';
       tips = [
         'Furnishing with modern hotel-standard furniture can increase monthly rent by 30%.',
         'Offering semi-annual payments attracts long-term verified expat tenants.',
       ];
     } else if (langCode == 'hi') {
-      marketAnalysis = '$displayLoc के लिए सांकेतिक अनुमान: क्षेत्र के औसत प्रति m² मूल्य और यूनिट विवरण पर आधारित, लाइव लिस्टिंग पर नहीं।';
+      marketAnalysis = '$displayLoc के लिए मोटा ऑफ़लाइन अनुमान: ऐप में बनी प्रति वर्ग मीटर किराये की तय तालिका और यूनिट विवरण से। यह बाज़ार डेटा नहीं है और लाइव लिस्टिंग पर आधारित नहीं है।';
       tips = [
         'होटल-मानक फर्नीचर से मासिक किराया 30% तक बढ़ सकता है।',
         'अर्ध-वार्षिक भुगतान से दीर्घकालिक किरायेदार आकर्षित होते हैं।',
       ];
     } else {
-      marketAnalysis = 'تقدير استرشادي لـ $displayLoc محسوب من متوسط سعر المتر في المنطقة ومواصفات الوحدة، وليس من إعلانات فعلية.';
+      marketAnalysis = 'تقدير تقريبي دون اتصال لـ $displayLoc من جدول ثابت لسعر المتر مضمَّن في التطبيق ومن مواصفات الوحدة. ليس بيانات سوق ولا من إعلانات فعلية.';
       tips = [
         'تجهيز الوحدة بفرش فندقي حديث يرفع القيمة الإيجارية بنسبة تصل إلى 30%.',
         'توفير نظام الدفع نصف السنوي يجذب المستأجرين الأكثر التزاماً واستقراراً.',
@@ -328,6 +330,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       currency: currency,
       countryCode: countryCode,
       isGrounded: false,
+      isOfflineEstimate: true,
       verifiedAddress: displayLoc,
       groundingSources: const [],
       searchQueries: searchQueries,
