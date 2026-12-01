@@ -198,3 +198,66 @@ class ListingPhotoUploadException implements Exception {
   @override
   String toString() => 'ListingPhotoUploadException($failed of $total photos failed)';
 }
+
+/// TAQ-299: a listing write did not reach the server in time (device offline). The write stays
+/// queued in Firestore and syncs later; the listing stays hidden until a later save succeeds.
+class ListingSaveOfflineException implements Exception {
+  const ListingSaveOfflineException();
+
+  @override
+  String toString() => 'ListingSaveOfflineException(no connection)';
+}
+
+/// TAQ-299: listing writes that never leave the owner waiting on a lost connection. A Firestore
+/// write future completes only when the server acknowledges it, so offline it would wait until
+/// the network returns.
+class OfflineSafeListingWrites {
+  OfflineSafeListingWrites._();
+
+  /// How long a pre-upload write may wait for the server before the owner is told.
+  static Duration offlineTimeout = const Duration(seconds: 20);
+
+  /// Waits for [write] up to [offlineTimeout]. On timeout the write stays queued and, unless the
+  /// listing was already public before this save, [hide] queues isPublished false after it, so
+  /// the queued write landing after reconnect never makes the listing visible.
+  static Future<void> writeOrHide({
+    required Future<void> write,
+    required bool wasPublic,
+    required Future<void> Function() hide,
+  }) async {
+    try {
+      await write.timeout(offlineTimeout);
+    } on TimeoutException {
+      unawaited(write.then((_) {}, onError: (Object e) => debugPrint('[TAQ-299] queued write failed: $e')));
+      if (!wasPublic) {
+        unawaited(hide().then((_) {}, onError: (Object e) => debugPrint('[TAQ-299] queued hide failed: $e')));
+      }
+      debugPrint('[TAQ-299] listing write offline; queued, listing kept hidden=${!wasPublic}');
+      throw const ListingSaveOfflineException();
+    }
+  }
+
+  /// After the photo uploads: [data] is the photo update. When any photo failed it is queued
+  /// without waiting (it never sets isPublished) and [ListingPhotoUploadException] is thrown at
+  /// once; when all uploaded the update is awaited (the device is online).
+  static Future<void> finishPhotos({
+    required Future<void> Function(Map<String, dynamic> data) update,
+    required List<String> uploaded,
+    required int total,
+    required bool publish,
+    required Object serverTimestamp,
+  }) async {
+    final failed = uploaded.where(ListingPhotoUploader.isLocalFile).length;
+    final data = <String, dynamic>{
+      'imageUrls': uploaded,
+      'image': uploaded.first,
+      if (failed == 0) 'isPublished': publish,
+      'updated_at': serverTimestamp,
+    };
+    if (failed > 0) {
+      unawaited(update(data).then((_) {}, onError: (Object e) => debugPrint('[TAQ-299] queued photo update failed: $e')));
+      throw ListingPhotoUploadException(failed: failed, total: total);
+    }
+    await update(data);
+  }
+}
