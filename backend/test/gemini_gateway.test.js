@@ -814,3 +814,85 @@ test("TAQ-322: quota logs never carry the visitor IP", async () => {
   }
   assert.ok(!lines.join("\n").includes("203.0.113.7"));
 });
+
+// --- TAQ-334: client idempotency key ---
+
+const RUN_KEY = "run-0123456789abcdef";
+
+function runKey(requestId, { uid = "owner-1", ip = "203.0.113.50", feature = VALUATION, request = textRequest() } = {}) {
+  return fns.geminiGenerate.run({
+    data: { feature, request, requestId },
+    auth: uid ? { uid, token: { uid } } : undefined,
+    rawRequest: { headers: { "x-forwarded-for": `198.51.100.99, ${ip}` }, ip: "198.51.100.99", socket: { remoteAddress: ip } },
+  });
+}
+
+test("TAQ-334: a repeated key within 10 minutes gets the stored answer and is counted once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 0, 0);
+  const first = await runKey(RUN_KEY);
+  const again = await runKey(RUN_KEY);
+  assert.deepEqual(again, first);
+  assert.equal(calls.length, 1, "Gemini answered once");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  await runKey("run-fedcba9876543210");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 13, "a new key is a new valuation");
+  await runKey(RUN_KEY, { uid: "tenant-1" });
+  assert.equal((await status({ uid: "tenant-1" })).remaining, 14, "the key is scoped to the caller");
+  assert.equal(calls.length, 3);
+});
+
+test("TAQ-334: a call without a 200 is refunded and leaves no stored key; the retry counts once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 5, 0);
+  reply = geminiReply(500, { error: { message: "boom" } });
+  await expectCode(runKey(RUN_KEY), "unavailable");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 15, "refunded on the server");
+  assert.equal((await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).size, 0);
+  reply = geminiReply(200, OK_PAYLOAD);
+  await runKey(RUN_KEY);
+  await runKey(RUN_KEY);
+  assert.equal(calls.length, 2, "the failed call and one answered retry");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-1").get()).data();
+  assert.deepEqual(doc.valuationHolds, {}, "no hold is left open");
+});
+
+test("TAQ-334: two calls with one key at the same time reach Gemini once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 10, 0);
+  const pollMs = gw.deps.pollMs;
+  gw.deps.pollMs = 20;
+  try {
+    const inner = geminiReply(200, OK_PAYLOAD);
+    reply = (url, init) => new Promise((resolve) => setTimeout(() => resolve(inner(url, init)), 150));
+    const [a, b] = await Promise.all([runKey(RUN_KEY), runKey(RUN_KEY)]);
+    assert.deepEqual(a, b);
+    assert.equal(calls.length, 1);
+    assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  } finally {
+    gw.deps.pollMs = pollMs;
+  }
+});
+
+test("TAQ-334: after 10 minutes the same key is a new valuation", async () => {
+  const t0 = Date.UTC(2026, 11, 1, 15, 20, 0);
+  gw.deps.now = () => t0;
+  await runKey(RUN_KEY);
+  gw.deps.now = () => t0 + gw.IDEMPOTENCY_TTL_MS + 1000;
+  await runKey(RUN_KEY);
+  assert.equal(calls.length, 2);
+  assert.equal((await status({ uid: "owner-1" })).remaining, 13);
+});
+
+test("TAQ-334: stored keys are hashed per caller; other features and bad keys are not deduplicated", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 30, 0);
+  await runKey(RUN_KEY, { uid: null, ip: "203.0.113.51" });
+  for (const d of (await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).docs) {
+    assert.doesNotMatch(d.id, /run-0123|203\.0\.113/);
+    assert.deepEqual(Object.keys(d.data()).sort(), ["createdAtMs", "expiresAt", "feature", "responseJson", "state"]);
+  }
+  await runKey(RUN_KEY, { feature: "semantic_search" });
+  await runKey(RUN_KEY, { feature: "semantic_search" });
+  await runKey("short", { uid: "owner-9" });
+  await runKey("short", { uid: "owner-9" });
+  assert.equal(calls.length, 5);
+  assert.equal((await status({ uid: "owner-9" })).remaining, 13);
+});

@@ -21,6 +21,13 @@ const MAX_THINKING_BUDGET = 24576;
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 const RATE_LIMIT_COLLECTION = "AiRateLimits";
+// TAQ-334: a run's client idempotency key. A repeated key from the same caller within 10 minutes
+// gets the stored answer back without counting again. Server-only; clients can't read it (no rule
+// matches this collection). Only valuation answers are stored.
+const IDEMPOTENCY_COLLECTION = "AiIdempotency";
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+const IDEMPOTENT_FEATURES = new Set(["valuation"]);
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 const DEFAULT_MODEL = "gemini-3.5-flash";
 const ALLOWED_MODELS = new Set([
@@ -112,6 +119,9 @@ const UPSTREAM_TIMEOUT_MS = 45000;
 const deps = {
   fetch: (...args) => fetch(...args),
   now: () => Date.now(),
+  // TAQ-334: how a repeated key waits for the first call's answer (40 x 500 ms).
+  pollMs: 500,
+  pollTries: 40,
 };
 
 function invalid(message) {
@@ -417,7 +427,14 @@ function openHolds(data, field, day) {
   return kept;
 }
 
-async function consumeQuota({ uid, ip, secret, feature }) {
+/** TAQ-334: the caller-scoped store for a run key; the doc id never holds the raw key. */
+function idempotencyRef(db, quotaDocId, feature, requestId) {
+  if (!IDEMPOTENT_FEATURES.has(feature) || typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId)) return null;
+  const id = crypto.createHash("sha256").update(`${quotaDocId}|${feature}|${requestId}`).digest("hex");
+  return db.collection(IDEMPOTENCY_COLLECTION).doc(id);
+}
+
+async function consumeQuota({ uid, ip, secret, feature, requestId }) {
   const db = getFirestore();
   const now = deps.now();
   const minute = Math.floor(now / 60000);
@@ -428,11 +445,26 @@ async function consumeQuota({ uid, ip, secret, feature }) {
   const expiresAt = Timestamp.fromMillis(now + 2 * 24 * 60 * 60 * 1000);
   const featureMax = featureLimit(feature, uid);
   const holdId = featureMax === null ? null : crypto.randomBytes(12).toString("hex");
+  const idemRef = idempotencyRef(db, ref.id, feature, requestId);
   let quota = null;
+  let replay = null;
+  let pending = false;
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const globalSnap = globalRef ? await tx.get(globalRef) : null;
+    const idemSnap = idemRef ? await tx.get(idemRef) : null;
+    replay = null;
+    pending = false;
+    // TAQ-334: the same key again within 10 minutes: hand back the stored answer, count nothing.
+    if (idemSnap && idemSnap.exists) {
+      const stored = idemSnap.data();
+      if (now - Number(stored.createdAtMs || 0) < IDEMPOTENCY_TTL_MS) {
+        if (stored.state === "done" && typeof stored.responseJson === "string") replay = JSON.parse(stored.responseJson);
+        else pending = true;
+        return;
+      }
+    }
     const data = snap.exists ? snap.data() : null;
     const minuteCount = windowCount(data, "minute", "minuteCount", minute);
     const dayCount = windowCount(data, "day", "dayCount", day);
@@ -480,8 +512,42 @@ async function consumeQuota({ uid, ip, secret, feature }) {
       updatedAt: FieldValue.serverTimestamp(),
       expiresAt,
     });
+    if (idemRef) {
+      tx.set(idemRef, { state: "pending", feature, createdAtMs: now, expiresAt: Timestamp.fromMillis(now + IDEMPOTENCY_TTL_MS) });
+    }
   });
-  return { ref, feature, holdId, quota };
+  if (replay || pending) return { ref, feature, holdId: null, quota: null, idemRef, replay, pending };
+  return { ref, feature, holdId, quota, idemRef, replay: null, pending: false };
+}
+
+/** TAQ-334: a repeated key while the first call is still running waits for its stored answer. */
+async function waitForStored(idemRef) {
+  for (let i = 0; i < deps.pollTries; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, deps.pollMs));
+    const snap = await idemRef.get();
+    if (!snap.exists) return null;
+    const stored = snap.data();
+    if (stored.state === "done" && typeof stored.responseJson === "string") return JSON.parse(stored.responseJson);
+  }
+  return null;
+}
+
+async function storeAnswer(hold, response) {
+  if (!hold || !hold.idemRef) return;
+  try {
+    await hold.idemRef.update({ state: "done", responseJson: JSON.stringify(response) });
+  } catch (error) {
+    logger.warn("geminiGenerate answer store failed", { feature: hold.feature });
+  }
+}
+
+async function forgetKey(hold) {
+  if (!hold || !hold.idemRef) return;
+  try {
+    await hold.idemRef.delete();
+  } catch (error) {
+    logger.warn("geminiGenerate key cleanup failed", { feature: hold.feature });
+  }
 }
 
 /**
@@ -490,12 +556,15 @@ async function consumeQuota({ uid, ip, secret, feature }) {
  * call changes nothing. A hold from an earlier UTC day is dropped without touching today's count.
  */
 async function releaseHold(hold) {
-  if (!hold || !hold.holdId) return false;
+  if (!hold || (!hold.holdId && !hold.idemRef)) return false;
   const field = `${hold.feature}Holds`;
   try {
     return await getFirestore().runTransaction(async (tx) => {
       const snap = await tx.get(hold.ref);
       const data = snap.exists ? snap.data() : null;
+      // TAQ-334: a call without a 200 leaves no stored key, so the same key can run again.
+      if (hold.idemRef) tx.delete(hold.idemRef);
+      if (!hold.holdId) return false;
       const holds = data && isPlainObject(data[field]) ? data[field] : {};
       const holdDay = holds[hold.holdId];
       if (!holdDay) return false;
@@ -571,7 +640,19 @@ async function handleGeminiGenerate(request) {
   if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
 
   const address = uid ? null : clientAddress(request.rawRequest);
-  const hold = await consumeQuota({ uid, ip: address ? address.ip : null, secret: key, feature });
+  const hold = await consumeQuota({ uid, ip: address ? address.ip : null, secret: key, feature, requestId: data.requestId });
+  if (hold.replay) {
+    logger.info("geminiGenerate returned a stored answer for a repeated key", { feature });
+    return hold.replay;
+  }
+  if (hold.pending) {
+    const stored = await waitForStored(hold.idemRef);
+    if (stored) {
+      logger.info("geminiGenerate returned a stored answer for a repeated key", { feature });
+      return stored;
+    }
+    throw new HttpsError("unavailable", "The AI service is still answering this request. Try again shortly.", { retry: "pending" });
+  }
 
   const started = deps.now();
   let result;
@@ -602,6 +683,7 @@ async function handleGeminiGenerate(request) {
       throw new HttpsError("unavailable", "The AI service is unavailable.");
     }
     logger.warn("geminiGenerate upstream error", logEntry);
+    if (result.ok) await forgetKey(hold);
     throw upstreamError(result.ok ? 502 : result.status);
   }
   logger.info("geminiGenerate", logEntry);
@@ -609,7 +691,9 @@ async function handleGeminiGenerate(request) {
   const { candidates, promptFeedback, usageMetadata, modelVersion } = result.payload;
   const response = { candidates: candidates || [], promptFeedback, usageMetadata, modelVersion };
   if (hold.quota) response.quota = hold.quota;
-  return response;
+  const plain = JSON.parse(JSON.stringify(response));
+  await storeAnswer(hold, plain);
+  return plain;
 }
 
 /**
@@ -660,6 +744,8 @@ module.exports = {
     LIMITS,
     FEATURE_DAILY_LIMITS,
     releaseHold,
+    IDEMPOTENCY_COLLECTION,
+    IDEMPOTENCY_TTL_MS,
     utcDay,
     nextUtcMidnight,
     CAPS,

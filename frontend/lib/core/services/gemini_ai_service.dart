@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
@@ -17,6 +22,55 @@ class GeminiAiService {
   static final GeminiAiService _instance = GeminiAiService._internal();
   factory GeminiAiService() => _instance;
   GeminiAiService._internal();
+
+  /// TAQ-334: how long one valuation waits for the server. Dev logs: valuation p95 10.4 s,
+  /// max 17.2 s (n=31), so 20 s leaves headroom and the offline fallback comes quickly.
+  @visibleForTesting
+  static Duration valuationTimeout = const Duration(seconds: 20);
+
+  static const Duration _keyReuseWindow = Duration(minutes: 9);
+  _PendingValuation? _pending;
+
+  @visibleForTesting
+  void resetPendingForTesting() => _pending = null;
+
+  static String _newRunKey() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+    final random = Random.secure();
+    return List.generate(24, (_) => chars[random.nextInt(chars.length)]).join();
+  }
+
+  /// TAQ-334: sends one valuation with a run key. A fast failure (dead connection) is retried
+  /// once with the same key inside the same time budget. When no server answer arrives, the key
+  /// is kept so asking the same valuation again (e.g. after reconnecting) gets the stored answer
+  /// back from the server instead of a second count.
+  Future<http.Response> _sendValuation(Map<String, dynamic> request) async {
+    final fingerprint = jsonEncode(request);
+    final now = DateTime.now();
+    final pending = _pending;
+    final reuse = pending != null && pending.fingerprint == fingerprint && now.difference(pending.startedAt) < _keyReuseWindow;
+    final run = reuse ? pending : _PendingValuation(_newRunKey(), fingerprint, now);
+    _pending = run;
+    final watch = Stopwatch()..start();
+    var response = await GeminiGateway.generate(
+      feature: GeminiFeature.valuation,
+      request: request,
+      requestId: run.key,
+      timeout: valuationTimeout,
+    );
+    final left = valuationTimeout - watch.elapsed - const Duration(seconds: 1);
+    if (response.statusCode == 503 && watch.elapsed < const Duration(seconds: 5) && left > const Duration(seconds: 3)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      response = await GeminiGateway.generate(
+        feature: GeminiFeature.valuation,
+        request: request,
+        requestId: run.key,
+        timeout: left,
+      );
+    }
+    if (response.statusCode != 503 && response.statusCode != 504) _pending = null;
+    return response;
+  }
 
   /// Performs a smart AI valuation for a real estate unit
   Future<SmartValuationModel> estimateRentalValue({
@@ -152,9 +206,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     Map<String, dynamic>? quotaRefusal;
     var reachedServer = false;
     try {
-      final response = await GeminiGateway.generate(
-        feature: GeminiFeature.valuation,
-        request: {
+      final request = <String, dynamic>{
           'contents': [
             {
               'parts': [
@@ -172,12 +224,12 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
             'maxOutputTokens': 1500,
             'responseMimeType': 'application/json',
           }
-        },
-      );
+      };
+      final response = await _sendValuation(request);
 
       reachedServer = true;
       // TAQ-330: 503/504 mean no server answer (offline or timed out): the count is last known.
-      if (response.statusCode == 503 || response.statusCode == 504) quota.markOffline();
+      if (response.statusCode == 503 || response.statusCode == 504) _noServerAnswer(quota);
       if (response.statusCode == 429) quotaRefusal = _valuationQuotaRefusal(response.body);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -215,7 +267,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     } catch (e) {
       // If network fails or API is temporarily blocked, gracefully use statistical fallback
       // TAQ-330: no answer from the server: the shown count becomes the last known one.
-      if (!reachedServer) quota.markOffline();
+      if (!reachedServer) _noServerAnswer(quota);
     }
 
     // TAQ-322: the server refused because today's allowance is used up: say so, no estimate.
@@ -241,6 +293,13 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
   }
 
   /// The details of a 429 that means "today's valuation allowance is used up" (not a busy AI).
+  // TAQ-334: no answer reached the app: the count is last known now, and is asked for again at
+  // once so it turns live (with the server's true number) as soon as the connection is back.
+  static void _noServerAnswer(ValuationQuota quota) {
+    quota.markOffline();
+    unawaited(quota.refresh());
+  }
+
   static Map<String, dynamic>? _valuationQuotaRefusal(String body) {
     try {
       final data = jsonDecode(body);
@@ -357,4 +416,11 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     );
   }
 
+}
+
+class _PendingValuation {
+  _PendingValuation(this.key, this.fingerprint, this.startedAt);
+  final String key;
+  final String fingerprint;
+  final DateTime startedAt;
 }
