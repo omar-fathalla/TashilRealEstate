@@ -79,21 +79,30 @@ class ValuationQuota {
   String? _stateOwner;
   String? _stateDay;
 
+  // TAQ-328: bumped by every refresh and by logout, so a status answer that arrives after the
+  // account changed (or after a newer refresh) is dropped instead of shown to the wrong account.
+  int _generation = 0;
+
+  bool _stillCurrent(int generation, String owner) => generation == _generation && _owner() == owner;
+
   /// Called when the valuation dialog opens: asks the server for the caller's own count, and
   /// falls back to today's cached value for this account when the server can't be reached.
   Future<void> refresh() async {
     final owner = _owner();
     final day = utcDay(clock());
+    final generation = ++_generation;
     _ensureCurrent(owner, day);
     try {
       final data = await _fetchStatus();
+      if (!_stillCurrent(generation, owner)) return;
       if (data is Map && _apply(data, owner: owner, day: day)) return;
     } catch (_) {
       // Offline or not reachable: keep the last server value below.
     }
+    if (!_stillCurrent(generation, owner)) return;
     if (state.value.remaining != null && _stateOwner == owner && _stateDay == day) return;
     final cached = await _readCache(owner, day);
-    if (cached != null && _owner() == owner) {
+    if (cached != null && _stillCurrent(generation, owner)) {
       _set(owner, day, ValuationQuotaState(limit: cached.limit, remaining: cached.remaining));
     }
   }
@@ -120,6 +129,7 @@ class ValuationQuota {
 
   /// Logout: forget the shown count and the device cache.
   static Future<void> clearCache() async {
+    instance._generation++;
     instance._stateOwner = null;
     instance._stateDay = null;
     instance.state.value = const ValuationQuotaState(limit: visitorLimit);
@@ -131,6 +141,7 @@ class ValuationQuota {
 
   @visibleForTesting
   void resetForTesting() {
+    _generation++;
     _stateOwner = null;
     _stateDay = null;
     state.value = const ValuationQuotaState(limit: visitorLimit);

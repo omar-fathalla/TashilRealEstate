@@ -12,6 +12,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'valuationQuotaUnknown': 'التقييمات المتبقية اليوم: غير معروفة',
       'valuationQuotaLastKnown': '(آخر قيمة معروفة)',
       'listingSaveOfflineError': 'لا يوجد اتصال بالإنترنت، لذلك يبقى الإعلان مخفياً. اتصل بالإنترنت ثم اضغط نشر مرة أخرى.',
       'valuationOfflineNotice': 'تقدير تقريبي دون اتصال من جدول ثابت لسعر المتر مضمَّن في التطبيق (حسب المنطقة والفرش والتشطيب). ليس بيانات سوق ولا مبنياً على إعلانات فعلية ولا يُعد تقييماً معتمداً، وقد يختلف كثيراً عن تقدير الذكاء الاصطناعي عبر الإنترنت.',
@@ -2507,6 +2508,7 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'valuationQuotaUnknown': 'Valuations left today: unknown',
       'valuationQuotaLastKnown': '(last known)',
       'listingSaveOfflineError': 'No internet connection, so the listing stays hidden. Reconnect, then tap Publish again.',
       'valuationOfflineNotice': 'Rough offline estimate from a fixed rent-per-sqm table built into the app (by area, furnishing and finishing). It is not market data, not based on live listings and not a certified valuation, and it can differ a lot from the online AI estimate.',
@@ -5002,6 +5004,7 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'valuationQuotaUnknown': 'आज शेष मूल्यांकन: अज्ञात',
       'valuationQuotaLastKnown': '(अंतिम ज्ञात)',
       'listingSaveOfflineError': 'इंटरनेट कनेक्शन नहीं है, इसलिए लिस्टिंग छिपी रहेगी। फिर से कनेक्ट करें, फिर दोबारा प्रकाशित करें दबाएँ।',
       'valuationOfflineNotice': 'ऐप में बनी प्रति वर्ग मीटर किराये की तय तालिका (क्षेत्र, फर्निशिंग और फिनिशिंग के अनुसार) से मोटा ऑफ़लाइन अनुमान। यह बाज़ार डेटा नहीं है, लाइव लिस्टिंग पर आधारित नहीं है, प्रमाणित मूल्यांकन नहीं है, और ऑनलाइन AI अनुमान से काफ़ी अलग हो सकता है।',

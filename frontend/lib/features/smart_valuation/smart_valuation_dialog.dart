@@ -391,8 +391,12 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
       builder: (context, quota, _) {
         final hasQuota = !quota.exhausted;
         final remaining = quota.remaining;
-        final count = remaining == null ? '–' : '$remaining';
+        // TAQ-328: the number is always the server's (live or today's last known); with neither,
+        // the pill says "unknown" rather than inventing 0 or the limit.
         final lastKnown = remaining != null && !quota.live ? ' ${loc.tr('valuationQuotaLastKnown')}' : '';
+        final label = remaining == null
+            ? loc.tr('valuationQuotaUnknown')
+            : '$remaining ${loc.tr('evaluationsLeftToday')}$lastKnown';
         return Container(
           key: const ValueKey('valuationQuotaPill'),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -420,7 +424,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
               ),
               const SizedBox(width: 4),
               Text(
-                '$count ${loc.tr('evaluationsLeftToday')}$lastKnown',
+                label,
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
