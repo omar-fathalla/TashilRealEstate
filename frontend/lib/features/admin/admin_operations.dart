@@ -6,8 +6,8 @@ import 'package:tashil_real_estate/features/portfolio/models/portfolio_models.da
 /// Optional, like the other "source" interfaces: a data source without it shows no such tabs. Every
 /// write here is one firestore.rules already allow: platform staff read every Maintenance request
 /// and an Admin may change only `status`, `escalated`, `resolution_note` and `updated_at`. Leases are
-/// readable by SuperAdmin only (an Admin never sees lease data, by design), so the contracts tab is
-/// read-only and offered only when [canReadContracts] says so.
+/// readable by platform staff, Admin included since TAQ-345, but only SuperAdmin and the parties
+/// write them, so the contracts tab is read-only and offered when [canReadContracts] says so.
 abstract class AdminOperationsSource {
   Stream<List<MaintenanceTicket>> watchMaintenance();
 
@@ -17,7 +17,7 @@ abstract class AdminOperationsSource {
   /// Closes an escalated request: status `resolved`, with an optional note the parties see.
   Future<void> resolveMaintenance(String id, {String note = ''});
 
-  /// Whether the signed-in account may read leases (SuperAdmin only).
+  /// Whether the signed-in account may read leases (Admin or SuperAdmin, TAQ-345).
   Future<bool> canReadContracts();
 
   Stream<List<PortfolioLease>> watchContracts();

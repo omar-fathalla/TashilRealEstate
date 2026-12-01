@@ -20,7 +20,7 @@ import 'package:tashil_real_estate/features/auth/widgets/second_factor_dialogs.d
 enum _AdminView { listings, users, agencies, maintenance, contracts }
 
 /// Workspace for the platform Admin role (`/admin`): moderate listings, read users and agencies,
-/// and (TAQ-320) follow maintenance requests and, for SuperAdmin, contracts. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
+/// and (TAQ-320/345) follow maintenance requests and read contracts. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
 /// settings or lease data. The server enforces the same limits (firestore.rules,
 /// `listUsersForAdmin`), so hiding a control here is never the only protection.
 class AdminDashboard extends StatefulWidget {

@@ -47,7 +47,7 @@ class FirebaseAdminOperationsSource implements AdminOperationsSource {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return false;
     final claims = (await user.getIdTokenResult()).claims ?? const {};
-    return claims['role'] == 'SuperAdmin';
+    return claims['role'] == 'SuperAdmin' || claims['role'] == 'Admin'; // TAQ-345
   }
 
   @override
