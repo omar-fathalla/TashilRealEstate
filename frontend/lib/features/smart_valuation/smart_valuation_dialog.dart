@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'valuation_text.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -31,6 +32,9 @@ import 'package:tashil_real_estate/features/smart_valuation/widgets/district_loc
 /// - Tashil Cards Suite (TashilCard.outlined & TashilCard.filled for metrics & comps)
 /// - Trilingual parity (Arabic RTL, English LTR, Hindi LTR) with zero language mixing.
 class SmartValuationDialog extends StatefulWidget {
+  /// TAQ-330: how often the open dialog re-checks the server count.
+  static const Duration quotaRecheckInterval = Duration(seconds: 20);
+
   final String? initialCity;
   final int? initialArea;
 
@@ -155,10 +159,16 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
     // TAQ-322: the counter shows the server's count for whoever is signed in (or the visitor's
     // IP bucket); offline it shows today's last server value, marked as such.
     ValuationQuota.instance.refresh();
+    // TAQ-330: re-check while the dialog is open, so losing (or regaining) the connection
+    // turns the "(last known)" marker on (or off). The status call is a read-only callable.
+    _quotaRecheck = Timer.periodic(SmartValuationDialog.quotaRecheckInterval, (_) => ValuationQuota.instance.refresh());
   }
+
+  Timer? _quotaRecheck;
 
   @override
   void dispose() {
+    _quotaRecheck?.cancel();
     _cityController.dispose();
     _areaController.dispose();
     super.dispose();

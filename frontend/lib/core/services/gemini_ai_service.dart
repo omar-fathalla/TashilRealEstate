@@ -150,6 +150,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
 ''';
 
     Map<String, dynamic>? quotaRefusal;
+    var reachedServer = false;
     try {
       final response = await GeminiGateway.generate(
         feature: GeminiFeature.valuation,
@@ -174,6 +175,9 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
         },
       );
 
+      reachedServer = true;
+      // TAQ-330: 503/504 mean no server answer (offline or timed out): the count is last known.
+      if (response.statusCode == 503 || response.statusCode == 504) quota.markOffline();
       if (response.statusCode == 429) quotaRefusal = _valuationQuotaRefusal(response.body);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -210,6 +214,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
       }
     } catch (e) {
       // If network fails or API is temporarily blocked, gracefully use statistical fallback
+      // TAQ-330: no answer from the server: the shown count becomes the last known one.
+      if (!reachedServer) quota.markOffline();
     }
 
     // TAQ-322: the server refused because today's allowance is used up: say so, no estimate.

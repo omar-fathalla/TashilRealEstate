@@ -100,11 +100,23 @@ class ValuationQuota {
       // Offline or not reachable: keep the last server value below.
     }
     if (!_stillCurrent(generation, owner)) return;
+    // TAQ-330: no fresh server answer, so whatever number is shown is now the last known one.
+    _markStale(owner, day);
     if (state.value.remaining != null && _stateOwner == owner && _stateDay == day) return;
     final cached = await _readCache(owner, day);
     if (cached != null && _stillCurrent(generation, owner)) {
       _set(owner, day, ValuationQuotaState(limit: cached.limit, remaining: cached.remaining));
     }
+  }
+
+  /// TAQ-330: a valuation could not reach the server (offline). The number stays, marked as
+  /// last known, until a successful `aiQuotaStatus` makes it live again.
+  void markOffline() => _markStale(_owner(), utcDay(clock()));
+
+  void _markStale(String owner, String day) {
+    final current = state.value;
+    if (_stateOwner != owner || _stateDay != day || !current.live) return;
+    state.value = ValuationQuotaState(limit: current.limit, remaining: current.remaining);
   }
 
   /// The `quota` block a valuation answer carries.
