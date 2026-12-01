@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 
 import '../localization/app_localizations.dart';
+import '../localization/locale_controller.dart';
 import '../services/gemini_gateway.dart';
 
 /// TAQ-296: the one place the app names the AI model. It is the model id the server answered
@@ -21,11 +22,12 @@ class ActiveAiModelText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context);
-    return ValueListenableBuilder<String?>(
-      valueListenable: GeminiGateway.servedModel,
-      builder: (context, served, _) => Text(
-        served ?? loc.tr('serverConfiguredModel'),
+    // TAQ-302: rebuilds on a language change too, so the fallback text never stays in the old
+    // language (the widget is often const, so its parent does not rebuild it).
+    return ListenableBuilder(
+      listenable: Listenable.merge([GeminiGateway.servedModel, LocaleController.currentLocale]),
+      builder: (context, _) => Text(
+        ActiveAiModel.label(AppLocalizations.of(context)),
         style: style,
         maxLines: maxLines,
         overflow: overflow,
