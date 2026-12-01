@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 
@@ -118,12 +119,14 @@ class FirestoreService {
       }, SetOptions(merge: true));
 
       // 1. Save to Owner's Dedicated Private Tree
-      await _db
-          .collection('Users')
-          .doc(ownerId)
-          .collection('properties')
-          .doc(property.id)
-          .set(propData, SetOptions(merge: true));
+      final propertyRef = _db.collection('Users').doc(ownerId).collection('properties').doc(property.id);
+      await propertyRef.set(propData, SetOptions(merge: true));
+
+      // 2. TAQ-283: upload photos that are still files on this device. storage.rules need the
+      // private doc above to exist first. The sync trigger then publishes the download URLs.
+      if (currentUser.uid == ownerId) {
+        await _uploadLocalPhotos(propertyRef, ownerId, property);
+      }
 
       // The public marketplace copy (Properties/{propertyId}) is written only by the
       // syncOwnerPropertyToMarketplace trigger; clients cannot create or edit it.
@@ -132,6 +135,31 @@ class FirestoreService {
     } catch (e) {
       debugPrint('❌ Error saving owner property to Firestore: $e');
       rethrow;
+    }
+  }
+
+  Future<void> _uploadLocalPhotos(
+    DocumentReference<Map<String, dynamic>> propertyRef,
+    String ownerId,
+    ManagedPropertyModel property,
+  ) async {
+    final refs = property.imageUrls.isNotEmpty ? property.imageUrls : [property.image];
+    if (!refs.any(ListingPhotoUploader.isLocalFile)) return;
+    try {
+      final uploaded = await ListingPhotoUploader().uploadLocal(
+        ownerId: ownerId,
+        propertyId: property.id,
+        refs: refs,
+      );
+      if (listEquals(uploaded, refs)) return;
+      await propertyRef.update({
+        'imageUrls': uploaded,
+        'image': uploaded.first,
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      // The listing itself is saved; the photos can be uploaded on the next save.
+      debugPrint('Listing photo upload failed: $e');
     }
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../design_system/loading/tashil_loading_indicator.dart';
+import '../services/media/listing_photo_uploader.dart';
+import '../services/media/local_file_stub.dart' if (dart.library.io) '../services/media/local_file_io.dart';
 
 class ImageUtils {
   static String resolveUrl(String url) {
@@ -33,6 +35,21 @@ class ImageUtils {
     BorderRadius? borderRadius,
   }) {
     final resolvedUrl = resolveUrl(imageUrl);
+    // TAQ-283: a photo still on this device (picked, not yet uploaded) is shown from the file.
+    if (ListingPhotoUploader.isLocalFile(resolvedUrl)) {
+      final local = localFileImage(
+        resolvedUrl.trim(),
+        width: width,
+        height: height,
+        fit: fit,
+        cacheWidth: cacheWidth,
+        cacheHeight: cacheHeight,
+        errorBuilder: (context, error, stackTrace) => _buildErrorPlaceholder(context, width, height),
+      );
+      if (local != null) {
+        return borderRadius != null ? ClipRRect(borderRadius: borderRadius, child: local) : local;
+      }
+    }
     final isAsset = resolvedUrl.startsWith('assets/') || !resolvedUrl.startsWith('http');
     final Widget imageWidget = isAsset
         ? Image.asset(
