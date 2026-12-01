@@ -637,7 +637,8 @@ class _PropertyDetailsDialogState extends State<PropertyDetailsDialog> {
                     size: 40.0,
                     iconSize: 20.0,
                     icon: Icons.mic_none_rounded,
-                    tooltip: loc.tr('talkToVoiceBroker'),
+                    // TAQ-305: the voice broker is simulated.
+                    tooltip: '${loc.tr('talkToVoiceBroker')} · ${loc.tr('demoSimulated')}',
                     onPressed: () => GeminiVoiceBrokerDialog.show(context, widget.property),
                   ),
                   TashilIconButton.tonal(
