@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
 import '../services/listing_content.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
@@ -203,6 +204,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   }
 
   void _applyDraft(FastPropertyDraft draft) {
+    // TAQ-338: an AI fill never blanks a value the user already entered.
+    if (draft.monthlyRent <= 0) draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text) ?? 0;
+    if (draft.areaSqm <= 0) draft.areaSqm = ListingNumbers.count(_areaCtrl.text) ?? 0;
+    if (draft.bedrooms <= 0 && draft.propertyType != 'studio') {
+      draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text) ?? 0;
+    }
+    if (draft.bathrooms <= 0) draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text) ?? 0;
     setState(() {
       _draft = draft;
       _cityCtrl.text = draft.city;
@@ -223,7 +231,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           : '';
 
       _areaCtrl.text = draft.areaSqm > 0 ? draft.areaSqm.toString() : '';
-      _bedroomsCtrl.text = draft.bedrooms > 0 ? draft.bedrooms.toString() : '';
+      _bedroomsCtrl.text = draft.bedrooms > 0 ? draft.bedrooms.toString() : (draft.propertyType == 'studio' ? '0' : '');
       _bathroomsCtrl.text = draft.bathrooms > 0 ? draft.bathrooms.toString() : '';
       _floorCtrl.text = (draft.floor != null && draft.floor! > 0) ? draft.floor!.toString() : '';
 
@@ -338,12 +346,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     _draft.district = _districtCtrl.text.trim();
     _draft.buildingName = _buildingNameCtrl.text.trim();
     _draft.unitNumber = _unitNumberCtrl.text.trim();
-    _draft.monthlyRent = double.tryParse(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
-    _draft.securityDeposit = double.tryParse(_depositCtrl.text.trim());
-    _draft.areaSqm = int.tryParse(_areaCtrl.text.trim()) ?? _draft.areaSqm;
-    _draft.bedrooms = int.tryParse(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
-    _draft.bathrooms = int.tryParse(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
-    _draft.floor = int.tryParse(_floorCtrl.text.trim());
+    _draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
+    _draft.securityDeposit = ListingNumbers.amount(_depositCtrl.text.trim());
+    _draft.areaSqm = ListingNumbers.count(_areaCtrl.text.trim()) ?? _draft.areaSqm;
+    _draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
+    _draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
+    _draft.floor = ListingNumbers.count(_floorCtrl.text.trim());
     _draft.titleAr = _titleArCtrl.text.trim();
     _draft.titleEn = _titleEnCtrl.text.trim();
     _draft.videoTourUrl = _videoTourCtrl.text.trim();
@@ -892,7 +900,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.monthlyRent = double.tryParse(v) ?? _draft.monthlyRent,
+                                onChanged: (v) => _draft.monthlyRent = ListingNumbers.amount(v) ?? _draft.monthlyRent,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -967,7 +975,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.areaSqm = int.tryParse(v) ?? _draft.areaSqm,
+                                onChanged: (v) => _draft.areaSqm = ListingNumbers.count(v) ?? _draft.areaSqm,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -981,7 +989,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.bedrooms = int.tryParse(v) ?? _draft.bedrooms,
+                                onChanged: (v) => _draft.bedrooms = ListingNumbers.count(v) ?? _draft.bedrooms,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -995,7 +1003,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.bathrooms = int.tryParse(v) ?? _draft.bathrooms,
+                                onChanged: (v) => _draft.bathrooms = ListingNumbers.count(v) ?? _draft.bathrooms,
                               ),
                             ),
                           ],
