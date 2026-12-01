@@ -40,11 +40,12 @@ class GeminiAiService {
     return List.generate(24, (_) => chars[random.nextInt(chars.length)]).join();
   }
 
-  /// TAQ-334: sends one valuation with a run key. A fast failure (dead connection) is retried
-  /// once with the same key inside the same time budget. When no server answer arrives, the key
-  /// is kept so asking the same valuation again (e.g. after reconnecting) gets the stored answer
-  /// back from the server instead of a second count.
-  Future<http.Response> _sendValuation(Map<String, dynamic> request) async {
+  /// TAQ-334: sends one valuation with a run key. When no usable answer arrives, the key is kept
+  /// so asking the same valuation again gets the server's stored answer instead of a second count.
+  /// TAQ-342: at most one automatic retry per run (same key, same time budget): after a fast
+  /// failure (dead connection), or when the server refunded an unusable answer (invalid_output).
+  /// The key is dropped only after a usable answer or when today's allowance is used up.
+  Future<http.Response> _sendValuation(Map<String, dynamic> request, String countryCode) async {
     final fingerprint = jsonEncode(request);
     final now = DateTime.now();
     final pending = _pending;
@@ -52,23 +53,27 @@ class GeminiAiService {
     final run = reuse ? pending : _PendingValuation(_newRunKey(), fingerprint, now);
     _pending = run;
     final watch = Stopwatch()..start();
+    final context = <String, Object>{'country': countryCode == 'AE' ? 'AE' : 'EG'};
     var response = await GeminiGateway.generate(
       feature: GeminiFeature.valuation,
       request: request,
       requestId: run.key,
+      context: context,
       timeout: valuationTimeout,
     );
     final left = valuationTimeout - watch.elapsed - const Duration(seconds: 1);
-    if (response.statusCode == 503 && watch.elapsed < const Duration(seconds: 5) && left > const Duration(seconds: 3)) {
+    final fastFailure = response.statusCode == 503 && watch.elapsed < const Duration(seconds: 5);
+    if ((fastFailure || _isInvalidOutput(response)) && left > const Duration(seconds: 3)) {
       await Future<void>.delayed(const Duration(seconds: 1));
       response = await GeminiGateway.generate(
         feature: GeminiFeature.valuation,
         request: request,
         requestId: run.key,
+        context: context,
         timeout: left,
       );
     }
-    if (response.statusCode != 503 && response.statusCode != 504) _pending = null;
+    if (response.statusCode == 429 && _valuationQuotaRefusal(response.body) != null) _pending = null;
     return response;
   }
 
@@ -147,6 +152,7 @@ Many portals (especially in the UAE) list YEARLY rent; divide those by 12 before
 You MUST return a valid JSON object ONLY (no markdown code fences, no extra words) with this exact schema:
 {
   "rentPeriod": "monthly",
+  "currency": "$currency",
   "estimatedRent": <MONTHLY rent in $currency, reasonable for this area and specs based on active market comps>,
   "minRent": <number, 10% lower than estimated>,
   "maxRent": <number, 12% higher than estimated>,
@@ -204,7 +210,6 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
 ''';
 
     Map<String, dynamic>? quotaRefusal;
-    var reachedServer = false;
     try {
       final request = <String, dynamic>{
           'contents': [
@@ -221,23 +226,19 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
           ],
           'generationConfig': {
             'temperature': 0.2,
-            'maxOutputTokens': 1500,
+            'maxOutputTokens': 4096,
             'responseMimeType': 'application/json',
           }
       };
-      final response = await _sendValuation(request);
+      final response = await _sendValuation(request, countryCode);
 
-      reachedServer = true;
-      // TAQ-330: 503/504 mean no server answer (offline or timed out): the count is last known.
-      if (response.statusCode == 503 || response.statusCode == 504) _noServerAnswer(quota);
       if (response.statusCode == 429) quotaRefusal = _valuationQuotaRefusal(response.body);
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        // TAQ-322: the answer carries the server's count after this valuation.
-        quota.applyServerQuota(data is Map ? data['quota'] : null);
-        final candidate = data['candidates']?[0];
-        final rawText = candidate?['content']?['parts']?[0]?['text'];
-        final groundingMeta = candidate?['groundingMetadata'];
+      final data = response.statusCode == 200 ? jsonDecode(response.body) : null;
+      // TAQ-342: parse first; only a usable answer is a counted valuation.
+      final usable = data == null ? null : _usableValuation(data, currency);
+      if (usable != null) {
+        final candidate = data['candidates'][0];
+        final groundingMeta = candidate is Map ? candidate['groundingMetadata'] : null;
 
         List<String> detectedQueries = [];
         if (groundingMeta != null && groundingMeta['webSearchQueries'] is List) {
@@ -247,9 +248,8 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
               .toList();
         }
 
-        if (rawText != null) {
-          final cleanedJson = _cleanJsonString(rawText);
-          final Map<String, dynamic> parsed = Map<String, dynamic>.from(jsonDecode(cleanedJson));
+        {
+          final parsed = usable;
           if (detectedQueries.isNotEmpty) {
             parsed['searchQueries'] = detectedQueries;
           } else if (parsed['searchQueries'] == null || (parsed['searchQueries'] as List).isEmpty) {
@@ -260,14 +260,16 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
           parsed['verifiedAddress'] = parsed['verifiedAddress'] ?? targetAddress;
           parsed['groundingSources'] = parsed['groundingSources'] ?? defaultSources;
 
-          return SmartValuationModel.fromJson(
+          final model = SmartValuationModel.fromJson(
               SmartValuationModel.toMonthly(parsed, countryCode: countryCode, areaSqm: areaSqm), currency, countryCode);
+          // TAQ-322: the answer carries the server's count after this valuation.
+          quota.applyServerQuota(data['quota']);
+          _pending = null;
+          return model;
         }
       }
     } catch (e) {
-      // If network fails or API is temporarily blocked, gracefully use statistical fallback
-      // TAQ-330: no answer from the server: the shown count becomes the last known one.
-      if (!reachedServer) _noServerAnswer(quota);
+      // If network fails or API is temporarily blocked, gracefully use statistical fallback.
     }
 
     // TAQ-322: the server refused because today's allowance is used up: say so, no estimate.
@@ -277,7 +279,9 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     }
 
     // 4. Offline indicative estimate (TAQ-259: labelled as such; no invented comps). Only the
-    // server counts valuations (a 200 from the AI); an offline or failed run is never counted.
+    // server counts valuations (a usable AI answer); an offline or failed run is never counted.
+    // TAQ-330/342: no usable answer: the shown count is last known and is asked for again at once.
+    _noServerAnswer(quota);
     return _generateStatisticalValuation(
       countryCode: countryCode,
       cityOrArea: cityOrArea,
@@ -298,6 +302,46 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
   static void _noServerAnswer(ValuationQuota quota) {
     quota.markOffline();
     unawaited(quota.refresh());
+  }
+
+  /// TAQ-342: the server refunded the run because Gemini's answer could not be used.
+  static bool _isInvalidOutput(http.Response response) {
+    if (response.statusCode != 503) return false;
+    try {
+      final data = jsonDecode(response.body);
+      final details = data is Map && data['error'] is Map ? (data['error'] as Map)['details'] : null;
+      return details is Map && details['reason'] == 'invalid_output';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// TAQ-342: the answer's JSON when it is usable: all non-thought text parts joined, a JSON
+  /// object, a positive monthly estimatedRent and the country's own currency. Otherwise null.
+  Map<String, dynamic>? _usableValuation(Object? data, String currency) {
+    if (data is! Map) return null;
+    final candidates = data['candidates'];
+    if (candidates is! List || candidates.isEmpty || candidates.first is! Map) return null;
+    final content = (candidates.first as Map)['content'];
+    final parts = content is Map ? content['parts'] : null;
+    if (parts is! List) return null;
+    final text = parts
+        .whereType<Map>()
+        .where((part) => part['thought'] != true && part['text'] is String)
+        .map((part) => part['text'] as String)
+        .join();
+    if (text.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(_cleanJsonString(text));
+      if (decoded is! Map) return null;
+      final parsed = Map<String, dynamic>.from(decoded);
+      final rent = parsed['estimatedRent'];
+      if (rent is! num || !rent.isFinite || rent <= 0) return null;
+      if (parsed['currency'] != currency) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Map<String, dynamic>? _valuationQuotaRefusal(String body) {

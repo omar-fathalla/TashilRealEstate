@@ -367,7 +367,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        loc.tr('geminiFlashEngine'),
+                        // TAQ-342: an offline estimate never claims to be Gemini's answer.
+                        loc.tr(_valuationResult?.isOfflineEstimate == true ? 'valuationOfflineEngine' : 'geminiFlashEngine'),
                         style: TextStyle(
                           fontSize: isMobile ? 11 : 12,
                           fontWeight: FontWeight.w600,

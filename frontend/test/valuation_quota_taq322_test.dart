@@ -38,7 +38,7 @@ const _answer = {
       'content': {
         'parts': [
           {
-            'text': '{"estimatedRent": 9000, "minRent": 8000, "maxRent": 10000, "pricePerSqm": 90, '
+            'text': '{"currency": "AED", "estimatedRent": 9000, "minRent": 8000, "maxRent": 10000, "pricePerSqm": 90, '
                 '"confidenceScore": 80, "marketDemand": "high", "marketAnalysis": "x", "comparableUnits": [], '
                 '"optimizationTips": [], "searchQueries": []}'
           }
