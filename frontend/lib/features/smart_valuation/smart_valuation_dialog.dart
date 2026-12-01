@@ -1123,7 +1123,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 0. Verified & Geocoded Address Card
+          // 0. Address as entered (TAQ-259: not a verified address)
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 16),
@@ -1161,8 +1161,6 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                               color: colorScheme.primary,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          const Icon(Icons.check_circle_rounded, color: Colors.green, size: 14),
                         ],
                       ),
                       const SizedBox(height: 3),
@@ -1521,10 +1519,10 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (comp.isVerified) const Icon(Icons.verified_rounded, size: 12, color: Colors.green),
+                                    Icon(Icons.info_outline_rounded, size: 12, color: colorScheme.onSurfaceVariant),
                                     const SizedBox(width: 4),
                                     Text(
-                                      comp.sourcePortal,
+                                      loc.tr('illustrativeCompBadge'),
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w600,
@@ -1538,7 +1536,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${comp.location} • ${comp.areaSqm} م²',
+                            '${comp.location} • ${comp.areaSqm} ${loc.tr('sqm')}',
                             style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 11),
                           ),
                         ],
@@ -1552,28 +1550,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                           '${CurrencyFormatter.formatAmount(comp.rentPrice, langCode: lang)} $currency',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colorScheme.primary),
                         ),
-                        if (comp.sourceUrl != null && comp.sourceUrl!.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          InkWell(
-                            onTap: () => GpsService().openUrl(comp.sourceUrl!),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  loc.tr('viewOriginalListing'),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: colorScheme.secondary,
-                                    decoration: TextDecoration.underline,
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(Icons.open_in_new_rounded, size: 10, color: colorScheme.secondary),
-                              ],
-                            ),
-                          ),
-                        ],
+                        // TAQ-259: illustrative comps have no source listing to open.
                       ],
                     ),
                   ],

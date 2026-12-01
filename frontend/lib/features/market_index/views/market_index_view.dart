@@ -541,17 +541,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                               title,
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: colorScheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                driver.metricBadge,
-                                style: TextStyle(color: colorScheme.onSecondaryContainer, fontWeight: FontWeight.bold, fontSize: 11),
-                              ),
-                            ),
+                            // TAQ-281: unsourced, Arabic-only metric badges are no longer shown.
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -763,7 +753,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       child: Text(
-                        '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/م²',
+                        '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/${AppLocalizations.of(context).tr('sqm')}',
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                       ),
                     ),
@@ -997,7 +987,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                 child: _buildMetricTile(
                   icon: Icons.payments_outlined,
                   label: loc.tr('avgRentPerSqm'),
-                  value: '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/م²',
+                  value: '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/${AppLocalizations.of(context).tr('sqm')}',
                   colorScheme: colorScheme,
                 ),
               ),

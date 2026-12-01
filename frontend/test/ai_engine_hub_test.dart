@@ -145,7 +145,7 @@ void main() {
 
       // Verify Section 5 is present
       expect(find.text('محركات ونماذج الذكاء الاصطناعي'), findsOneWidget);
-      expect(find.text('Gemini 3.8 & 2.5 Active'), findsOneWidget);
+      expect(find.text('ميزات Gemini'), findsOneWidget);
       expect(find.text('فتح مركز إدارة نماذج AI'), findsOneWidget);
     });
 

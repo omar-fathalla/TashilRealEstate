@@ -761,7 +761,7 @@ class AppSettingsDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                'Gemini 3.8 & 2.5 Active',
+                loc.tr('aiFeaturesChip'),
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
