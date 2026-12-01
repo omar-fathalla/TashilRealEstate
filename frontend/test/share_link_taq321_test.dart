@@ -30,10 +30,11 @@ void main() {
       expect(initialLocationFor(Uri.parse('https://tashil.estate/property/prop-1?utm=wa')), '/property/prop-1');
     });
 
-    test('bad ids, other paths and hashes keep the normal start', () {
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/')), '/');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/a/b')), '/');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/%3Cscript%3E')), '/');
+    test('bad ids show "not available"; other paths and hashes keep the normal start', () {
+      // TAQ-339: an empty or malformed share id is not a silent marketplace.
+      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/')), '/property');
+      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/a/b')), '/property');
+      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/%3Cscript%3E')), '/property');
       expect(initialLocationFor(Uri.parse('https://tashil.estate/property/prop-1#/tenant')), '/');
       expect(initialLocationFor(Uri.parse('https://tashil.estate/listing/prop-1')), '/');
       expect(isShareableListingId('x' * 129), isFalse);

@@ -24,6 +24,7 @@ class RouteAccess {
     '/financial-dashboard': null,
     '/privacy': null, // TAQ-239
     '/property/:id': null, // TAQ-321: shared listing links are public
+    '/property': null, // TAQ-339: a malformed share link (shows "not available")
     '/terms': null, // TAQ-239
     '/super-admin': {TrustedRole.superAdmin},
     '/admin': {TrustedRole.admin, TrustedRole.superAdmin},

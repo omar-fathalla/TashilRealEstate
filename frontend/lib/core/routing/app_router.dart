@@ -104,6 +104,12 @@ GoRouter buildAppRouter({
     routes: [
       route('/', (_) => const PublicMarketplaceScreen()),
       // TAQ-321: share links open the listing itself, on top of the marketplace.
+      // TAQ-339: an empty or malformed share link shows "listing not available" over the marketplace.
+      route(unavailableListingRoute, (_) => const PropertyLinkOpener(
+            key: ValueKey('listing-link-unavailable-route'),
+            propertyId: '',
+            child: PublicMarketplaceScreen(),
+          )),
       route('/property/:id', (state) => PropertyLinkOpener(
             key: ValueKey('listing-link-${state.pathParameters['id']}'),
             propertyId: state.pathParameters['id'] ?? '',
