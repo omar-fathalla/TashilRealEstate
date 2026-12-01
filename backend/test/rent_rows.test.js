@@ -130,6 +130,12 @@ test("TAQ-163: the rules let the parties read the row state and nobody write it"
   await assertSucceeds(getDocs(query(collection(as("ownerR"), "RentRowStates"), where("owner_id", "==", "ownerR"))));
   await assertSucceeds(getDocs(query(collection(as("agR", { role: "AgencyAdmin", agency_id: "agR" }), "RentRowStates"), where("agency_id", "==", "agR"))));
   await assertSucceeds(getDocs(collection(as("root", { role: "SuperAdmin" }), "RentRowStates")));
+  // TAQ-298: a platform Admin's own portfolio (owner scope) may list all three collections it
+  // listens to at sign-in; a denial there is not the rules.
+  const admin = as("adminR", { role: "Admin" });
+  for (const name of ["RentRowStates", "Invoices", "Maintenance", "Transactions", "Leases"]) {
+    await assertSucceeds(getDocs(query(collection(admin, name), where("owner_id", "==", "adminR"))));
+  }
   await assertFails(getDoc(doc(as("ownerZ"), "RentRowStates/own1_2026-03")));
   await assertFails(getDoc(doc(as("agX", { role: "AgencyAdmin", agency_id: "agX" }), "RentRowStates/agy1_2026-03")));
   await assertFails(getDoc(doc(as("tenantR", { role: "Tenant" }), "RentRowStates/own1_2026-03")));
