@@ -118,9 +118,11 @@ Only output the raw JSON object without markdown fences.
           final data = jsonDecode(response.body);
           final content = data['candidates']?[0]?['content']?['parts']?[0]?['text'];
           if (content != null) {
-            quotaManager.recordUsage();
+            // TAQ-342: only a usable (parsed) answer uses an AI fill.
             final parsedJson = jsonDecode(content.trim());
-            return _jsonToDraft(parsedJson, countryCode);
+            final draft = _jsonToDraft(parsedJson, countryCode);
+            quotaManager.recordUsage();
+            return draft;
           }
         }
       } catch (e) {
@@ -218,13 +220,15 @@ Do not mix languages inside each field.
           final data = jsonDecode(response.body);
           final content = data['candidates']?[0]?['content']?['parts']?[0]?['text'];
           if (content != null) {
-            quotaManager.recordUsage();
+            // TAQ-342: only a usable (parsed) answer uses an AI fill.
             final parsed = jsonDecode(content.trim());
-            return {
+            final descriptions = <String, String>{
               'ar': parsed['ar'] ?? '',
               'en': parsed['en'] ?? '',
               'hi': parsed['hi'] ?? '',
             };
+            quotaManager.recordUsage();
+            return descriptions;
           }
         }
       } catch (e) {

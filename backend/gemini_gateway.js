@@ -29,6 +29,16 @@ const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
 const IDEMPOTENT_FEATURES = new Set(["valuation"]);
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
+// TAQ-342: a valuation counts only when Gemini's answer is usable: finished normally, the text is a
+// JSON object, its currency is the country's own and the monthly rent is in a sane range. Anything
+// else is refunded on the server and never stored under the run key.
+const VALUATION_MARKETS = {
+  EG: { currency: "EGP", minRent: 1000, maxRent: 2000000 },
+  AE: { currency: "AED", minRent: 1000, maxRent: 1000000 },
+};
+const FINISH_REASONS = new Set(["STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST",
+  "PROHIBITED_CONTENT", "SPII", "MALFORMED_FUNCTION_CALL", "OTHER", "FINISH_REASON_UNSPECIFIED"]);
+
 const DEFAULT_MODEL = "gemini-3.5-flash";
 const ALLOWED_MODELS = new Set([
   "gemini-3.5-flash",
@@ -192,6 +202,63 @@ function applyThinkingBudget(body) {
   const budget = configuredThinkingBudget();
   if (budget === null) return body;
   return { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: budget } } };
+}
+
+/** TAQ-342: the client's country for a valuation (only EG or AE); anything else is "unknown". */
+function valuationCountry(data) {
+  const context = isPlainObject(data.context) ? data.context : {};
+  return Object.prototype.hasOwnProperty.call(VALUATION_MARKETS, context.country) ? context.country : "unknown";
+}
+
+function stripFences(text) {
+  let t = text.trim();
+  if (t.startsWith("```json")) t = t.slice(7);
+  else if (t.startsWith("```")) t = t.slice(3);
+  if (t.endsWith("```")) t = t.slice(0, -3);
+  return t.trim();
+}
+
+/**
+ * TAQ-342: whether a valuation answer is usable, plus sizes and enums for the log. Never returns or
+ * logs any of the answer's text.
+ */
+function checkValuationAnswer(payload, country) {
+  const candidates = isPlainObject(payload) && Array.isArray(payload.candidates) ? payload.candidates : [];
+  const candidate = isPlainObject(candidates[0]) ? candidates[0] : null;
+  const rawReason = candidate && typeof candidate.finishReason === "string" ? candidate.finishReason : "NONE";
+  const finishReason = FINISH_REASONS.has(rawReason) ? rawReason : rawReason === "NONE" ? "NONE" : "OTHER";
+  const parts = candidate && isPlainObject(candidate.content) && Array.isArray(candidate.content.parts) ? candidate.content.parts : [];
+  const text = parts
+    .filter((part) => isPlainObject(part) && part.thought !== true && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("");
+  const usage = isPlainObject(payload && payload.usageMetadata) ? payload.usageMetadata : {};
+  const info = {
+    finishReason,
+    parts: parts.length,
+    answerChars: text.length,
+    outputTokens: Number.isInteger(usage.candidatesTokenCount) ? usage.candidatesTokenCount : null,
+    thoughtsTokens: Number.isInteger(usage.thoughtsTokenCount) ? usage.thoughtsTokenCount : null,
+    country,
+  };
+  const verdict = (reason) => ({ usable: reason === "ok", reason, info });
+  if (!candidate) return verdict("no_candidate");
+  if (finishReason !== "STOP") return verdict("finish_reason");
+  if (!text.trim()) return verdict("no_text");
+  let parsed;
+  try {
+    parsed = JSON.parse(stripFences(text));
+  } catch (error) {
+    return verdict("not_json");
+  }
+  if (!isPlainObject(parsed)) return verdict("not_json");
+  const market = VALUATION_MARKETS[country];
+  if (!market) return verdict("country");
+  if (parsed.currency !== market.currency) return verdict("currency");
+  const rent = parsed.estimatedRent;
+  if (typeof rent !== "number" || !Number.isFinite(rent) || rent <= 0) return verdict("no_rent");
+  if (rent < market.minRent || rent > market.maxRent) return verdict("rent_range");
+  return verdict("ok");
 }
 
 function isModelNotFound(result) {
@@ -653,6 +720,7 @@ async function handleGeminiGenerate(request) {
     }
     throw new HttpsError("unavailable", "The AI service is still answering this request. Try again shortly.", { retry: "pending" });
   }
+  const country = feature === "valuation" ? valuationCountry(data) : null;
 
   const started = deps.now();
   let result;
@@ -663,7 +731,9 @@ async function handleGeminiGenerate(request) {
     throw error;
   }
   // TAQ-322: a 200 from Gemini is a used unit, even if the app has stopped waiting.
-  if (result.status === 200) await settleHold(hold);
+  // TAQ-342: for a valuation only a usable 200 is: anything else is refunded here, once.
+  const check = result.status === 200 && country ? checkValuationAnswer(result.payload, country) : null;
+  if (result.status === 200 && (!check || check.usable)) await settleHold(hold);
   else await releaseHold(hold);
   // Sizes and outcome only. Prompts, files and answers can hold personal data and are never logged.
   const logEntry = {
@@ -687,6 +757,21 @@ async function handleGeminiGenerate(request) {
     throw upstreamError(result.ok ? 502 : result.status);
   }
   logger.info("geminiGenerate", logEntry);
+  if (check) {
+    // TAQ-342: sizes and enums only (no prompt, answer, address, uid or IP).
+    logger.info("geminiGenerate valuation answer", {
+      feature,
+      status: result.status,
+      ms: logEntry.ms,
+      usable: check.usable,
+      reason: check.reason,
+      refunded: !check.usable,
+      ...check.info,
+    });
+    if (!check.usable) {
+      throw new HttpsError("unavailable", "The AI answer could not be used. You were not charged.", { reason: "invalid_output" });
+    }
+  }
 
   const { candidates, promptFeedback, usageMetadata, modelVersion } = result.payload;
   const response = { candidates: candidates || [], promptFeedback, usageMetadata, modelVersion };
@@ -746,6 +831,8 @@ module.exports = {
     releaseHold,
     IDEMPOTENCY_COLLECTION,
     IDEMPOTENCY_TTL_MS,
+    VALUATION_MARKETS,
+    checkValuationAnswer,
     utcDay,
     nextUtcMidnight,
     CAPS,

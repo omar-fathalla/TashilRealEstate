@@ -12,6 +12,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'valuationOfflineEngine': 'تقدير تقريبي دون اتصال، وليس إجابة من Gemini',
       'valuationQuotaUnknown': 'التقييمات المتبقية اليوم: غير معروفة',
       'valuationQuotaLastKnown': '(آخر قيمة معروفة)',
       'listingSaveOfflineError': 'لا يوجد اتصال بالإنترنت، لذلك يبقى الإعلان مخفياً. اتصل بالإنترنت ثم اضغط نشر مرة أخرى.',
@@ -2507,6 +2508,7 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'valuationOfflineEngine': 'Rough offline estimate, not a Gemini answer',
       'valuationQuotaUnknown': 'Valuations left today: unknown',
       'valuationQuotaLastKnown': '(last known)',
       'listingSaveOfflineError': 'No internet connection, so the listing stays hidden. Reconnect, then tap Publish again.',
@@ -5002,6 +5004,7 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'valuationOfflineEngine': 'ऑफ़लाइन मोटा अनुमान, Gemini का उत्तर नहीं',
       'valuationQuotaUnknown': 'आज शेष मूल्यांकन: अज्ञात',
       'valuationQuotaLastKnown': '(अंतिम ज्ञात)',
       'listingSaveOfflineError': 'इंटरनेट कनेक्शन नहीं है, इसलिए लिस्टिंग छिपी रहेगी। फिर से कनेक्ट करें, फिर दोबारा प्रकाशित करें दबाएँ।',

@@ -72,6 +72,7 @@ class GeminiGateway {
     required Map<String, dynamic> request,
     Duration timeout = const Duration(seconds: 55),
     String? requestId,
+    Map<String, Object>? context,
   }) {
     // TAQ-326: no model is sent; the server picks it.
     final payload = <String, dynamic>{
@@ -79,6 +80,8 @@ class GeminiGateway {
       'request': request,
       // TAQ-334: a run's idempotency key; a retry with the same key is answered once.
       if (requestId != null) 'requestId': requestId,
+      // TAQ-342: e.g. the valuation's country, so the server can check the answer's currency.
+      if (context != null) 'context': context,
     };
     final String key;
     try {
