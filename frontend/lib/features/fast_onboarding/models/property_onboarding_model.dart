@@ -98,15 +98,16 @@ class FastPropertyDraft {
     this.paymentFrequency = PaymentFrequency.monthly,
     this.securityDeposit = 50000,
     this.isBillsIncluded = false,
-    this.isNegotiable = true,
+    // TAQ-284: optional specs start blank; nothing is assumed for the owner.
+    this.isNegotiable = false,
 
     // Section 3: Technical Specs
     this.propertyType = 'apartment',
     this.areaSqm = 180,
     this.bedrooms = 3,
     this.bathrooms = 2,
-    this.floor = 3,
-    this.buildingAge = BuildingAge.brandNew,
+    this.floor,
+    this.buildingAge,
     this.hasMaidsRoom = false,
 
     // Section 4: Amenities
@@ -234,12 +235,12 @@ class FastPropertyDraft {
       paymentFrequency: parseFrequency(json['paymentFrequency']),
       securityDeposit: (json['securityDeposit'] as num?)?.toDouble() ?? 50000,
       isBillsIncluded: json['isBillsIncluded'] == true,
-      isNegotiable: json['isNegotiable'] != false,
+      isNegotiable: json['isNegotiable'] == true,
       propertyType: json['propertyType']?.toString() ?? 'apartment',
       areaSqm: (json['areaSqm'] as num?)?.toInt() ?? 180,
       bedrooms: (json['bedrooms'] as num?)?.toInt() ?? 3,
       bathrooms: (json['bathrooms'] as num?)?.toInt() ?? 2,
-      floor: (json['floor'] as num?)?.toInt() ?? 3,
+      floor: (json['floor'] as num?)?.toInt(),
       buildingAge: parseBuildingAge(json['buildingAge']),
       hasMaidsRoom: json['hasMaidsRoom'] == true,
       furnishingStatus: parseFurnishing(json['furnishingStatus']),

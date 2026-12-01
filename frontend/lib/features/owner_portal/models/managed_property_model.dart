@@ -197,6 +197,12 @@ class ManagedPropertyModel {
   final bool? isFurnished;
   final Map<String, List<String>> amenitiesMap;
 
+  /// TAQ-284: optional specs the owner entered, private to the owner's tree. Null means left blank.
+  final int? floor;
+  final String? buildingAge;
+  final double? securityDeposit;
+  final bool? isNegotiable;
+
   const ManagedPropertyModel({
     required this.id,
     required this.countryCode,
@@ -225,6 +231,10 @@ class ManagedPropertyModel {
     this.propertyValue,
     this.isFurnished,
     this.amenitiesMap = const {},
+    this.floor,
+    this.buildingAge,
+    this.securityDeposit,
+    this.isNegotiable,
   });
 
   String getTitle(String lang) => titles[lang] ?? titles['ar'] ?? '';
@@ -274,6 +284,10 @@ class ManagedPropertyModel {
     bool clearPropertyValue = false,
     bool? isFurnished,
     Map<String, List<String>>? amenitiesMap,
+    int? floor,
+    String? buildingAge,
+    double? securityDeposit,
+    bool? isNegotiable,
   }) {
     return ManagedPropertyModel(
       id: id ?? this.id,
@@ -303,6 +317,10 @@ class ManagedPropertyModel {
       propertyValue: clearPropertyValue ? null : (propertyValue ?? this.propertyValue),
       isFurnished: isFurnished ?? this.isFurnished,
       amenitiesMap: amenitiesMap ?? this.amenitiesMap,
+      floor: floor ?? this.floor,
+      buildingAge: buildingAge ?? this.buildingAge,
+      securityDeposit: securityDeposit ?? this.securityDeposit,
+      isNegotiable: isNegotiable ?? this.isNegotiable,
     );
   }
 
@@ -369,7 +387,11 @@ class ManagedPropertyModel {
       buildingName: buildingName,
       unitNumber: unitNumber,
       monthlyRent: pricePerMonth,
-      securityDeposit: pricePerMonth * 2,
+      // TAQ-284: the stored specs, blank when the owner left them blank (no invented deposit).
+      securityDeposit: securityDeposit,
+      floor: floor,
+      buildingAge: BuildingAge.values.where((a) => a.name == buildingAge).firstOrNull,
+      isNegotiable: isNegotiable ?? false,
       areaSqm: areaSqM.toInt(),
       bedrooms: bedrooms,
       bathrooms: bathrooms,
@@ -423,6 +445,11 @@ class ManagedPropertyModel {
       // TAQ-269: sent explicitly, so the marketplace sync never assumes "furnished".
       if (isFurnished != null) 'isFurnished': isFurnished,
       if (amenitiesMap.isNotEmpty) 'amenitiesMap': amenitiesMap,
+      // TAQ-284: written even when blank, so clearing a value in the edit form sticks.
+      'floor': floor,
+      'buildingAge': buildingAge,
+      'securityDeposit': securityDeposit,
+      'isNegotiable': isNegotiable,
       'updatedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -542,6 +569,10 @@ class ManagedPropertyModel {
       archivedInstallments: archivedList,
       propertyValue: parsePropertyValue(map['propertyValue']),
       isFurnished: map['isFurnished'] is bool ? map['isFurnished'] as bool : null,
+      floor: map['floor'] is num ? (map['floor'] as num).toInt() : null,
+      buildingAge: map['buildingAge'] is String ? map['buildingAge'] as String : null,
+      securityDeposit: map['securityDeposit'] is num ? (map['securityDeposit'] as num).toDouble() : null,
+      isNegotiable: map['isNegotiable'] is bool ? map['isNegotiable'] as bool : null,
       amenitiesMap: {
         if (map['amenitiesMap'] is Map)
           for (final e in (map['amenitiesMap'] as Map).entries)

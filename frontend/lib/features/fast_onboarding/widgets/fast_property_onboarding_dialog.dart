@@ -218,7 +218,11 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       _handleSearchAddress(loc);
     }
 
-    if (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0) {
+    // TAQ-284: never replace a saved description. Suggest one only for a new listing that has none.
+    final hasDescription = draft.descriptionAr.trim().isNotEmpty ||
+        draft.descriptionEn.trim().isNotEmpty ||
+        draft.descriptionHi.trim().isNotEmpty;
+    if (!isEditing && !hasDescription && (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0)) {
       _triggerAiCopywriting();
     }
   }
@@ -421,6 +425,11 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         installments: const [],
         isFurnished: content.isFurnished,
         amenitiesMap: content.amenities,
+        // TAQ-284: kept in the owner's private doc so editing shows exactly what was entered.
+        floor: _draft.floor,
+        buildingAge: _draft.buildingAge?.name,
+        securityDeposit: _draft.securityDeposit,
+        isNegotiable: _draft.isNegotiable,
       );
 
       // 2. Add to Public Marketplace (السوق العقاري العام)
