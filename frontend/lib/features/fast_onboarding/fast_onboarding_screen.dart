@@ -86,6 +86,9 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   /// the same hidden listing instead of leaving it behind.
   String? _pendingPropertyId;
 
+  /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
+  String? _photoUploadError;
+
   void _onPhotoProgress() {
     if (mounted) setState(() {});
   }
@@ -530,7 +533,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _photoUploadError = null;
+    });
 
     try {
       final propId = isEditing ? widget.existingPropertyId! : (_pendingPropertyId ??= newPropertyId());
@@ -659,7 +665,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     } catch (e) {
       if (mounted) {
         if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
-        setState(() => _isSubmitting = false);
+        setState(() {
+          _isSubmitting = false;
+          if (e is ListingPhotoUploadException) _photoUploadError = loc.tr('photoUploadFailedRetry');
+        });
         TashilSnackBar.showError(
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
@@ -768,6 +777,22 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                           const SizedBox(height: 28),
 
                           // SUBMIT BUTTON
+                          if (_photoUploadError != null) ...[
+                            Container(
+                              key: const ValueKey('photoUploadErrorBanner'),
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              margin: const EdgeInsets.only(bottom: 12),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.errorContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                _photoUploadError!,
+                                style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                              ),
+                            ),
+                          ],
                           SizedBox(
                             height: 52,
                             child: TashilButton(

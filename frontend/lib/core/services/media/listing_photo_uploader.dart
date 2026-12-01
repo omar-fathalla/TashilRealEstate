@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
@@ -73,15 +75,20 @@ class ListingPhotoUploader {
     final local = [for (var i = 0; i < refs.length; i++) if (isLocalFile(refs[i])) i];
     if (local.isEmpty) return out;
     final watch = Stopwatch()..start();
+    if (uploadOverride == null) _limitStorageRetries();
     var next = 0;
     var done = 0;
+    // TAQ-294: after the first failed photo the rest are not started; the save fails fast and the
+    // listing stays hidden.
+    var failed = false;
     progress.value = (0, local.length);
     Future<void> worker() async {
-      while (next < local.length) {
+      while (next < local.length && !failed) {
         final i = local[next++];
         out[i] = uploadOverride != null
             ? await uploadOverride!(refs[i], i)
             : await _uploadOne(ownerId, propertyId, refs[i]);
+        if (isLocalFile(out[i])) failed = true;
         done++;
         progress.value = (done, local.length);
       }
@@ -97,19 +104,86 @@ class ListingPhotoUploader {
     return out;
   }
 
+  /// TAQ-294: Storage retries a dropped upload for 10 minutes by default; the owner should hear
+  /// about it within seconds.
+  static const Duration storageRetryLimit = Duration(seconds: 30);
+
+  /// TAQ-294: an upload whose byte count has not moved for this long is cancelled. It measures
+  /// progress, not total time, so a slow but healthy upload keeps going.
+  static Duration stallTimeout = const Duration(seconds: 20);
+
+  void _limitStorageRetries() {
+    try {
+      final storage = _storage ?? FirebaseStorage.instance;
+      storage.setMaxUploadRetryTime(storageRetryLimit);
+      storage.setMaxOperationRetryTime(storageRetryLimit);
+    } catch (e) {
+      debugPrint('[ListingPhotoUploader] retry limit not set: $e');
+    }
+  }
+
   Future<String> _uploadOne(String ownerId, String propertyId, String ref) async {
+    final watch = Stopwatch()..start();
+    StallWatchdog? dog;
     try {
       final bytes = await readLocalFile(ref.trim());
       if (bytes == null) return ref;
       final type = contentTypeFor(ref);
       final object = (_storage ?? FirebaseStorage.instance)
           .ref('public/listings/$ownerId/$propertyId/${objectName(bytes, type)}');
-      await object.putData(Uint8List.fromList(bytes), SettableMetadata(contentType: type));
-      return await object.getDownloadURL();
+      final task = object.putData(Uint8List.fromList(bytes), SettableMetadata(contentType: type));
+      dog = StallWatchdog(stallTimeout, onStall: () {
+        debugPrint('[TAQ-294] upload stalled for ${stallTimeout.inSeconds} s; cancelling');
+        task.cancel();
+      });
+      final sub = task.snapshotEvents.listen((s) => dog?.progress(s.bytesTransferred), onError: (_) {});
+      try {
+        await task;
+      } finally {
+        await sub.cancel();
+      }
+      dog.stop();
+      final url = await object.getDownloadURL().timeout(storageRetryLimit);
+      // Sizes only (no names or paths): what QA reads to judge the compression.
+      debugPrint('[TAQ-294] photo uploaded ${bytes.length} bytes in ${watch.elapsedMilliseconds} ms');
+      return url;
     } catch (e) {
-      debugPrint('[ListingPhotoUploader] upload failed: $e');
+      debugPrint('[ListingPhotoUploader] upload failed after ${watch.elapsedMilliseconds} ms: $e');
       return ref;
+    } finally {
+      dog?.stop();
     }
+  }
+}
+
+/// TAQ-294: calls [onStall] once when [progress] has not reported new bytes for [timeout].
+class StallWatchdog {
+  StallWatchdog(this.timeout, {required this.onStall}) {
+    _timer = Timer(timeout, _fire);
+  }
+
+  final Duration timeout;
+  final void Function() onStall;
+  Timer? _timer;
+  int _bytes = -1;
+  bool _stopped = false;
+
+  void progress(int bytes) {
+    if (_stopped || bytes <= _bytes) return;
+    _bytes = bytes;
+    _timer?.cancel();
+    _timer = Timer(timeout, _fire);
+  }
+
+  void _fire() {
+    if (_stopped) return;
+    _stopped = true;
+    onStall();
+  }
+
+  void stop() {
+    _stopped = true;
+    _timer?.cancel();
   }
 }
 
