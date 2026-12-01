@@ -161,20 +161,6 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        // TAQ-296: icon-only on narrow screens so the title and subtitle keep their width.
-        if (MediaQuery.sizeOf(context).width < 600)
-          TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
-            tooltip: loc.tr('switchAiModelsBtn'),
-            onPressed: () => AiEngineHubDialog.show(context),
-          )
-        else
-          TashilButton.filled(
-            icon: Icons.tune_rounded,
-            label: loc.tr('switchAiModelsBtn'),
-            onPressed: () => AiEngineHubDialog.show(context),
-          ),
-        const SizedBox(width: 8),
         TashilIconButton.close(
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -373,11 +359,6 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
-                TashilButton.tonal(
-                  icon: Icons.swap_horiz_rounded,
-                  label: loc.tr('switchActiveModelsTierBtn'),
-                  onPressed: () => AiEngineHubDialog.show(context),
                 ),
               ],
             ),
