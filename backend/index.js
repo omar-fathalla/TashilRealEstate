@@ -958,6 +958,7 @@ exports.syncMarketIndexManual = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, max
 });
 
 exports.geminiGenerate = require("./gemini_gateway").geminiGenerate;
+exports.aiQuotaStatus = require("./gemini_gateway").aiQuotaStatus;
 
 // Viewing requests and rental applications (TAQ-112).
 exports.requestViewing = require("./requests").requestViewing;

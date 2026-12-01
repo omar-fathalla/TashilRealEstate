@@ -12,6 +12,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      'valuationQuotaLastKnown': '(آخر قيمة معروفة)',
       'listingSaveOfflineError': 'لا يوجد اتصال بالإنترنت، لذلك يبقى الإعلان مخفياً. اتصل بالإنترنت ثم اضغط نشر مرة أخرى.',
       'valuationOfflineNotice': 'تقدير تقريبي دون اتصال من جدول ثابت لسعر المتر مضمَّن في التطبيق (حسب المنطقة والفرش والتشطيب). ليس بيانات سوق ولا مبنياً على إعلانات فعلية ولا يُعد تقييماً معتمداً، وقد يختلف كثيراً عن تقدير الذكاء الاصطناعي عبر الإنترنت.',
       'serverConfiguredModelNote': 'كل خدمات الذكاء الاصطناعي تعمل بالنموذج المُعدّ على الخادم، ولا يمكن تغييره من التطبيق.',
@@ -694,7 +695,7 @@ class AppLocalizations {
       'evaluationsLeftToday': 'تقييمات متبقية اليوم',
       'geminiFlashEngine': 'مدعوم بنموذج Gemini المُعدّ على الخادم',
       'aiValuationSubtitle': 'تقدير استرشادي للإيجار الشهري لوحدتك بناءً على مواصفاتها والمنطقة',
-      'quotaExceededMsg': 'لقد وصلت للحد اليومي المجاني للتقييمات الذكية (لحماية الحصة). يتم التجديد غداً.',
+      'quotaExceededMsg': 'لقد استخدمت كل تقييمات الذكاء الاصطناعي المتاحة لك اليوم. تتجدد عند منتصف الليل بتوقيت UTC، ويمكنك المحاولة مرة أخرى حينها.',
       'selectCountry': 'اختر الدولة',
       'cityOrDistrict': 'المدينة أو المنطقة / الحي',
       'propApartment': 'شقة',
@@ -2510,6 +2511,7 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      'valuationQuotaLastKnown': '(last known)',
       'listingSaveOfflineError': 'No internet connection, so the listing stays hidden. Reconnect, then tap Publish again.',
       'valuationOfflineNotice': 'Rough offline estimate from a fixed rent-per-sqm table built into the app (by area, furnishing and finishing). It is not market data, not based on live listings and not a certified valuation, and it can differ a lot from the online AI estimate.',
       'serverConfiguredModelNote': 'All AI features run on the model configured on the server; it can\'t be changed from the app.',
@@ -3192,7 +3194,7 @@ class AppLocalizations {
       'evaluationsLeftToday': 'evaluations left today',
       'geminiFlashEngine': 'Powered by the server-configured Gemini model',
       'aiValuationSubtitle': 'Indicative monthly rent estimate from your unit\'s specs and area',
-      'quotaExceededMsg': 'Daily AI valuation quota reached to protect rate limits. Resets tomorrow.',
+      'quotaExceededMsg': 'You\'ve used all of today\'s AI valuations. They renew at midnight UTC, so you can try again then.',
       'selectCountry': 'Select Country',
       'cityOrDistrict': 'City or District',
       'propApartment': 'Apartment',
@@ -5008,6 +5010,7 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      'valuationQuotaLastKnown': '(अंतिम ज्ञात)',
       'listingSaveOfflineError': 'इंटरनेट कनेक्शन नहीं है, इसलिए लिस्टिंग छिपी रहेगी। फिर से कनेक्ट करें, फिर दोबारा प्रकाशित करें दबाएँ।',
       'valuationOfflineNotice': 'ऐप में बनी प्रति वर्ग मीटर किराये की तय तालिका (क्षेत्र, फर्निशिंग और फिनिशिंग के अनुसार) से मोटा ऑफ़लाइन अनुमान। यह बाज़ार डेटा नहीं है, लाइव लिस्टिंग पर आधारित नहीं है, प्रमाणित मूल्यांकन नहीं है, और ऑनलाइन AI अनुमान से काफ़ी अलग हो सकता है।',
       'serverConfiguredModelNote': 'सभी AI सुविधाएँ सर्वर पर सेट मॉडल पर चलती हैं; इसे ऐप से नहीं बदला जा सकता।',
@@ -5689,7 +5692,7 @@ class AppLocalizations {
       'evaluationsLeftToday': 'मूल्यांकन आज शेष',
       'geminiFlashEngine': 'सर्वर पर सेट Gemini मॉडल द्वारा संचालित',
       'aiValuationSubtitle': 'आपकी यूनिट के विवरण और क्षेत्र से मासिक किराये का सांकेतिक अनुमान',
-      'quotaExceededMsg': 'दैनिक एआई मूल्यांकन कोटा समाप्त हो गया है। कल रीसेट होगा।',
+      'quotaExceededMsg': 'आपने आज के सभी एआई मूल्यांकन इस्तेमाल कर लिए हैं। ये UTC मध्यरात्रि पर फिर से मिलेंगे, तब दोबारा कोशिश करें।',
       'selectCountry': 'देश चुनें',
       'cityOrDistrict': 'शहर या क्षेत्र',
       'propApartment': 'अपार्टमेंट',

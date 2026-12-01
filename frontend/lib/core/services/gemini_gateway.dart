@@ -98,7 +98,7 @@ class GeminiGateway {
       if (data is Map) recordServedModel(data['modelVersion']);
       return http.Response(jsonEncode(data), 200, headers: _jsonHeaders);
     } on FirebaseFunctionsException catch (error) {
-      return _failure(statusForCode(error.code), error.message ?? error.code);
+      return _failure(statusForCode(error.code), error.message ?? error.code, details: _plainDetails(error.details));
     } on TimeoutException {
       return _failure(504, 'deadline-exceeded');
     } catch (error) {
@@ -109,9 +109,19 @@ class GeminiGateway {
 
   static const Map<String, String> _jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
 
-  static http.Response _failure(int status, String message) => http.Response(
+  // TAQ-322: keeps the server's quota details (plain values only), e.g. which allowance ran out.
+  static Map<String, Object>? _plainDetails(Object? details) {
+    if (details is! Map) return null;
+    final plain = <String, Object>{};
+    details.forEach((key, value) {
+      if (key is String && (value is String || value is num || value is bool)) plain[key] = value;
+    });
+    return plain.isEmpty ? null : plain;
+  }
+
+  static http.Response _failure(int status, String message, {Map<String, Object>? details}) => http.Response(
         jsonEncode({
-          'error': {'code': status, 'message': message}
+          'error': {'code': status, 'message': message, if (details != null) 'details': details}
         }),
         status,
         headers: _jsonHeaders,

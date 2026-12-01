@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -309,6 +310,8 @@ class FirebaseAuthService {
         debugPrint('before sign-out hook failed: $e');
       }
     }
+    // TAQ-322: the next account never sees this one's valuation count.
+    await ValuationQuota.clearCache();
     await _auth.signOut();
   }
 }
