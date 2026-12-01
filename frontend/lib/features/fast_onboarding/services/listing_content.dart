@@ -44,6 +44,23 @@ class ListingContent {
     );
   }
 
+  /// TAQ-288: an edit that leaves district and city as loaded keeps the stored location strings
+  /// (and city code) byte for byte, whatever the UI language. Only a real location edit rebuilds them.
+  static bool locationUnchanged(FastPropertyDraft d) =>
+      d.storedLocations != null &&
+      d.storedLocations!.isNotEmpty &&
+      d.district.trim() == (d.storedDistrict ?? '').trim() &&
+      d.city.trim() == (d.storedCity ?? '').trim();
+
+  static Map<String, String> locationsFor(FastPropertyDraft d) {
+    if (locationUnchanged(d)) return Map<String, String>.from(d.storedLocations!);
+    final where = '${d.district.trim()}، ${d.city.trim()}';
+    return {'ar': where, 'en': where, 'hi': where};
+  }
+
+  static String cityCodeFor(FastPropertyDraft d, String derived) =>
+      locationUnchanged(d) && (d.storedCityCode ?? '').isNotEmpty ? d.storedCityCode! : derived;
+
   static Map<String, List<String>> amenitiesFor(FastPropertyDraft d) => {
         'ar': [
           if (d.furnishingStatus == FurnishingStatus.fullyFurnished) 'مفروش بالكامل',

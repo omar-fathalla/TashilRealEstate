@@ -82,6 +82,13 @@ class FastPropertyDraft {
 
   String countryCode; // 'EG' or 'AE'
 
+  // TAQ-288: the location exactly as it was stored, set only when editing an existing listing.
+  // While district and city are unchanged, saving keeps these values instead of rebuilding them.
+  Map<String, String>? storedLocations;
+  String? storedDistrict;
+  String? storedCity;
+  String? storedCityCode;
+
   FastPropertyDraft({
     // Section 1: Location
     this.latitude = 30.0131,
@@ -131,6 +138,10 @@ class FastPropertyDraft {
     this.videoTourUrl,
     this.availableFrom,
     this.countryCode = 'EG',
+    this.storedLocations,
+    this.storedDistrict,
+    this.storedCity,
+    this.storedCityCode,
   }) : photoUrls = photoUrls ?? [];
 
   Map<String, dynamic> toJson() => {
