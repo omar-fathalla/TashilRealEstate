@@ -4,7 +4,7 @@ const { parseArgs, isQaListing, buildPlan, allowedDocPath, stillQa } = require("
 
 test("cleanup_qa_leftovers refuses every project except exactly tashil-aqar-dev", () => {
   assert.strictEqual(parseArgs(["--project", "tashil-aqar-dev"]).execute, false);
-  for (const p of ["tashil-proptech-os", "tashil-dev", "tashil-aqar-dev2", "demo-x", ""]) {
+  for (const p of ["tashil-proptech-os", "tashil-aqar", "tashil-aqar-dev2", "demo-x", ""]) {
     assert.throws(() => parseArgs(["--project", p]), /Refusing/);
   }
   assert.throws(() => parseArgs([]), /Refusing/);
