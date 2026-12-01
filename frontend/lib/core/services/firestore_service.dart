@@ -93,6 +93,8 @@ class FirestoreService {
   Future<bool> saveOwnerProperty({
     required String ownerId,
     required ManagedPropertyModel property,
+    /// TAQ-293: called with the listing's photo refs once device photos are uploaded.
+    void Function(List<String> imageUrls)? onPhotosUploaded,
   }) async {
     try {
       final currentUser = FirebaseAuth.instance.currentUser;
@@ -131,7 +133,8 @@ class FirestoreService {
       // 2. TAQ-283: upload photos that are still files on this device. storage.rules need the
       // private doc above to exist first. The sync trigger then publishes the download URLs.
       if (uploadsPhotos) {
-        await _uploadLocalPhotos(propertyRef, ownerId, property);
+        final urls = await _uploadLocalPhotos(propertyRef, ownerId, property);
+        onPhotosUploaded?.call(urls);
       }
 
       // The public marketplace copy (Properties/{propertyId}) is written only by the
@@ -149,7 +152,7 @@ class FirestoreService {
 
   /// Uploads the device photos, then publishes the download URLs. Any failure keeps the listing
   /// hidden and throws [ListingPhotoUploadException]; saving again retries the upload.
-  Future<void> _uploadLocalPhotos(
+  Future<List<String>> _uploadLocalPhotos(
     DocumentReference<Map<String, dynamic>> propertyRef,
     String ownerId,
     ManagedPropertyModel property,
@@ -169,6 +172,7 @@ class FirestoreService {
       'updated_at': FieldValue.serverTimestamp(),
     });
     if (failed > 0) throw ListingPhotoUploadException(failed: failed, total: total);
+    return uploaded;
   }
 
   /// Fetches all properties belonging to an owner's dedicated tree
