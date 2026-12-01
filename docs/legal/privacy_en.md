@@ -109,14 +109,14 @@ Subject to the conditions and exceptions of the applicable law, you have the rig
 - **withdraw your consent** at any time; and
 - be **told about a data breach** that affects you.
 
-To use any right, including closing your account and deleting your data, write to us through the contact details in section 1. We may ask you to verify who you are first, and we aim to answer within 30 days. We do not charge for requests, unless the Egyptian PDPL allows a fee set by the Personal Data Protection Centre for a request that is manifestly excessive. If you are not satisfied, you may complain to the **UAE Data Office** (or the authority that replaces it) or to Egypt's **Personal Data Protection Centre**.
+You can delete your account yourself at any time in the app (Settings, then Delete account) or follow the steps on the page "How to delete your Tashil Aqar account" at /delete-account; the deletion happens at once. To use any other right, or if you cannot use the app, write to us through the contact details in section 1. We may ask you to verify who you are first, and we aim to answer within 30 days. We do not charge for requests, unless the Egyptian PDPL allows a fee set by the Personal Data Protection Centre for a request that is manifestly excessive. If you are not satisfied, you may complain to the **UAE Data Office** (or the authority that replaces it) or to Egypt's **Personal Data Protection Centre**.
 
 ## 10. How long we keep data
 
 We keep personal data only as long as the purpose needs, then we delete it or make it anonymous.
 
-- **Account data:** while your account is open, and for up to 12 months after it is closed.
-- **Lease, payment, invoice and identity records connected to a lease:** up to 7 years after the lease ends, or longer where the law requires.
+- **Account data** (your sign-in account, profile, listings and their files, saved listings, notifications, requests you sent or received, and usage counters): while your account is open. When you delete your account, we delete all of this at once.
+- **Lease, payment, invoice, maintenance and rent records connected to a lease:** up to 7 years after the lease ends, or longer where the law requires. If you delete your account, we keep these records for that period but detach them from you: your user ID is replaced by a random code and your name, phone number, email address and uploaded photos are removed from them. We cannot delete an account that is a party to a lease that is active or waiting for approval until that lease ends or is cancelled.
 - **Identity document copies:** only as long as needed to verify you or prepare the lease, unless the law requires us to keep them.
 - **Audit log:** 365 days, then deleted automatically.
 - **Crash and performance data:** as long as needed to find and fix problems.

@@ -30,26 +30,14 @@ class FirebaseAuthService {
     }
   }
 
-  /// Sign In with Email and Password (with smart auto-registration fallback)
+  /// Sign In with Email and Password. TAQ-347: this never creates an account. It used to register
+  /// the address when the sign-in failed, which would silently bring back a deleted account (and
+  /// skipped the terms and privacy consent). A new account is made only by [signUpWithEmailAndPassword].
   Future<UserCredential?> signInWithEmailAndPassword(String email, String password) async {
     try {
       return await _auth.signInWithEmailAndPassword(email: email, password: password);
     } on FirebaseAuthException catch (e) {
       debugPrint('FirebaseAuthException during signIn: ${e.code} - ${e.message}');
-      if (e.code == 'user-not-found' || 
-          e.code == 'invalid-credential' || 
-          e.code == 'channel-error' || 
-          e.code == 'INVALID_LOGIN_CREDENTIALS') {
-        try {
-          return await _auth.createUserWithEmailAndPassword(email: email, password: password);
-        } on FirebaseAuthException catch (createErr) {
-          debugPrint('FirebaseAuthException during createUser fallback: ${createErr.code} - ${createErr.message}');
-          rethrow;
-        }
-      }
-      rethrow;
-    } catch (e) {
-      debugPrint('General error in signInWithEmailAndPassword: $e');
       rethrow;
     }
   }

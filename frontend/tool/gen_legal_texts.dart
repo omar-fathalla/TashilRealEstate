@@ -1,4 +1,4 @@
-// TAQ-344: regenerates lib/features/legal/legal_texts.dart from the reviewed texts in docs/legal.
+// TAQ-344 / TAQ-347: regenerates lib/features/legal/legal_texts.dart from the reviewed texts in docs/legal.
 // Run from the frontend folder:  dart run tool/gen_legal_texts.dart
 import 'dart:io';
 
@@ -7,6 +7,8 @@ const _files = {
   'legalPrivacyEn': 'privacy_en.md',
   'legalTermsAr': 'terms_ar.md',
   'legalTermsEn': 'terms_en.md',
+  'accountDeletionAr': 'account_deletion_ar.md',
+  'accountDeletionEn': 'account_deletion_en.md',
 };
 
 void main() {

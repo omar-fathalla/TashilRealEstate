@@ -17,6 +17,7 @@ import 'package:tashil_real_estate/core/services/fcm_notification_service.dart';
 import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
+import 'package:tashil_real_estate/features/account/delete_account_section.dart';
 import 'package:tashil_real_estate/features/agency_workspace/widgets/agency_invites_card.dart';
 
 /// Minimalist, Icon-First Material Design 3 Settings Dialog for Tashil Real Estate.
@@ -134,6 +135,14 @@ class AppSettingsDialog extends StatelessWidget {
 
                   // Section 6: Notifications. The permission prompt only ever follows this tap.
                   const _NotificationsSection(),
+
+                  // Section 7 (TAQ-347): delete the account. Only for a signed-in, non-anonymous user.
+                  const SizedBox(height: 20),
+                  DeleteAccountSection(
+                    onDeleted: () {
+                      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+                    },
+                  ),
                 ],
               ),
             ),
