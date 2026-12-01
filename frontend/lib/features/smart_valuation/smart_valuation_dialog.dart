@@ -1,3 +1,4 @@
+import 'valuation_text.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
@@ -829,7 +830,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             prefixIcon: Icon(Icons.square_foot_rounded, size: 20, color: colorScheme.onSurfaceVariant),
-            suffixText: 'م²',
+            suffixText: loc.tr('sqm'),
             suffixStyle: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.primary),
             filled: true,
             fillColor: colorScheme.surfaceContainerLow,
@@ -1276,7 +1277,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                         Text(loc.tr('pricePerSqmTitle'), style: const TextStyle(color: Colors.white60, fontSize: 11)),
                         const SizedBox(height: 3),
                         Text(
-                          '${CurrencyFormatter.formatAmount(res.pricePerSqm, langCode: lang)} $currency/م²',
+                          '${CurrencyFormatter.formatAmount(res.pricePerSqm, langCode: lang)} $currency/${loc.tr('sqm')}',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ],
@@ -1502,7 +1503,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  comp.title,
+                                  ValuationText.inLanguage(comp.title, lang, fallback: loc.tr('illustrativeCompBadge')),
                                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1536,7 +1537,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${comp.location} • ${comp.areaSqm} ${loc.tr('sqm')}',
+                            [ValuationText.inLanguage(comp.location, lang), '${comp.areaSqm} ${loc.tr('sqm')}'].where((p) => p.isNotEmpty).join(' • '),
                             style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 11),
                           ),
                         ],

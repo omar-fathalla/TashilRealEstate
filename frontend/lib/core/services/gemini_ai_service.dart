@@ -5,6 +5,7 @@ import 'package:tashil_real_estate/core/services/location/location_geocoding_ser
 import 'package:tashil_real_estate/features/ai_engine_hub/models/ai_model_definition.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/services/ai_engine_config_controller.dart';
 import 'package:tashil_real_estate/features/smart_valuation/models/smart_valuation_model.dart';
+import 'package:tashil_real_estate/features/smart_valuation/valuation_text.dart';
 
 class QuotaExceededException implements Exception {
   final String message;
@@ -110,7 +111,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
   "comparableUnits": [
     {
       "title": <comparable listing title from portal 1 in $langCode>,
-      "location": "$targetAddress",
+      "location": <district or area name of this comparable, written in $langCode>,
       "rentPrice": <real price in $currency>,
       "areaSqm": <similar area>,
       "sourcePortal": "${defaultSources[0]}",
@@ -119,7 +120,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     },
     {
       "title": <comparable listing title from portal 2 in $langCode>,
-      "location": "$targetAddress",
+      "location": <district or area name of this comparable, written in $langCode>,
       "rentPrice": <real price in $currency>,
       "areaSqm": <similar area>,
       "sourcePortal": "${defaultSources[1]}",
@@ -128,7 +129,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     },
     {
       "title": <comparable listing title from portal 3 in $langCode>,
-      "location": "$targetAddress",
+      "location": <district or area name of this comparable, written in $langCode>,
       "rentPrice": <real price in $currency>,
       "areaSqm": <similar area>,
       "sourcePortal": "${defaultSources[2]}",
@@ -137,7 +138,7 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     },
     {
       "title": <comparable listing title from portal 4 in $langCode>,
-      "location": "$targetAddress",
+      "location": <district or area name of this comparable, written in $langCode>,
       "rentPrice": <real price in $currency>,
       "areaSqm": <similar area>,
       "sourcePortal": "${defaultSources[3]}",
@@ -254,7 +255,10 @@ You MUST return a valid JSON object ONLY (no markdown code fences, no extra word
     required String currency,
     required String langCode,
   }) {
-    final displayLoc = (verifiedAddress != null && verifiedAddress.isNotEmpty) ? verifiedAddress : cityOrArea;
+    final rawLoc = (verifiedAddress != null && verifiedAddress.isNotEmpty) ? verifiedAddress : cityOrArea;
+    // TAQ-289: an English or Hindi estimate never embeds the Arabic geocoded address.
+    final displayLoc = ValuationText.inLanguage(rawLoc, langCode,
+        fallback: ValuationText.inLanguage(cityOrArea, langCode, fallback: langCode == 'hi' ? 'इस क्षेत्र' : 'this area'));
 
     // Base rates per square meter for Egypt & UAE prime zones
     double baseRatePerSqm = countryCode == 'AE' ? 110.0 : 120.0;
