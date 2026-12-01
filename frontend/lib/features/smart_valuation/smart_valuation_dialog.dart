@@ -35,6 +35,13 @@ class SmartValuationDialog extends StatefulWidget {
   /// TAQ-330: how often the open dialog re-checks the server count.
   static const Duration quotaRecheckInterval = Duration(seconds: 20);
 
+  /// TAQ-346: while the count is last known, re-check sooner (then every [quotaRecheckInterval]),
+  /// so the marker clears a few seconds after the connection is back. At most 6 calls a minute.
+  static const List<Duration> staleRecheckBackoff = [Duration(seconds: 2), Duration(seconds: 4), Duration(seconds: 8)];
+
+  /// TAQ-346: status-call timeout while the count is last known.
+  static const Duration staleRecheckTimeout = Duration(seconds: 4);
+
   final String? initialCity;
   final int? initialArea;
 
@@ -68,7 +75,7 @@ class SmartValuationDialog extends StatefulWidget {
   State<SmartValuationDialog> createState() => _SmartValuationDialogState();
 }
 
-class _SmartValuationDialogState extends State<SmartValuationDialog> {
+class _SmartValuationDialogState extends State<SmartValuationDialog> with WidgetsBindingObserver {
   int _currentStep = 0; // 0: Form, 1: Loading/Analyzing, 2: Result
   bool _isLoading = false;
   int _analyzingStageIndex = 0; // 0: Verifying address, 1: Grounding search 4 portals, 2: Gemini analyzing
@@ -158,13 +165,69 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
     _areaController.text = _areaSqm.toString();
     // TAQ-322: the counter shows the server's count for whoever is signed in (or the visitor's
     // IP bucket); offline it shows today's last server value, marked as such.
-    ValuationQuota.instance.refresh();
-    // TAQ-330: re-check while the dialog is open, so losing (or regaining) the connection
-    // turns the "(last known)" marker on (or off). The status call is a read-only callable.
-    _quotaRecheck = Timer.periodic(SmartValuationDialog.quotaRecheckInterval, (_) => ValuationQuota.instance.refresh());
+    // TAQ-330/346: re-check while the dialog is open and the app is in front, so losing (or
+    // regaining) the connection turns the "(last known)" marker on (or off). The status call is
+    // a read-only callable; checks never overlap and stop when the dialog closes or the app
+    // goes to the background.
+    WidgetsBinding.instance.addObserver(this);
+    _wasLive = ValuationQuota.instance.state.value.live;
+    ValuationQuota.instance.state.addListener(_onQuotaChanged);
+    unawaited(_recheck(first: true));
   }
 
   Timer? _quotaRecheck;
+  bool _inForeground = true;
+  bool _rechecking = false;
+  bool _wasLive = false;
+  int _staleTries = 0;
+
+  void _onQuotaChanged() {
+    final live = ValuationQuota.instance.state.value.live;
+    if (live == _wasLive) return;
+    _wasLive = live;
+    _staleTries = 0;
+    if (!_rechecking) _scheduleRecheck();
+  }
+
+  void _scheduleRecheck() {
+    _quotaRecheck?.cancel();
+    _quotaRecheck = null;
+    if (!mounted || !_inForeground) return;
+    final backoff = SmartValuationDialog.staleRecheckBackoff;
+    final live = ValuationQuota.instance.state.value.live;
+    final delay = !live && _staleTries < backoff.length ? backoff[_staleTries++] : SmartValuationDialog.quotaRecheckInterval;
+    _quotaRecheck = Timer(delay, () => unawaited(_recheck()));
+  }
+
+  Future<void> _recheck({bool first = false}) async {
+    if (!mounted || !_inForeground || _rechecking) return;
+    _rechecking = true;
+    final live = ValuationQuota.instance.state.value.live;
+    try {
+      await ValuationQuota.instance.refresh(timeout: first || live ? null : SmartValuationDialog.staleRecheckTimeout);
+    } catch (_) {
+      // Shown as last known; the next check tries again.
+    } finally {
+      _rechecking = false;
+    }
+    _scheduleRecheck();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final front = state != AppLifecycleState.paused &&
+        state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.detached;
+    if (front == _inForeground) return;
+    _inForeground = front;
+    if (front) {
+      _staleTries = 0;
+      unawaited(_recheck());
+    } else {
+      _quotaRecheck?.cancel();
+      _quotaRecheck = null;
+    }
+  }
 
   // TAQ-337: the used-up notice sits at the top of the form; bring it into view when shown.
   final GlobalKey _quotaNoticeKey = GlobalKey();
@@ -179,6 +242,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    ValuationQuota.instance.state.removeListener(_onQuotaChanged);
     _quotaRecheck?.cancel();
     _cityController.dispose();
     _areaController.dispose();
@@ -1666,7 +1731,11 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
             children: [
               Expanded(
                 child: TashilButton.outlined(
-                  onPressed: () => setState(() => _currentStep = 0),
+                  // TAQ-348: a new valuation starts clean (no offline header from the last one).
+                  onPressed: () => setState(() {
+                    _currentStep = 0;
+                    _valuationResult = null;
+                  }),
                   icon: Icons.refresh_rounded,
                   label: loc.tr('evaluateAnotherUnit'),
                   height: 48,
