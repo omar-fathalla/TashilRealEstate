@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../../../core/services/gemini_gateway.dart';
-import '../../../core/services/ai_quota_manager.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../public_marketplace/models/property_item.dart';
 import '../models/viewing_appointment_model.dart';
 import '../models/voice_broker_message.dart';
@@ -81,7 +81,45 @@ class GeminiLiveVoiceBrokerService {
     stateNotifier.value = VoiceBrokerState.idle;
   }
 
-  /// Send user message (voice transcription or text) to Gemini with full property context and function calling
+  /// TAQ-329: the opening line of the (simulated) voice broker. Built only from data already on
+  /// the listing (title, price, area), in the dialect's language; no AI call and no quota use.
+  VoiceBrokerMessage greeting({required PropertyItem property, required VoiceBrokerDialect dialect}) {
+    final lang = switch (dialect) {
+      VoiceBrokerDialect.english => 'en',
+      VoiceBrokerDialect.hindi => 'hi',
+      _ => 'ar',
+    };
+    final title = property.getTitle(lang).trim();
+    final area = property.areaSqM.toInt();
+    final price = CurrencyFormatter.formatAmount(property.pricePerMonth, langCode: lang);
+    final isAed = property.currencyCode == 'AED';
+    final currency = lang == 'ar' ? (isAed ? 'درهم' : 'جنيه') : property.currencyCode;
+    final String text;
+    switch (dialect) {
+      case VoiceBrokerDialect.egyptianArabic:
+        text = 'أهلاً بيك! معاك الوسيط الصوتي${title.isEmpty ? '' : ' لإعلان «$title»'}. المساحة $area م² والسعر $price $currency شهرياً. تحب تعرف إيه؟';
+      case VoiceBrokerDialect.emiratiArabic:
+        text = 'مرحبابك! معك الوسيط الصوتي${title.isEmpty ? '' : ' لإعلان «$title»'}. المساحة $area م² والسعر $price $currency شهرياً. شو تبا تعرف؟';
+      case VoiceBrokerDialect.english:
+        text = 'Hello! This is the voice broker${title.isEmpty ? '' : ' for "$title"'}: $area m², listed at $price $currency per month. What would you like to know?';
+      case VoiceBrokerDialect.hindi:
+        text = 'नमस्ते! यह वॉयस ब्रोकर है${title.isEmpty ? '' : ' "$title" के लिए'}: $area वर्ग मीटर, कीमत $price $currency प्रति माह। आप क्या जानना चाहेंगे?';
+    }
+    final now = DateTime.now();
+    return VoiceBrokerMessage(
+      id: 'msg_greeting_${now.millisecondsSinceEpoch}',
+      sender: MessageSender.broker,
+      text: text,
+      timestamp: now,
+    );
+  }
+
+  /// Send user message (voice transcription or text) to Gemini with full property context and function calling.
+  ///
+  /// TAQ-329: what the user types or says after the greeting may still call the AI, as feature
+  /// `voiceBroker` on the gateway's shared per-caller allowance (signed in 20/min, 200/day; visitor
+  /// IP 10/min, 60/day). It never uses the valuation allowance (15 / 3 a day). When the gateway
+  /// refuses or is unreachable, the local scripted reply below is used.
   Future<VoiceBrokerMessage> processUserSpeech({
     required String userSpeechText,
     required PropertyItem property,
@@ -94,19 +132,6 @@ class GeminiLiveVoiceBrokerService {
     _startWaveformAnimation(isSpeaking: false);
 
     try {
-      // 1. Check Quota
-      if (!AiQuotaManager().hasAvailableQuota) {
-        await Future.delayed(const Duration(milliseconds: 700));
-        final fallbackMsg = _generateDeterministicResponse(
-          userSpeechText: userSpeechText,
-          property: property,
-          dialect: dialect,
-          clientName: clientName,
-          clientPhone: clientPhone,
-        );
-        return fallbackMsg;
-      }
-
       // 2. Build Gemini Multimodal System Prompt & Tools
       final systemPrompt = _buildSystemPrompt(property, dialect);
       final toolsPayload = _buildFunctionTools();
@@ -141,8 +166,6 @@ class GeminiLiveVoiceBrokerService {
           },
         },
       ).timeout(const Duration(seconds: 12));
-
-      AiQuotaManager().recordUsage();
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
