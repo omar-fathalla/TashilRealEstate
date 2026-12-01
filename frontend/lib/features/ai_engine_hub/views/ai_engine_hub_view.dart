@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/cards/tashil_cards.dart';
 import '../../../core/design_system/dividers/tashil_dividers.dart';
-import '../../../core/design_system/snackbars/tashil_snackbars.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../models/ai_model_definition.dart';
-import '../../../core/services/gemini_gateway.dart';
+import '../../../core/widgets/active_ai_model_text.dart';
 import '../services/ai_engine_config_controller.dart';
 
 /// Full-featured Material Design 3 AI Models & Engine Hub View for Super Admin.
@@ -175,7 +174,7 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'Gemini & Imagen Mesh',
+                            'Gemini AI',
                             style: TextStyle(
                               color: colorScheme.onTertiaryContainer,
                               fontSize: 10.5,
@@ -493,15 +492,11 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
                     children: [
                       Icon(Icons.check_circle_rounded, color: colorScheme.primary, size: 14),
                       const SizedBox(width: 5),
-                      ValueListenableBuilder<String?>(
-                        valueListenable: GeminiGateway.servedModel,
-                        builder: (context, served, _) => Text(
-                          served ?? activeModel.id,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary,
-                          ),
+                      ActiveAiModelText(
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.primary,
                         ),
                       ),
                     ],
@@ -573,61 +568,12 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
 
             const SizedBox(height: 16),
 
-            // 3. The 3 Models Switcher Cards (Top 3 Latest Models)
+            // TAQ-296: the model is set on the server for every feature; the app cannot switch it,
+            // so no per-feature model options or generation badges are shown.
             Text(
-              loc.tr('selectActiveModelHeadline'),
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final useColumns = constraints.maxWidth < 750;
-                final modelCards = category.top3Models.map((model) {
-                  final isSelected = model.id == activeModel.id;
-                  return _buildModelSelectionPill(
-                    context: context,
-                    model: model,
-                    isSelected: isSelected,
-                    onTap: () {
-                      if (!isSelected) {
-                        _controller.switchModel(category.serviceType, model.id);
-                        TashilSnackBar.showSuccess(
-                          context: context,
-                          message: '${model.id} — ${loc.tr('modelActivatedNotification')}',
-                        );
-                      }
-                    },
-                    loc: loc,
-                    colorScheme: colorScheme,
-                    lang: lang,
-                  );
-                }).toList();
-
-                if (useColumns) {
-                  return Column(
-                    children: modelCards
-                        .map((c) => Padding(padding: const EdgeInsets.only(bottom: 10), child: c))
-                        .toList(),
-                  );
-                }
-
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: modelCards
-                      .map((c) => Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: c,
-                            ),
-                          ))
-                      .toList(),
-                );
-              },
+              loc.tr('serverConfiguredModelNote'),
+              key: const ValueKey('aiHubServerModelNote'),
+              style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
             ),
 
             const SizedBox(height: 14),
@@ -643,164 +589,6 @@ class _AiEngineHubViewState extends State<AiEngineHubView> {
   }
 
   /// Model Selection Pill / Card
-  Widget _buildModelSelectionPill({
-    required BuildContext context,
-    required AiModelOption model,
-    required bool isSelected,
-    required VoidCallback onTap,
-    required AppLocalizations loc,
-    required ColorScheme colorScheme,
-    required String lang,
-  }) {
-    final modelDesc = lang == 'ar'
-        ? model.descriptionAr
-        : (lang == 'hi' ? model.descriptionHi : model.descriptionEn);
-
-    // Color code token level
-    final (tokenColor, tokenLabel) = switch (model.tokenLevel) {
-      TokenConsumptionLevel.ultraLow => (Colors.teal, loc.tr('tokenLevelUltraLow')),
-      TokenConsumptionLevel.balanced => (Colors.amber.shade800, loc.tr('tokenLevelBalanced')),
-      TokenConsumptionLevel.high => (colorScheme.error, loc.tr('tokenLevelHigh')),
-    };
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeInOutCubic,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? colorScheme.primaryContainer.withValues(alpha: 0.3)
-              : colorScheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.6),
-            width: isSelected ? 1.8 : 1.0,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: colorScheme.primary.withValues(alpha: 0.12),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Row: Radio Status + Name + Generation Tag
-            Row(
-              children: [
-                Icon(
-                  isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  color: isSelected ? colorScheme.primary : colorScheme.outline,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    model.id,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected ? colorScheme.primary : colorScheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    model.generationBadge,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            // Token Footprint Badge + Latency Badge
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: tokenColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: tokenColor.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(color: tokenColor, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        tokenLabel,
-                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: tokenColor),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '⚡ ~${model.averageLatencySeconds}s',
-                    style: TextStyle(fontSize: 9.5, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            // Cost per 1M tokens
-            Text(
-              '\$${model.inputCostPerMillion} / 1M ${loc.tr('inputTokensLabel')}  •  \$${model.outputCostPerMillion} / 1M ${loc.tr('outputTokensLabel')}',
-              style: TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
-            ),
-
-            const SizedBox(height: 6),
-
-            // Description
-            Text(
-              modelDesc,
-              style: TextStyle(fontSize: 11, color: colorScheme.onSurface.withValues(alpha: 0.8), height: 1.3),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Token and Expense Transparency Footer
   Widget _buildTokenExpenseFooter(
     BuildContext context,
     AiModelOption activeModel,

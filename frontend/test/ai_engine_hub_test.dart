@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/core/widgets/active_ai_model_text.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
@@ -84,7 +85,7 @@ void main() {
 
       // Verify Header & Hero Section
       expect(find.text('مركز إدارة محركات ونماذج الذكاء الاصطناعي'), findsOneWidget);
-      expect(find.text('Gemini & Imagen Mesh'), findsOneWidget);
+      expect(find.text('Gemini AI'), findsOneWidget);
       expect(find.text('6 / 6'), findsOneWidget);
 
       // Verify Service Cards Titles
@@ -95,17 +96,11 @@ void main() {
       expect(find.text('المستشار القانوني وفحص بنود العقود الإيجارية'), findsOneWidget);
       expect(find.text('الفرش الافتراضي والتوليد البصري (Visual AI)'), findsOneWidget);
 
-      // Verify Token Level Badges
-      expect(find.text('توكن منخفض جداً'), findsWidgets);
-      expect(find.text('توكن متوازن'), findsWidgets);
-
-      // Verify switching a model
-      expect(find.text('gemini-3.8-flash'), findsWidgets);
-      await tester.tap(find.text('gemini-2.5-flash').first);
-      await tester.pumpAndSettle();
-
-      // Controller should reflect active selection
-      expect(AiEngineConfigController().getModelName(AiServiceType.propertyIngestion), equals('gemini-2.5-flash'));
+      // TAQ-296: no per-feature model switcher or generation badges; the server-configured model.
+      expect(find.byKey(const ValueKey('aiHubServerModelNote')), findsWidgets);
+      expect(find.textContaining('Gen 3'), findsNothing);
+      expect(find.textContaining('Imagen'), findsNothing);
+      expect(find.byType(ActiveAiModelText), findsWidgets);
     });
 
     testWidgets('SuperAdminDashboard includes AI Engine Hub at index 6 and in Desktop header', (tester) async {
