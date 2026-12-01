@@ -5,9 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/services/gemini_gateway.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../public_marketplace/models/property_item.dart';
-import '../models/viewing_appointment_model.dart';
 import '../models/voice_broker_message.dart';
-import 'viewing_appointments_service.dart';
 
 enum VoiceBrokerState {
   idle,
@@ -27,8 +25,6 @@ class GeminiLiveVoiceBrokerService {
   static final GeminiLiveVoiceBrokerService _instance = GeminiLiveVoiceBrokerService._internal();
   factory GeminiLiveVoiceBrokerService() => _instance;
   GeminiLiveVoiceBrokerService._internal();
-
-  final ViewingAppointmentsService _appointmentsService = ViewingAppointmentsService();
 
   /// State notifier for the UI (Orb, Visualizer, Button)
   final ValueNotifier<VoiceBrokerState> stateNotifier = ValueNotifier<VoiceBrokerState>(VoiceBrokerState.idle);
@@ -211,7 +207,11 @@ class GeminiLiveVoiceBrokerService {
     );
   }
 
-  /// Execute function calling tools
+  /// Execute function calling tools.
+  ///
+  /// TAQ-333: whatever the AI asks for, the reply states only what the listing holds. A viewing
+  /// is not booked with made-up names, phones or times; facilities and payment terms are not
+  /// invented. Without the data the reply points to the owner or agent, or to a viewing request.
   Future<VoiceBrokerMessage> _executeFunctionCall({
     required String functionName,
     required Map<String, dynamic> args,
@@ -220,86 +220,26 @@ class GeminiLiveVoiceBrokerService {
     String? clientName,
     String? clientPhone,
   }) async {
-    final now = DateTime.now();
-
-    if (functionName == 'book_viewing_appointment') {
-      final name = args['client_name']?.toString().isNotEmpty == true
-          ? args['client_name'].toString()
-          : (clientName ?? (dialect == VoiceBrokerDialect.egyptianArabic ? 'أحمد الشريف' : 'محمد المنصوري'));
-      final phone = args['client_phone']?.toString().isNotEmpty == true
-          ? args['client_phone'].toString()
-          : (clientPhone ?? (property.countryCode == 'AE' ? '+971 50 882 1920' : '+20 10 9923 4812'));
-      final dateStr = args['preferred_date']?.toString() ?? 'غداً';
-      final timeStr = args['preferred_time']?.toString() ?? '5:00 مساءً';
-      final notes = args['notes']?.toString() ?? 'حجز مباشر عبر المساعد الصوتي الذكي Gemini Live';
-
-      final scheduledDate = now.add(const Duration(days: 1, hours: 4));
-
-      final appointment = await _appointmentsService.bookAppointment(
-        propertyId: property.id,
-        propertyTitle: property.getTitle('ar'),
-        clientName: name,
-        clientPhone: phone,
-        scheduledDateTime: scheduledDate,
-        countryCode: property.countryCode,
-        notes: '$notes (الموعد المقترح: $dateStr الساعة $timeStr)',
-        bookedBy: 'gemini_voice_broker',
-      );
-
-      final replyText = _getAppointmentConfirmationSpeech(dialect, name, dateStr, timeStr);
-
-      return VoiceBrokerMessage(
-        id: 'msg_${now.millisecondsSinceEpoch}',
-        sender: MessageSender.broker,
-        text: replyText,
-        timestamp: now,
-        functionCallType: FunctionCallType.bookViewing,
-        appointmentData: appointment,
-      );
-    } else if (functionName == 'calculate_affordability') {
-      final downPayment = (args['down_payment'] as num?)?.toDouble() ?? (property.pricePerMonth * 3);
-      final years = (args['installment_years'] as num?)?.toInt() ?? 5;
-      final monthly = (property.pricePerMonth * 1.1) / (years > 0 ? years : 1);
-
-      final result = AffordabilityResult(
-        propertyPrice: property.pricePerMonth * 12,
-        downPayment: downPayment,
-        years: years,
-        estimatedMonthlyPayment: monthly,
-        downPaymentPercentage: 15.0,
-        affordabilityLevel: 'ممتازة ومناسبة للدخل',
-      );
-
-      final replyText = _getAffordabilitySpeech(dialect, monthly, years);
-
-      return VoiceBrokerMessage(
-        id: 'msg_${now.millisecondsSinceEpoch}',
-        sender: MessageSender.broker,
-        text: replyText,
-        timestamp: now,
-        functionCallType: FunctionCallType.calculateAffordability,
-        affordabilityData: result,
-      );
-    } else if (functionName == 'inquire_nearby_facilities') {
-      final facilities = _getFacilitiesForProperty(property);
-      final replyText = _getFacilitiesSpeech(dialect, property, facilities);
-
-      return VoiceBrokerMessage(
-        id: 'msg_${now.millisecondsSinceEpoch}',
-        sender: MessageSender.broker,
-        text: replyText,
-        timestamp: now,
-        functionCallType: FunctionCallType.inquireFacilities,
-        facilitiesData: facilities,
-      );
+    final String text;
+    switch (functionName) {
+      case 'book_viewing_appointment':
+        text = viewingReply(property, dialect);
+      case 'inquire_nearby_facilities':
+        text = facilitiesReply(property, dialect);
+      case 'calculate_affordability':
+        text = paymentReply(property, dialect);
+      default:
+        text = neutralReply(property, dialect);
     }
+    return _brokerMessage(text);
+  }
 
+  VoiceBrokerMessage _brokerMessage(String text) {
+    final now = DateTime.now();
     return VoiceBrokerMessage(
       id: 'msg_${now.millisecondsSinceEpoch}',
       sender: MessageSender.broker,
-      text: dialect == VoiceBrokerDialect.egyptianArabic
-          ? 'تمام يا فندم، أنا تحت أمرك في أي استفسار يخص الوحدة دي.'
-          : 'حاضر طال عمرك، آمرني بأي تفاصيل تباها عن هالعقار.',
+      text: text,
       timestamp: now,
     );
   }
@@ -418,7 +358,9 @@ $dialectTone
     final lower = userSpeechText.toLowerCase();
     final now = DateTime.now();
 
-    // 1. Viewing Booking intent
+    // TAQ-333: the scripted replies state only listing data; otherwise they point to the owner or
+    // agent, or to a viewing request. No made-up bookings, distances or payment terms.
+    // 1. Viewing intent
     if (lower.contains('معاين') ||
         lower.contains('احجز') ||
         lower.contains('اشوف') ||
@@ -428,43 +370,7 @@ $dialectTone
         lower.contains('visit') ||
         lower.contains('विजिट') ||
         lower.contains('बुक')) {
-      final name = clientName ?? (dialect == VoiceBrokerDialect.egyptianArabic ? 'أحمد الشريف' : 'محمد المنصوري');
-      final phone = clientPhone ?? (property.countryCode == 'AE' ? '+971 50 882 1920' : '+20 10 9923 4812');
-
-      final appointment = ViewingAppointmentModel(
-        id: 'viewing_${now.millisecondsSinceEpoch}',
-        propertyId: property.id,
-        propertyTitle: property.getTitle('ar'),
-        clientName: name,
-        clientPhone: phone,
-        scheduledDateTime: now.add(const Duration(days: 1, hours: 4)),
-        status: ViewingStatus.confirmed,
-        notes: 'تم تثبيت الموعد آلياً عبر المساعد الصوتي وسيط تسهيل العقارية',
-        countryCode: property.countryCode,
-        bookedBy: 'gemini_voice_broker',
-        createdAt: now,
-      );
-
-      _appointmentsService.bookAppointment(
-        propertyId: property.id,
-        propertyTitle: property.getTitle('ar'),
-        clientName: name,
-        clientPhone: phone,
-        scheduledDateTime: appointment.scheduledDateTime,
-        countryCode: property.countryCode,
-        notes: appointment.notes,
-      );
-
-      final reply = _getAppointmentConfirmationSpeech(dialect, name, 'غداً', '5:00 مساءً');
-
-      return VoiceBrokerMessage(
-        id: 'msg_${now.millisecondsSinceEpoch}',
-        sender: MessageSender.broker,
-        text: reply,
-        timestamp: now,
-        functionCallType: FunctionCallType.bookViewing,
-        appointmentData: appointment,
-      );
+      return _brokerMessage(viewingReply(property, dialect));
     }
 
     // 2. Metro / Transportation / Facilities intent
@@ -479,17 +385,7 @@ $dialectTone
         lower.contains('distance') ||
         lower.contains('मेट्रो') ||
         lower.contains('स्कूल')) {
-      final facilities = _getFacilitiesForProperty(property);
-      final reply = _getFacilitiesSpeech(dialect, property, facilities);
-
-      return VoiceBrokerMessage(
-        id: 'msg_${now.millisecondsSinceEpoch}',
-        sender: MessageSender.broker,
-        text: reply,
-        timestamp: now,
-        functionCallType: FunctionCallType.inquireFacilities,
-        facilitiesData: facilities,
-      );
+      return _brokerMessage(facilitiesReply(property, dialect));
     }
 
     // 3. Payment / Cheques / Price intent
@@ -503,28 +399,7 @@ $dialectTone
         lower.contains('rent') ||
         lower.contains('भुगतान') ||
         lower.contains('किराया')) {
-      final downPayment = property.pricePerMonth * 2.5;
-      final monthly = property.pricePerMonth;
-
-      final result = AffordabilityResult(
-        propertyPrice: property.pricePerMonth * 12,
-        downPayment: downPayment,
-        years: 1,
-        estimatedMonthlyPayment: monthly,
-        downPaymentPercentage: 20.0,
-        affordabilityLevel: 'ممتازة ومتوافقة مع المعايير',
-      );
-
-      final reply = _getAffordabilitySpeech(dialect, monthly, 1);
-
-      return VoiceBrokerMessage(
-        id: 'msg_${now.millisecondsSinceEpoch}',
-        sender: MessageSender.broker,
-        text: reply,
-        timestamp: now,
-        functionCallType: FunctionCallType.calculateAffordability,
-        affordabilityData: result,
-      );
+      return _brokerMessage(paymentReply(property, dialect));
     }
 
     // 4. Default welcoming overview
@@ -538,50 +413,98 @@ $dialectTone
     );
   }
 
-  String _getAppointmentConfirmationSpeech(
-      VoiceBrokerDialect dialect, String name, String dateStr, String timeStr) {
-    switch (dialect) {
-      case VoiceBrokerDialect.egyptianArabic:
-        return 'تم حجز موعد المعاينة بنجاح يا فندم! سجّلت الميعاد في جدول الوسيط ليوم $dateStr الساعة $timeStr باسم $name، وهيوصلك تأكيد على الواتساب فوراً.';
-      case VoiceBrokerDialect.emiratiArabic:
-        return 'تم تأكيد موعد المعاينة طال عمرك! ضفت الموعد لجدول الوسيط يوم $dateStr الساعة $timeStr باسم $name، وراح يتواصل معاك الوسيط لتأكيد اللوكيشن.';
-      case VoiceBrokerDialect.english:
-        return 'Your viewing appointment has been successfully booked for $dateStr at $timeStr under the name $name. The broker calendar has been updated.';
-      case VoiceBrokerDialect.hindi:
-        return 'आपकी विजिट अपॉइंटमेंट $dateStr को $timeStr पर $name के नाम से सफलतापूर्वक बुक हो गई है। ब्रोकर का कैलेंडर अपडेट कर दिया गया है।';
+  static String _lang(VoiceBrokerDialect dialect) => switch (dialect) {
+        VoiceBrokerDialect.english => 'en',
+        VoiceBrokerDialect.hindi => 'hi',
+        _ => 'ar',
+      };
+
+  /// Who to ask: the listing's agency name when it has one, else "the owner or agent".
+  static String _contact(PropertyItem property, VoiceBrokerDialect dialect) {
+    final lang = _lang(dialect);
+    final agency = (property.agencyNames[lang] ?? property.agencyNames['en'] ?? property.agencyNames['ar'] ?? '').trim();
+    switch (lang) {
+      case 'en':
+        return agency.isEmpty ? 'the owner or agent' : '"$agency"';
+      case 'hi':
+        return agency.isEmpty ? 'मालिक या एजेंट' : '"$agency"';
+      default:
+        return agency.isEmpty ? 'المالك أو الوكيل' : '«$agency»';
     }
   }
 
-  String _getFacilitiesSpeech(
-      VoiceBrokerDialect dialect, PropertyItem property, List<FacilityDistanceResult> facilities) {
-    final isUAE = property.countryCode == 'AE';
-
+  /// TAQ-333: scripted answer to a viewing request. Nothing is booked from here.
+  static String viewingReply(PropertyItem property, VoiceBrokerDialect dialect) {
+    final t = listingFacts(property, dialect).title;
+    final c = _contact(property, dialect);
     switch (dialect) {
       case VoiceBrokerDialect.egyptianArabic:
-        return 'موقع العقار استراتيجي جداً! محطة المترو على بعد 5 دقايق بس مشي، وحواليك مجمع مدارس دولية ومول تجاري فيه كارفور وصيدليات 24 ساعة.';
+        return 'لحجز معاينة${t.isEmpty ? '' : ' لإعلان «$t»'}، اطلب معاينة من صفحة الإعلان أو تواصل مع $c لتحديد الميعاد.';
       case VoiceBrokerDialect.emiratiArabic:
-        return 'الموقع ولا أروع طال عمرك! محطة ترام ومترو دبي على بعد خطوات، ودقايق بسيطة من المارينا مول والممشى، وكل الخدمات الحيوية متوفرة.';
+        return 'لحجز معاينة${t.isEmpty ? '' : ' لإعلان «$t»'}، اطلب معاينة من صفحة الإعلان أو تواصل مع $c لتحديد الموعد.';
       case VoiceBrokerDialect.english:
-        return isUAE
-            ? 'Prime location in Dubai! Only 4 minutes walk to Dubai Metro and Marina Walk, with international schools and supermarkets right downstairs.'
-            : 'Prime location! Just 5 minutes to the main Metro station and Road 90, surrounded by top international schools and retail centers.';
+        return 'To view${t.isEmpty ? ' this listing' : ' "$t"'}, request a viewing on the listing page or contact $c to agree a time.';
       case VoiceBrokerDialect.hindi:
-        return 'शानदार स्थान! मेट्रो स्टेशन केवल 4-5 मिनट की दूरी पर है, और आसपास स्कूल, सुपरमार्केट और सभी आवश्यक सेवाएं उपलब्ध हैं।';
+        return '${t.isEmpty ? 'इस लिस्टिंग' : '"$t"'} को देखने के लिए लिस्टिंग पेज पर विजिट का अनुरोध करें या समय तय करने के लिए $c से संपर्क करें।';
     }
   }
 
-  String _getAffordabilitySpeech(VoiceBrokerDialect dialect, double monthly, int years) {
-    final formatted = monthly.toInt();
-
+  /// TAQ-333: scripted answer about the area: the listing's own location and features only.
+  static String facilitiesReply(PropertyItem property, VoiceBrokerDialect dialect) {
+    final lang = _lang(dialect);
+    final location = property.getLocation(lang).trim();
+    final features = (property.amenitiesMap[lang] ?? const <String>[]).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final c = _contact(property, dialect);
+    final parts = <String>[];
     switch (dialect) {
       case VoiceBrokerDialect.egyptianArabic:
-        return 'الإيجار الشهري المطلوب هو $formatted جنيه، بنظام دفع شهري منتظم مع شهرين تأمين مسترد عند نهاية العقد، وشامل الصيانة الدورية.';
       case VoiceBrokerDialect.emiratiArabic:
-        return 'القيمة الإيجارية $formatted درهم شهرياً، متاحة بنظام 4 شيكات سنوية ميسرة، مع وديعة تأمين مستردة وتسهيلات في التسجيل عبر إيجاري.';
+        if (location.isNotEmpty) parts.add('الموقع حسب الإعلان: $location.');
+        if (features.isNotEmpty) parts.add('المزايا المذكورة: ${features.join('، ')}.');
+        parts.add(dialect == VoiceBrokerDialect.egyptianArabic
+            ? 'المسافات للمترو أو المدارس أو المولات مش موجودة في الإعلان؛ اسأل $c أو احجز معاينة.'
+            : 'المسافات للمترو أو المدارس أو المولات غير موجودة في الإعلان؛ تواصل مع $c أو احجز معاينة.');
       case VoiceBrokerDialect.english:
-        return 'The rate is $formatted per month. Payment can be scheduled flexibly with standard security deposit and hassle-free registration.';
+        if (location.isNotEmpty) parts.add('Location on the listing: $location.');
+        if (features.isNotEmpty) parts.add('Listed features: ${features.join(', ')}.');
+        parts.add('Distances to the metro, schools or malls are not in the listing; please ask $c or book a viewing.');
       case VoiceBrokerDialect.hindi:
-        return 'किराया $formatted प्रति माह है। लचीली किश्तों और मानक सुरक्षा जमा के साथ भुगतान की सुविधा उपलब्ध है।';
+        if (location.isNotEmpty) parts.add('लिस्टिंग में स्थान: $location।');
+        if (features.isNotEmpty) parts.add('सूचीबद्ध सुविधाएँ: ${features.join(', ')}।');
+        parts.add('मेट्रो, स्कूल या मॉल की दूरी लिस्टिंग में नहीं है; कृपया $c से पूछें या विजिट बुक करें।');
+    }
+    return parts.join(' ');
+  }
+
+  /// TAQ-333: scripted answer about price and payment: the listed price only; the listing holds
+  /// no payment terms, so those are left to the owner or agent.
+  static String paymentReply(PropertyItem property, VoiceBrokerDialect dialect) {
+    final f = listingFacts(property, dialect);
+    final c = _contact(property, dialect);
+    switch (dialect) {
+      case VoiceBrokerDialect.egyptianArabic:
+        return 'السعر حسب الإعلان ${f.price} ${f.currency} شهرياً. طريقة الدفع (شيكات أو تأمين أو تقسيط) مش موجودة في الإعلان؛ اسأل $c.';
+      case VoiceBrokerDialect.emiratiArabic:
+        return 'السعر حسب الإعلان ${f.price} ${f.currency} شهرياً. طريقة الدفع (شيكات أو تأمين أو أقساط) غير موجودة في الإعلان؛ تواصل مع $c.';
+      case VoiceBrokerDialect.english:
+        return 'The listed price is ${f.price} ${f.currency} per month. Payment terms (cheques, deposit or instalments) are not in the listing; please ask $c.';
+      case VoiceBrokerDialect.hindi:
+        return 'लिस्टिंग में कीमत ${f.price} ${f.currency} प्रति माह है। भुगतान की शर्तें (चेक, जमा या किश्तें) लिस्टिंग में नहीं हैं; कृपया $c से पूछें।';
+    }
+  }
+
+  /// TAQ-333: anything else the scripted broker can't answer from the listing.
+  static String neutralReply(PropertyItem property, VoiceBrokerDialect dialect) {
+    final c = _contact(property, dialect);
+    switch (dialect) {
+      case VoiceBrokerDialect.egyptianArabic:
+        return 'أقدر أقولك اللي مكتوب في الإعلان بس؛ لأي تفاصيل تانية تواصل مع $c أو احجز معاينة.';
+      case VoiceBrokerDialect.emiratiArabic:
+        return 'أقدر أخبرك باللي مكتوب في الإعلان بس؛ لأي تفاصيل ثانية تواصل مع $c أو احجز معاينة.';
+      case VoiceBrokerDialect.english:
+        return 'I can only share what the listing states; for anything else please contact $c or book a viewing.';
+      case VoiceBrokerDialect.hindi:
+        return 'मैं केवल वही बता सकता हूँ जो लिस्टिंग में लिखा है; बाकी जानकारी के लिए कृपया $c से संपर्क करें या विजिट बुक करें।';
     }
   }
 
@@ -618,59 +541,5 @@ $dialectTone
       price: CurrencyFormatter.formatAmount(property.pricePerMonth, langCode: lang),
       currency: lang == 'ar' ? (isAed ? 'درهم' : 'جنيه') : property.currencyCode,
     );
-  }
-
-  List<FacilityDistanceResult> _getFacilitiesForProperty(PropertyItem property) {
-    final isUAE = property.countryCode == 'AE';
-
-    if (isUAE) {
-      return const [
-        FacilityDistanceResult(
-          facilityName: 'محطة مترو دبي مارينا (Dubai Metro)',
-          facilityType: 'metro',
-          distanceKm: '0.4 كم',
-          travelTimeMinutes: '4 دقائق مشياً',
-          description: 'خط المترو الأحمر يربطك مباشرة ببرج خليفة والمطار.',
-        ),
-        FacilityDistanceResult(
-          facilityName: 'مدرسة دبي الدولية البريطانية (GEMS)',
-          facilityType: 'school',
-          distanceKm: '1.8 كم',
-          travelTimeMinutes: '5 دقائق بالسيارة',
-          description: 'مناهج بريطانية معتمدة وتصنيف متميز من هيئة المعرفة.',
-        ),
-        FacilityDistanceResult(
-          facilityName: 'دبي مارينا مول (Marina Mall)',
-          facilityType: 'mall',
-          distanceKm: '0.9 كم',
-          travelTimeMinutes: '8 دقائق مشياً',
-          description: 'أرقى الماركات والمطاعم والسينمات وسوبرماركت كبير.',
-        ),
-      ];
-    } else {
-      return const [
-        FacilityDistanceResult(
-          facilityName: 'محطة مونوريل التجمع الخامس - التسعين',
-          facilityType: 'metro',
-          distanceKm: '0.8 كم',
-          travelTimeMinutes: '6 دقائق مشياً',
-          description: 'ربط مباشر بالعاصمة الإدارية ومحطة مترو الاستاد.',
-        ),
-        FacilityDistanceResult(
-          facilityName: 'مدرسة الشويفات الدولية (Choueifat)',
-          facilityType: 'school',
-          distanceKm: '2.3 كم',
-          travelTimeMinutes: '6 دقائق بالسيارة',
-          description: 'تعليم دولي متميز من الروضة حتى الثانوية العامة.',
-        ),
-        FacilityDistanceResult(
-          facilityName: 'كايرو فيستيفال سيتي مول (CFC)',
-          facilityType: 'mall',
-          distanceKm: '3.5 كم',
-          travelTimeMinutes: '8 دقائق بالسيارة',
-          description: 'أكبر مركز تسوق وترفيه وسينمات ومطاعم بالقاهرة الجديدة.',
-        ),
-      ];
-    }
   }
 }
