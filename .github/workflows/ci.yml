@@ -87,3 +87,23 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # TAQ-357: lists the TEMPORARY placeholders still in the legal texts. Warning only: this job never fails.
+  legal-placeholders:
+    name: Legal text TEMPORARY placeholders (warning only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: List remaining TEMPORARY markers
+        shell: bash
+        run: |
+          set +e
+          count=0
+          while IFS=: read -r file line text; do
+            count=$((count + 1))
+            echo "::warning file=$file,line=$line::TEMPORARY placeholder remains: $(echo "$text" | grep -oE '\[(TEMPORARY|مؤقت):[^]]*\]' | head -3 | tr '\n' ' ')"
+          done < <(grep -nE '\[(TEMPORARY|مؤقت):' docs/legal/privacy_*.md docs/legal/terms_*.md docs/legal/account_deletion_*.md)
+          echo "TEMPORARY placeholder lines remaining in docs/legal: $count (see docs/legal/LEGAL_BASIS.md)"
+          exit 0

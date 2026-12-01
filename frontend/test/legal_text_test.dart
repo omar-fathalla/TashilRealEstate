@@ -18,6 +18,9 @@ void main() {
 
   String norm(String s) => s.replaceAll('\r\n', '\n').trim();
 
+  // TAQ-357: `[TEMPORARY: what — to be completed]` and `[مؤقت: what — يُستكمل لاحقاً]`.
+  final temporaryMarker = RegExp(r'\[(TEMPORARY: [^\]\[]+ — to be completed|مؤقت: [^\]\[]+ — يُستكمل لاحقاً)\]');
+
   group('embedded texts', () {
     for (final entry in texts.entries) {
       test('${entry.key} matches docs/legal (rerun tool/gen_legal_texts.dart if this fails)', () {
@@ -26,9 +29,10 @@ void main() {
         expect(norm(entry.value), norm(source.readAsStringSync()));
       });
 
-      test('${entry.key} has no placeholders and a version line', () {
-        final text = entry.value;
-        expect(text, isNot(contains('[')), reason: 'square-bracket placeholder');
+      test('${entry.key} has no stray placeholders and a version line', () {
+        // TAQ-357: the only square brackets allowed are well-formed TEMPORARY markers.
+        final text = entry.value.replaceAll(temporaryMarker, '');
+        expect(text, isNot(contains('[')), reason: 'square-bracket placeholder that is not a TEMPORARY marker');
         expect(text, isNot(contains(']')));
         expect(text.toLowerCase(), isNot(contains('draft')));
         expect(text.toLowerCase(), isNot(contains('lorem')));
@@ -37,15 +41,55 @@ void main() {
       });
     }
 
-    test('both languages name the operator and never invent a licence or registered address', () {
+    test('both languages name the operator, publish only what sw-point.com publishes, and mark the rest TEMPORARY', () {
       for (final text in [legalPrivacyEn, legalTermsEn]) {
         expect(text, contains('Switch Point'));
-        expect(text.toLowerCase(), isNot(contains('trade licence no')));
-        expect(text.toLowerCase(), isNot(contains('registered address')));
       }
       for (final text in [legalPrivacyAr, legalTermsAr]) {
         expect(text, contains('سويتش بوينت'));
       }
+      expect(legalPrivacyEn, contains('support@sw-point.com'));
+      expect(legalPrivacyAr, contains('support@sw-point.com'));
+      expect(legalPrivacyEn, contains('Commercial Market, Smouha, Alexandria, Egypt'));
+      expect(legalPrivacyAr, contains('السوق التجاري، سموحة، الإسكندرية'));
+      // No invented number: every licence, register, permit or DPO line carries a TEMPORARY marker.
+      for (final entry in {'en': legalPrivacyEn, 'ar': legalPrivacyAr}.entries) {
+        final section1 = entry.value.substring(0, entry.value.indexOf('\n## 2.'));
+        final lines = section1.split('\n').where((l) => l.startsWith('- ') && l.contains(RegExp(r'[Ll]icen|register|رخصة|السجل|ترخيص|مسؤول حماية')));
+        expect(lines, isNotEmpty);
+        for (final line in lines.where((l) => !l.contains('**'))) {
+          expect(temporaryMarker.hasMatch(line), isTrue, reason: '${entry.key}: $line');
+        }
+      }
+    });
+
+    test('the TEMPORARY markers are the ones listed in LEGAL_BASIS.md', () {
+      final en = temporaryMarker.allMatches(legalPrivacyEn).length;
+      final ar = temporaryMarker.allMatches(legalPrivacyAr).length;
+      expect(en, 7);
+      expect(ar, 8, reason: 'the seven above plus the official Arabic article wording');
+      final basis = File('../docs/legal/LEGAL_BASIS.md').readAsStringSync();
+      expect(basis, contains('Remaining TEMPORARY placeholders'));
+      expect(basis, contains('What sw-point.com publishes'));
+    });
+
+    test('section 15 quotes the cited articles word for word', () {
+      for (final quote in [
+        'The following cases shall be excluded from such prohibition',
+        "The Consent shall include the Data Subject's right to withdraw it easily.",
+        'notify the Bureau of such breach or violation',
+        'The Data Subject shall have the right to object to any decisions resulting from automated processing, including profiling',
+        'If there is an explicit consent granted by the Data Subject to transfer his/her Personal Data outside the State',
+        'Personal Data may not be collected, Processed, disclosed, or revealed by any means except with the explicit consent of the Data Subject',
+        'shall notify the Center with any Personal Data Infringement, within seventy-two (72) hours of such infringement',
+        'subject to obtaining a relevant License or Permit from the Center',
+        'Notwithstanding Article (14) of this Law, if the explicit consent of the Data Subject or his representative is obtained',
+      ]) {
+        expect(legalPrivacyEn, contains(quote), reason: quote);
+      }
+      expect(legalPrivacyEn, contains('https://www.uaelegislation.gov.ae/en/legislations/1972/download'));
+      expect(legalPrivacyEn, contains('EGY111246'));
+      expect(legalPrivacyAr, contains('https://www.uaelegislation.gov.ae/ar/legislations/1972/download'));
     });
 
     test('the privacy policy covers both laws, Gemini, the US regions and the demo label', () {

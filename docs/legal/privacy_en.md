@@ -9,7 +9,16 @@ Tashil Aqar is a property technology platform operated by **Switch Point** ("**S
 
 Switch Point is the controller of the personal data described in this policy. When an owner, agency or agent enters data about other people on the Platform (for example a tenant's details in a lease), that owner or agency is a separate controller of that data for its own purposes.
 
-You can reach us about privacy, and use your rights in section 9, through the contact details Switch Point publishes for Tashil Aqar on the website and on the app store listing.
+You can reach us about privacy, and use your rights in section 9, by email at **support@sw-point.com**.
+
+Switch Point's details, as published on https://sw-point.com: Egypt office: Commercial Market, Smouha, Alexandria, Egypt. UAE office: Dubai, United Arab Emirates. Switch Point states that it holds commercial registration in Alexandria, Egypt and in Dubai, UAE. The registration and data-protection details below are not published yet and will be added:
+
+- Egypt commercial register number: [TEMPORARY: Egypt commercial register no. — to be completed]
+- UAE trade licence number and issuing authority: [TEMPORARY: UAE trade licence no. and authority — to be completed]
+- UAE registered street address: [TEMPORARY: Dubai registered street address — to be completed]
+- Egyptian Personal Data Protection Centre licence or permit number: [TEMPORARY: PDPC licence or permit no. — to be completed]
+- Data Protection Officer registered with the Egyptian Personal Data Protection Centre: [TEMPORARY: registered DPO name and contact — to be completed]
+- UAE Data Protection Officer, or the free-zone data law that applies to Switch Point: [TEMPORARY: UAE DPO or free-zone confirmation — to be completed]
 
 ## 2. Which law applies
 
@@ -96,7 +105,7 @@ Some features use Google's Gemini models through our own servers: rent valuation
 
 Our service providers store and process data outside the UAE and Egypt. Our database (Cloud Firestore, multi-region "nam5") and server functions (Cloud Functions, region us-central1) run in Google Cloud data centres in the United States. Google may also process data, including AI requests, in other countries where it operates.
 
-By accepting this policy you give your **explicit consent** to these transfers. We also rely on the necessity of the transfer to provide the service you asked for, and on contracts and safeguards with our providers, where the law permits (UAE PDPL Articles 22 and 23; Egyptian PDPL Articles 14 and 15). Where the Egyptian PDPL requires a licence or permit from the Personal Data Protection Centre for a transfer, we will apply for or maintain it. You can withdraw your consent by closing your account (section 9), after which we stop the transfer except where the law requires us to keep records.
+By accepting this policy you give your **explicit consent** to these transfers. We also rely on the necessity of the transfer to provide the service you asked for, and on contracts and safeguards with our providers, where the law permits (UAE PDPL Articles 22 and 23; Egyptian PDPL Articles 14 and 15). Where the Egyptian PDPL requires a licence or permit from the Personal Data Protection Centre for a transfer, we will apply for or maintain it. Cross-border transfer licence or permit number: [TEMPORARY: PDPC cross-border transfer permit no. — to be completed]. You can withdraw your consent by closing your account (section 9), after which we stop the transfer except where the law requires us to keep records.
 
 ## 9. Your rights
 
@@ -137,3 +146,22 @@ When we change this policy we will post the new version here with a new date, an
 ## 14. Language
 
 This policy is available in Arabic and English. If they differ, the Arabic version prevails for users in the UAE and Egypt.
+
+## 15. The law we rely on (extracts)
+
+These are quotations from the laws named in this policy, so you can read the rule itself. Where a quotation is shortened, "(...)" marks the omission. Wording is that of the published English texts. Where the English and Arabic official texts differ, the Arabic official text prevails.
+
+**UAE PDPL: Federal Decree by Law No. (45) of 2021 Concerning the Protection of Personal Data.** Official English text: https://www.uaelegislation.gov.ae/en/legislations/1972/download (the English text calls the UAE Data Office the "Bureau").
+
+- **Article (4), cases of processing without consent:** "It is prohibited to process Personal Data without the consent of its owner. The following cases shall be excluded from such prohibition: (...) 9. If the processing is necessary to perform a contract to which the Data Subject is a party, or to take measures at the request of the Data Subject with the aim of concluding, amending or terminating a contract. 10. If the processing is necessary to fulfil specific obligations stipulated in other laws in force in the State for the Controller."
+- **Article (6), terms of consent:** "(...) c. The Consent shall include the Data Subject's right to withdraw it easily. 2. The Data Subject may, at any time, withdraw their consent to the processing of Personal Data. Such withdrawal of consent shall not affect the legality of the processing based on the given consent before withdrawing it."
+- **Article (9)(1), reporting a breach:** "(...) the Controller shall, at the time it becomes aware of the existence of any breach or violation of Personal Data of the Data Subject that would prejudice the privacy, confidentiality and security of data, notify the Bureau of such breach or violation and the investigation rights within the period and in accordance with the measures and requirements set by the Executive Regulations of this Decree by Law (...)"
+- **Article (18)(1), automated processing:** "The Data Subject shall have the right to object to any decisions resulting from automated processing, including profiling, particularly those decisions which have legal impact on or adversely affect the Data Subject."
+- **Article (23)(1), transfer abroad where the destination has no equivalent law:** "(...) b. If there is an explicit consent granted by the Data Subject to transfer his/her Personal Data outside the State, provided that such transfer shall not contradict the public or security interest of the State. (...) d. If the transfer is necessary to sign or implement a contract made between the Controller and the Data Subject, or between the Controller and third parties to serve the interest of the Data Subject."
+
+**Egyptian PDPL: Law No. 151 of 2020 Promulgating the Personal Data Protection Law.** Published in the Official Gazette (Arabic). English translation used for the quotations below: https://natlex.ilo.org/dyn/natlex2/natlex2/files/download/111246/EGY111246%20Eng.pdf (ILO NATLEX, record EGY111246). Article numbers are those of the annexed Personal Data Protection Law.
+
+- **Article (2), consent and your rights:** "Personal Data may not be collected, Processed, disclosed, or revealed by any means except with the explicit consent of the Data Subject or where otherwise permitted by law. The Data Subject shall have the following rights: (...) 2. to withdraw the prior consent concerning the retention or Processing of his/her Personal Data; 3. to correct, edit, delete, add or update his/her Personal Data; (...)"
+- **Article (7), breach notification:** "Each of the Controller and the Processor, as the case may be, shall notify the Center with any Personal Data Infringement, within seventy-two (72) hours of such infringement. In the event that such infringement relates to national security protection concerns, the notification shall be immediate. (...)" ("the Center" is the Personal Data Protection Centre.)
+- **Article (14), transfer abroad:** "Transfer of Personal Data which is collected or prepared for Processing, to a foreign country, or its storage or sharing may only be undertaken if the level of data protection or security in the foreign country meets (or exceeds) the requirements stipulated under this Law, and subject to obtaining a relevant License or Permit from the Center."
+- **Article (15), transfer abroad with explicit consent:** "Notwithstanding Article (14) of this Law, if the explicit consent of the Data Subject or his representative is obtained, transferring, sharing, circulating or Processing Personal Data may take place without the required minimum protection level stipulated in the previous article, in the following cases: (...) 3. To conclude an agreement or execute an agreement already concluded or, to be concluded, between the Processor and third party, for the benefit of the Data Subject. (...)"

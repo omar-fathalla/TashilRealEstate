@@ -1,5 +1,7 @@
 # Legal basis and open items for the Tashil Aqar privacy policy and terms (v1.0)
 
+> **TEMPORARY placeholders (TAQ-357).** The texts carry markers of the form `[TEMPORARY: ... — to be completed]` (English) and `[مؤقت: ... — يُستكمل لاحقاً]` (Arabic). They are listed in the table at the end of this file. CI prints every remaining marker as a warning (it never fails). Replace a marker with the real value, then rerun `dart run tool/gen_legal_texts.dart` from `frontend`.
+
 TAQ-344 (under TAQ-260). Prepared 1 December 2026 from public sources. This is research and drafting by Tashil Aqar's engineering agent, **not legal advice**. Mohamed (t198u) chose to publish without waiting for a lawyer.
 
 ## Sources
@@ -35,7 +37,7 @@ Not found or not verified: the exact Arabic official wording of every cited arti
 
 ## Key choices
 
-1. **Controller:** Switch Point, named without any registration number or address.
+1. **Controller:** Switch Point, with the offices and email published on sw-point.com; registration numbers are TEMPORARY until supplied.
 2. **Legal bases:** consent, contract, legal obligation only. "Legitimate interest" is deliberately not used because the UAE PDPL (Art. 4) has no such ground. The older draft used it.
 3. **Cross-border:** data sits in the US (nam5, us-central1). Both laws restrict this. The text relies on explicit consent given at sign-up plus contract necessity and provider safeguards (UAE Art. 22-23; Egypt Art. 14-15), and says we will hold any PDPC licence or permit that applies.
 4. **Governing law:** property and lease matters follow the country where the property is (matches the app's own `country_code` AE/EG model and the mandatory local rental regimes). Other disputes follow the user's country in the account, with UAE law and Dubai courts as the fallback. Reason: both countries' consumer laws are mandatory for local consumers, so a single foreign law or forum would be unenforceable against them. Mandatory consumer rights are expressly preserved. No arbitration or DIFC clause, to avoid a forum the consumer cannot afford.
@@ -45,12 +47,12 @@ Not found or not verified: the exact Arabic official wording of every cited arti
 
 ## Items Mohamed must fill in or decide
 
-1. **Contact for privacy requests.** No privacy or support email exists in the repo. The texts point to "the contact details published for Tashil Aqar on the website and app store listing". Publish one (a dedicated mailbox is best) and tell me, so I can name it in the texts.
-2. **Switch Point's legal details:** trade licence number and registered address and country. These were left out. Add them to section 1 of the policy once known. Egypt's PDPL and UAE's PDPL both expect a reachable controller.
-3. **Egypt PDPC compliance.** The one-year window ended about 1 Nov 2026. If Egyptian users' data is processed, Switch Point likely needs a PDPC licence or permit, a registered Data Protection Officer and a cross-border transfer permit (Art. 14). The text promises to hold them "where required". That needs an action, not just text.
-4. **UAE:** check whether a DPO is required (Art. 10), and whether the company sits in a free zone with its own data law (Art. 2(2)(g)).
-5. **Account deletion.** There is no self-service delete in the app. The policy says to ask us by contact. Google Play requires in-app account deletion and a web page for it, so this blocks the Play release. I recommend a follow-up ticket.
-6. **Retention numbers I chose:** 12 months after account closure, 7 years for lease and payment records, 30 days to answer rights requests. Change if your accountant says otherwise.
+1. **Contact for privacy requests.** Done (TAQ-357): Mohamed chose **support@sw-point.com** (t203u). The texts now name it. It is also the address shown on https://sw-point.com.
+2. **Switch Point's legal details.** Partly done (TAQ-357). Taken from https://sw-point.com (see "What sw-point.com publishes" below): offices in Alexandria and Dubai, commercial registration claimed, support email. **Not published, so marked TEMPORARY:** Egypt commercial register number, UAE trade licence number and authority, Dubai street address.
+3. **Egypt PDPC compliance.** The one-year window ended about 1 Nov 2026. If Egyptian users' data is processed, Switch Point likely needs a PDPC licence or permit, a registered Data Protection Officer and a cross-border transfer permit (Art. 14). The text promises them "where required". Marked TEMPORARY in the texts (see the table). That needs an action, not just text.
+4. **UAE:** check whether a DPO is required (Art. 10), and whether the company sits in a free zone with its own data law (Art. 2(2)(g)). Marked TEMPORARY in the texts.
+5. **Account deletion.** Done in TAQ-347 (in-app Delete account, `/delete-account` page, `deleteMyAccount`).
+6. **Retention numbers I chose:** 7 years for lease and payment records and 30 days to answer rights requests. The 12-month period after closure is gone: account deletion (TAQ-347) removes account data at once. Change if your accountant says otherwise.
 7. **Liability cap** in Terms 11.3: AED 1,000 / EGP 20,000 when no fees were paid. A choice. Change it if you want.
 8. **Fees.** The terms say we charge only a price shown before payment. Confirm there is no hidden fee model.
 9. **Fallback jurisdiction** (UAE law, Dubai courts when the account has no country). Confirm, or choose Egypt.
@@ -60,3 +62,29 @@ Not found or not verified: the exact Arabic official wording of every cited arti
 ## Open risk
 
 The Platform lists properties. If Switch Point also publishes listings for owners in Dubai, an advertising permit may apply to it too. The terms put that duty on the lister and say the Platform does not issue permits. A lawyer should confirm that position.
+
+## What sw-point.com publishes (checked 1 Dec 2026, TAQ-357)
+
+Read from the live site and its bundled policy pages (Privacy Policy (Tashil), Delivery, Refund, Terms of Service, About Us).
+
+- Name: **Switch Point** (digital product studio). Footer: "Commercial registration in Alexandria, Egypt & Dubai, UAE." No number.
+- Egypt office: Commercial Market, Smouha, Alexandria, Egypt. Tel / WhatsApp +20 121 185 7725.
+- UAE office: Dubai, United Arab Emirates (no street address). WhatsApp +971 55 871 5615.
+- Official support and billing email: **support@sw-point.com** (response under 24 business hours).
+- Its privacy page says "registered offices in Alexandria, Egypt and Dubai, United Arab Emirates".
+- **Not published anywhere:** trade licence number, commercial register number, licensing authority, legal form of the company, street address in Dubai, tax number, any DPO, any PDPC licence. The site is also inconsistent on the founding year (2022 on one page, 2025 on another). Its privacy page covers the Tashil workforce app, not Tashil Aqar.
+
+## Remaining TEMPORARY placeholders (to complete)
+
+| # | Item | Where | Who must supply it |
+|---|---|---|---|
+| 1 | Egypt commercial register number | Privacy section 1 (EN and AR) | Mohamed / Switch Point |
+| 2 | UAE trade licence number and issuing authority | Privacy section 1 (EN and AR) | Mohamed / Switch Point |
+| 3 | UAE registered street address (Dubai) | Privacy section 1 (EN and AR) | Mohamed / Switch Point |
+| 4 | Egypt PDPC licence or permit number | Privacy section 1 (EN and AR) | Needs a PDPC application first |
+| 5 | Registered DPO with the Egyptian PDPC (name and contact) | Privacy section 1 (EN and AR) | Needs a DPO appointment |
+| 6 | UAE DPO decision, or the free-zone data law that applies | Privacy section 1 (EN and AR) | Legal check |
+| 7 | PDPC cross-border transfer permit number (Art. 14) | Privacy section 8 (EN and AR) | Needs a PDPC application first |
+| 8 | Official Arabic wording of the quoted articles | Privacy section 15 (AR only) | Copy from the Official Gazette (the Arabic PDFs available were image-only or garbled) |
+
+Quotations in section 15 of the English policy were checked word for word against the UAE official English text (uaelegislation.gov.ae) and the ILO NATLEX translation of Law 151/2020. The Arabic section 15 only summarises the articles until item 8 is done.
