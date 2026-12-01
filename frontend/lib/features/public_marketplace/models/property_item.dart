@@ -1,4 +1,5 @@
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
+import 'package:tashil_real_estate/core/utils/location_text.dart';
 
 class PropertyItem {
   final String id;
@@ -62,7 +63,7 @@ class PropertyItem {
 
   String getTitle(String lang) => titles[lang] ?? titles['en'] ?? titles['ar'] ?? '';
   String getDescription(String lang) => descriptions[lang] ?? descriptions['en'] ?? descriptions['ar'] ?? '';
-  String getLocation(String lang) => locations[lang] ?? locations['en'] ?? locations['ar'] ?? '';
+  String getLocation(String lang) => LocationText.forLanguage(locations[lang] ?? locations['en'] ?? locations['ar'] ?? '', lang);
   String getAgencyName(String lang) => agencyNames[lang] ?? agencyNames['en'] ?? agencyNames['ar'] ?? '';
   List<String> getAmenities(String lang) => amenitiesMap[lang] ?? amenitiesMap['en'] ?? amenitiesMap['ar'] ?? [];
 
