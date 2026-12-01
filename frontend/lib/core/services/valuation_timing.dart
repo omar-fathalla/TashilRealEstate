@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 /// TAQ-342 (Plan T): how the address check went before a valuation.
-enum GeocodeOutcome { skipped, ok, timeout, error }
+enum GeocodeOutcome { skipped, ok, timeout, fail }
 
 /// TAQ-342 (Plan T): whether the App Check token was ready within its short budget.
 enum AppCheckPrefetch { ready, timeout, error, off }

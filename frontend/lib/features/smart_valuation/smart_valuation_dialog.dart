@@ -84,6 +84,9 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
   // Form State
   late String _countryCode;
   String _cityOrArea = '';
+  // TAQ-342 T2: the area came from a suggestion (chip, picker, GPS or the preset), so the service
+  // skips the address lookup. Typing in the field clears it.
+  bool _areaPicked = true;
   String _propertyType = 'apartment';
   int _areaSqm = 140;
   int _bedrooms = 2;
@@ -118,6 +121,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
           setState(() {
             _cityController.text = address;
             _cityOrArea = address;
+            _areaPicked = true;
           });
           TashilSnackBar.showSuccess(
             context: context,
@@ -151,6 +155,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
       setState(() {
         _cityController.text = selected;
         _cityOrArea = selected;
+        _areaPicked = true;
       });
     }
   }
@@ -251,6 +256,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
   }
 
   Future<void> _startValuation() async {
+    // TAQ-342 T2: the 28 s budget and totalMs start at the tap.
+    final sinceTap = Stopwatch()..start();
     if (ValuationQuota.instance.knownExhausted) {
       setState(() {
         _errorMessage = 'quota_exceeded';
@@ -269,26 +276,11 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
     });
 
     try {
-      // Stage 1: Cross-reference address via Google Maps Geocoding & autocorrect
-      String resolvedAddress = rawInput;
-      try {
-        final verification = await LocationGeocodingService().verifyAndCorrectAddress(
-          rawInput,
-          countryCode: _countryCode,
-        );
-        if (verification.isVerified && verification.formattedAddress.isNotEmpty) {
-          // TAQ-295: the geocoded address is used for matching only; the owner's own text stays in
-          // the field and on the result card (the geocoder answers in Arabic).
-          resolvedAddress = verification.formattedAddress;
-          if (mounted) setState(() => _cityOrArea = rawInput);
-        }
-      } catch (_) {}
-
-      // Stage 2: Google Search Grounding across Top 4 Certified Portals
+      // TAQ-342 T2: the service owns the address check (skipped for a picked area, otherwise one
+      // lookup capped at 2 s), inside the 28 s budget that starts at the tap. No extra delay.
       if (mounted) {
         setState(() => _analyzingStageIndex = 1);
       }
-      await Future.delayed(const Duration(milliseconds: 600));
 
       // Stage 3: Gemini Flash Analysis
       if (mounted) {
@@ -299,7 +291,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
       final result = await GeminiAiService().estimateRentalValue(
         countryCode: _countryCode,
         cityOrArea: rawInput,
-        verifiedAddress: resolvedAddress,
+        areaPicked: _areaPicked,
+        sinceTap: sinceTap,
         propertyType: _propertyType,
         areaSqm: int.tryParse(_areaController.text) ?? _areaSqm,
         bedrooms: _bedrooms,
@@ -751,7 +744,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
               ),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => _areaPicked = false),
           ),
           const SizedBox(height: 8),
           // Quick Popular District Selection Chips
@@ -782,6 +775,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
                         setState(() {
                           _cityController.text = district;
                           _cityOrArea = district;
+                          _areaPicked = true;
                         });
                       },
                       child: Container(
