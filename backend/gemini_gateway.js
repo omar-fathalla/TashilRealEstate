@@ -30,9 +30,9 @@ const ALLOWED_MODELS = new Set([
   "gemini-flash-lite-latest",
 ]);
 
-// Model ids the app's AI Engine Hub and older services still send, including retired ones.
-// They all run on the configured default model; anything not listed here or in
-// ALLOWED_MODELS is rejected.
+// Model ids older app builds still send, including retired ones. TAQ-326: whatever the client
+// sends is ignored (every call runs on the configured model); this list only sorts a sent value
+// into a log bucket, so the raw string is never logged.
 const MODEL_ALIASES = {
   "gemini-1.5-flash": true,
   "gemini-2.0-flash": true,
@@ -135,13 +135,32 @@ function configuredModel() {
   return DEFAULT_MODEL;
 }
 
-function resolveModel(requested) {
-  if (requested === undefined || requested === null || requested === "") return configuredModel();
-  if (typeof requested !== "string") throw invalid("model must be a string.");
+/** TAQ-326: which list a client-sent model falls in; the value itself is never kept or logged. */
+function clientModelBucket(requested) {
+  if (typeof requested !== "string") return "not-a-string";
   const name = requested.trim();
-  if (ALLOWED_MODELS.has(name)) return name;
-  if (Object.prototype.hasOwnProperty.call(MODEL_ALIASES, name)) return configuredModel();
-  throw invalid("This model is not allowed.");
+  if (ALLOWED_MODELS.has(name)) return "allowlisted";
+  if (Object.prototype.hasOwnProperty.call(MODEL_ALIASES, name)) return "legacy-alias";
+  return "unknown";
+}
+
+const CLIENT_MODEL_LOG_INTERVAL_MS = 10 * 60 * 1000;
+const clientModelLogged = new Map();
+
+/**
+ * TAQ-326: the model is chosen on the server only. A model sent by an (older) app is ignored;
+ * that one was sent is logged with its bucket and feature, at most once per bucket and feature
+ * every 10 minutes per instance. Never the raw string, never any user content.
+ */
+function noteClientModel(requested, feature) {
+  if (requested === undefined || requested === null || requested === "") return;
+  const bucket = clientModelBucket(requested);
+  const key = `${feature}:${bucket}`;
+  const now = deps.now();
+  const last = clientModelLogged.get(key);
+  if (last !== undefined && now - last < CLIENT_MODEL_LOG_INTERVAL_MS) return;
+  clientModelLogged.set(key, now);
+  logger.info("geminiGenerate ignored a client-sent model", { feature, bucket });
 }
 
 /** The server-configured thinking budget; null means "send no thinkingConfig". */
@@ -542,7 +561,8 @@ async function handleGeminiGenerate(request) {
   }
   if (FEATURES[feature].roles) await requireRole(request.auth, FEATURES[feature].roles);
 
-  const model = resolveModel(data.model);
+  noteClientModel(data.model, feature);
+  const model = configuredModel();
   const sanitized = sanitizeRequest(feature, data.request);
   const { totals } = sanitized;
   const body = applyThinkingBudget(sanitized.body);
@@ -650,7 +670,8 @@ module.exports = {
     configuredThinkingBudget,
     applyThinkingBudget,
     RATE_LIMIT_COLLECTION,
-    resolveModel,
+    clientModelBucket,
+    resetClientModelLogForTesting: () => clientModelLogged.clear(),
     sanitizeRequest,
     clientIp,
     clientAddress,

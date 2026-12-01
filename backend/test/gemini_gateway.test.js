@@ -192,30 +192,43 @@ test("TAQ-19: a missing secret fails closed without calling Gemini", async () =>
 
 const modelsCalled = () => calls.map((c) => c.url.match(/models\/([^:]+):/)[1]);
 
-test("TAQ-19/TAQ-89: allowlisted models run as asked; retired and legacy app ids map to the default", async () => {
-  for (const model of ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]) {
-    await call({ uid: "u1", model });
+test("TAQ-326: a model sent by the app is ignored; every call runs on the configured model", async () => {
+  const sent = [
+    "gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest",
+    "gemini-2.5-flash", "gemini-3.8-pro", "gemini-2.5-pro", "gemini-ultra", "../../v1/files", 42, undefined,
+  ];
+  for (const model of sent) await call({ uid: "u1", model });
+  assert.deepEqual(modelsCalled(), sent.map(() => "gemini-3.5-flash"));
+  assert.equal(gw.clientModelBucket("gemini-3.8-flash"), "allowlisted");
+  assert.equal(gw.clientModelBucket("gemini-2.5-flash"), "legacy-alias");
+  assert.equal(gw.clientModelBucket("anything-else"), "unknown");
+  assert.equal(gw.clientModelBucket(42), "not-a-string");
+});
+
+test("TAQ-326: a sent model is logged only as its bucket, rate-limited, never the raw string or user content", async () => {
+  gw.resetClientModelLogForTesting();
+  const lines = [];
+  const original = { info: logger.info, warn: logger.warn, error: logger.error };
+  for (const level of Object.keys(original)) logger[level] = (...args) => lines.push(JSON.stringify(args));
+  try {
+    gw.deps.now = () => Date.UTC(2026, 11, 1, 10, 0, 0);
+    const prompt = "Tenant Fatima Ali, passport A1234567";
+    for (let i = 0; i < 3; i += 1) await call({ uid: "u1", model: "secret-model-xyz", request: textRequest(prompt) });
+    await call({ uid: "u1", model: "gemini-2.5-flash" });
+    await call({ uid: "u1" });
+    gw.deps.now = () => Date.UTC(2026, 11, 1, 10, 11, 0);
+    await call({ uid: "u1", model: "secret-model-xyz" });
+  } finally {
+    Object.assign(logger, original);
   }
-  await call({ uid: "u1", model: "gemini-2.5-flash" });
-  await call({ uid: "u1", model: "gemini-2.5-flash-lite" });
-  await call({ uid: "u1", model: "gemini-3.8-pro" });
-  await call({ uid: "u1", model: "gemini-1.5-flash" });
-  await call({ uid: "u1" });
-  assert.deepEqual(modelsCalled(), [
-    "gemini-3.5-flash",
-    "gemini-3.8-flash",
-    "gemini-flash-latest",
-    "gemini-flash-lite-latest",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-  ]);
-  for (const model of ["gemini-2.5-pro", "gemini-ultra", "../../v1/files", 42]) {
-    await expectCode(call({ uid: "u1", model }), "invalid-argument");
+  const notes = lines.filter((line) => line.includes("ignored a client-sent model"));
+  assert.equal(notes.length, 3, "unknown once, legacy-alias once, unknown again after 10 minutes");
+  assert.match(notes[0], /"bucket":"unknown"/);
+  assert.match(notes[1], /"bucket":"legacy-alias"/);
+  const logged = lines.join("\n");
+  for (const needle of ["secret-model-xyz", "gemini-2.5-flash", "Fatima", "A1234567"]) {
+    assert.ok(!logged.includes(needle), `log leaked ${needle}`);
   }
-  assert.equal(calls.length, 9);
 });
 
 test("TAQ-89: GEMINI_MODEL sets the server-side default; an unknown value falls back safely", async () => {

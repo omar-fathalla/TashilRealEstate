@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../../../core/services/gemini_gateway.dart';
 import '../../../core/services/ai_quota_manager.dart';
-import '../../ai_engine_hub/models/ai_model_definition.dart';
-import '../../ai_engine_hub/services/ai_engine_config_controller.dart';
 import '../models/legal_advisor_model.dart';
 
 class AiLegalAdvisorService {
@@ -12,8 +10,6 @@ class AiLegalAdvisorService {
   factory AiLegalAdvisorService() => _instance;
   AiLegalAdvisorService._internal();
 
-  String get _legalModel =>
-      AiEngineConfigController().getModelName(AiServiceType.legalAdvisor);
 
   /// Audit a custom lease clause draft using Gemini 3.8 Flash Legal Reasoning & Google Search Grounding
   Future<LegalClauseAuditResult> auditAndRefineClause({
@@ -34,7 +30,6 @@ class AiLegalAdvisorService {
 
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.legalAdvisor,
-          model: _legalModel,
           request: {
             'contents': [
               {
