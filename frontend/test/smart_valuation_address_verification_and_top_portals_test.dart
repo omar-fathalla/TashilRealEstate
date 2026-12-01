@@ -189,8 +189,9 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
 
-      // Check for verified address badge
-      expect(find.text('العنوان المدقق والمطابق جغرافياً'), findsOneWidget);
+      // TAQ-259: the address card says it is the address as entered, not a verified one.
+      expect(find.text('العنوان كما أُدخل'), findsOneWidget);
+      expect(find.text('العنوان المدقق والمطابق جغرافياً'), findsNothing);
       expect(find.text('خرائط Google والأحياء'), findsOneWidget);
 
       // TAQ-259: an offline estimate shows the indicative notice and claims no portal comps.
