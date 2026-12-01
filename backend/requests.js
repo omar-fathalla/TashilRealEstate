@@ -346,7 +346,8 @@ const applyForRental = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, maxInstances
   const ref = db.collection(APPLICATIONS).doc(`${listing.id}_${auth.uid}`);
   await db.runTransaction(async (t) => {
     const existing = await t.get(ref);
-    if (existing.exists && existing.get("status") !== "rejected") {
+    // A rejected or withdrawn (TAQ-319) application may be sent again.
+    if (existing.exists && !["rejected", "withdrawn"].includes(existing.get("status"))) {
       throw new HttpsError("already-exists", "You already applied for this listing.", { reason: "duplicate_application", status: existing.get("status") });
     }
     t.set(ref, {

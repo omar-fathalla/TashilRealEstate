@@ -33,7 +33,28 @@ abstract class OwnContactSource {
   Future<({String name, String phone})> ownContact();
 }
 
-class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource {
+/// TAQ-319: a backend that lets the requester withdraw their own pending request. Optional, like
+/// [OwnContactSource]: without it the app offers no withdraw action.
+abstract class RequestWithdrawer {
+  Future<void> withdrawViewing(String requestId);
+  Future<void> withdrawApplication(String applicationId);
+}
+
+class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, RequestWithdrawer {
+  /// The rules allow exactly this write, by the requester, while the request is pending.
+  Future<void> _withdraw(String collection, String id) {
+    return FirebaseFirestore.instance.collection(collection).doc(id).update({
+      'status': 'withdrawn',
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> withdrawViewing(String requestId) => _withdraw('ViewingRequests', requestId);
+
+  @override
+  Future<void> withdrawApplication(String applicationId) => _withdraw('RentalApplications', applicationId);
+
   @override
   Future<({String name, String phone})> ownContact() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -121,7 +142,8 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource {
   }
 }
 
-/// Viewing requests and rental applications (TAQ-112). Every write goes through a Cloud Function.
+/// Viewing requests and rental applications (TAQ-112). Every write goes through a Cloud Function,
+/// except the requester's own withdraw (TAQ-319), which the rules allow directly.
 class RequestsService {
   RequestsService({RequestsBackend? backend}) : backend = backend ?? FirebaseRequestsBackend();
 
@@ -141,6 +163,14 @@ class RequestsService {
   }
 
   bool get isSignedIn => backend.isSignedIn;
+
+  /// TAQ-319: whether the requester can withdraw a pending request with this backend.
+  bool get canWithdraw => backend is RequestWithdrawer;
+
+  Future<void> withdrawViewing(String requestId) => (backend as RequestWithdrawer).withdrawViewing(requestId);
+
+  Future<void> withdrawApplication(String applicationId) =>
+      (backend as RequestWithdrawer).withdrawApplication(applicationId);
 
   Future<void> requestViewing({
     required String listingId,
