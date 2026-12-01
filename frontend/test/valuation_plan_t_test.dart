@@ -175,12 +175,16 @@ void main() {
 
   test('the debug provider is used only with a build token and the dev project', () {
     expect(AppCheckService.androidProvider(debug: false), isA<AndroidPlayIntegrityProvider>());
-    expect(AppCheckService.androidProvider(debug: false, debugToken: 'x', projectId: AppCheckService.devProjectId),
+    const dev = 'dev-project-under-test';
+    expect(AppCheckService.androidProvider(debug: false, debugToken: 'x', debugProject: dev, projectId: dev),
         isA<AndroidDebugProvider>());
-    expect(AppCheckService.androidProvider(debug: false, debugToken: 'x', projectId: 'some-other-project'),
+    expect(AppCheckService.androidProvider(debug: false, debugToken: 'x', debugProject: dev, projectId: 'some-other-project'),
         isA<AndroidPlayIntegrityProvider>());
-    expect(AppCheckService.androidProvider(debug: false, projectId: AppCheckService.devProjectId),
+    expect(AppCheckService.androidProvider(debug: false, debugToken: 'x', projectId: ''),
+        isA<AndroidPlayIntegrityProvider>(), reason: 'no project given, no debug provider');
+    expect(AppCheckService.androidProvider(debug: false, debugProject: dev, projectId: dev),
         isA<AndroidPlayIntegrityProvider>());
     expect(AppCheckService.buildDebugToken, isEmpty, reason: 'tests and CI builds carry no token');
+    expect(AppCheckService.buildDebugProject, isEmpty);
   });
 }

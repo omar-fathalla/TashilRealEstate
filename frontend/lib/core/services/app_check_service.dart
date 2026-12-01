@@ -29,15 +29,24 @@ class AppCheckService {
 
   /// Android: Play Integrity in release builds. It only verifies once the app is published as
   /// ae.tashilaqar.app with a real release signing key (see docs/SECURITY_SETUP.md).
-  static AndroidAppCheckProvider androidProvider({required bool debug, String debugToken = '', String projectId = ''}) {
-    // TAQ-342: the dev emulator build may carry a registered App Check debug token (a local
-    // dart-define, never in the repo). It is only ever used against the dev project.
-    if (debugToken.isNotEmpty && projectId == devProjectId) return AndroidDebugProvider(debugToken: debugToken);
+  static AndroidAppCheckProvider androidProvider({
+    required bool debug,
+    String debugToken = '',
+    String debugProject = '',
+    String projectId = '',
+  }) {
+    // TAQ-342: the dev emulator build may carry a registered App Check debug token and the one
+    // project it is registered on (local dart-defines, never in the repo). It is only used when
+    // the app runs against that project.
+    if (debugToken.isNotEmpty && debugProject.isNotEmpty && projectId == debugProject) {
+      return AndroidDebugProvider(debugToken: debugToken);
+    }
     return debug ? const AndroidDebugProvider() : const AndroidPlayIntegrityProvider();
   }
 
-  /// The only Firebase project a build-time debug token is used with.
-  static const String devProjectId = 'tashil-aqar-dev';
+  /// The project the build-time debug token is registered on (dev only; empty in other builds).
+  /// Kept out of the source so the prod bundle carries no dev project id (TAQ-81 guard).
+  static const String buildDebugProject = String.fromEnvironment('APP_CHECK_DEBUG_PROJECT');
 
   /// TAQ-342: App Check debug token for the dev emulator build, from a local file via
   /// `--dart-define-from-file` (outside the repository). Empty in every other build.
@@ -99,7 +108,12 @@ class AppCheckService {
     try {
       await FirebaseAppCheck.instance.activate(
         providerWeb: webProvider(debug: kDebugMode, siteKey: webSiteKey),
-        providerAndroid: androidProvider(debug: kDebugMode, debugToken: buildDebugToken, projectId: _projectId()),
+        providerAndroid: androidProvider(
+          debug: kDebugMode,
+          debugToken: buildDebugToken,
+          debugProject: buildDebugProject,
+          projectId: _projectId(),
+        ),
         providerApple: appleProvider(debug: kDebugMode),
       );
 
