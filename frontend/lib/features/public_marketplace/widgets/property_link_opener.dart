@@ -11,12 +11,23 @@ final RegExp _listingId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 
 bool isShareableListingId(String id) => _listingId.hasMatch(id);
 
-/// The route a shared listing address opens: `/property/<id>` for a valid id, otherwise null.
+/// TAQ-339: where an empty or malformed share link lands: the marketplace with the
+/// "listing not available" message, never a silent marketplace.
+const String unavailableListingRoute = '/property';
+
+/// The route a shared listing address opens: `/property/<id>` for a valid id,
+/// [unavailableListingRoute] for an empty or malformed one, and null for any other path.
 String? listingRouteForPath(String path) {
   final segments = path.split('/').where((s) => s.isNotEmpty).toList();
-  if (segments.length != 2 || segments.first != 'property') return null;
-  final id = Uri.decodeComponent(segments[1]);
-  return isShareableListingId(id) ? '/property/$id' : null;
+  if (segments.isEmpty || segments.first != 'property') return null;
+  if (segments.length != 2) return unavailableListingRoute;
+  final String id;
+  try {
+    id = Uri.decodeComponent(segments[1]);
+  } catch (_) {
+    return unavailableListingRoute;
+  }
+  return isShareableListingId(id) ? '/property/$id' : unavailableListingRoute;
 }
 
 /// TAQ-321: a shared link (`/property/<id>`) shows the marketplace and opens that listing's
