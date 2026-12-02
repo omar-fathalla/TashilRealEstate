@@ -8,7 +8,7 @@ import 'package:tashil_real_estate/features/owner_portal/widgets/property_share_
 void main() {
   test('TAQ-270: share links follow the build environment', () {
     expect(propertyShareUrl('p1', 'dev'), 'https://tashil-aqar-dev.web.app/property/p1');
-    expect(propertyShareUrl('p1', 'prod'), 'https://tashil.estate/property/p1');
+    expect(propertyShareUrl('p1', 'prod'), 'https://tashil-proptech-os.web.app/property/p1');
   });
 
   Widget host(Widget child) {
