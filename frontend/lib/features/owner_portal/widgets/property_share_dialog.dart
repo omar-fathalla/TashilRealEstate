@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:tashil_real_estate/app_firebase_options.dart';
+import 'package:tashil_real_estate/core/config/public_site.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
 import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
@@ -16,13 +16,8 @@ import 'package:tashil_real_estate/features/owner_portal/widgets/marketplace_vis
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 
-/// TAQ-270: the public site of the build's own Firebase environment, so a dev build never shares a
-/// production link to a listing that only exists on dev.
-String publicSiteBaseUrl([String environment = AppFirebaseOptions.environment]) =>
-    environment == 'dev' ? 'https://tashil-aqar-dev.web.app' : 'https://tashil.estate';
 
-String propertyShareUrl(String id, [String environment = AppFirebaseOptions.environment]) =>
-    '${publicSiteBaseUrl(environment)}/property/$id';
+export 'package:tashil_real_estate/core/config/public_site.dart' show publicSiteBaseUrl, propertyShareUrl;
 
 /// Official Material Design 3 Universal Property Share & Link Generation Dialog.
 ///

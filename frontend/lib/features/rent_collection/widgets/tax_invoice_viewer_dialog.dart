@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/config/public_site.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
@@ -39,7 +40,7 @@ class TaxInvoiceViewerDialog extends StatelessWidget {
 
     // Unique verification payload for each electronic invoice
     final token = '0x${invoice.id.hashCode.toRadixString(16).toUpperCase()}';
-    final qrData = 'https://tashil.estate/verify/tax-invoice/${invoice.invoiceNumber}'
+    final qrData = '${publicSiteBaseUrl()}/verify/tax-invoice/${invoice.invoiceNumber}'
         '?ref=${invoice.id}&token=$token&total=${invoice.totalAmountDue}'
         '&country=${invoice.countryCode}&date=${invoice.dueDate.toIso8601String().split('T').first}';
 

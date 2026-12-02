@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/core/config/public_site.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/routing/app_router.dart';
-import 'package:tashil_real_estate/features/owner_portal/widgets/property_share_dialog.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 import 'package:tashil_real_estate/features/public_marketplace/widgets/property_link_opener.dart';
@@ -20,23 +20,23 @@ void main() {
 
   group('share link address', () {
     test('the share link is a /property/<id> address on the build\'s own site', () {
-      expect(propertyShareUrl('prop-1', 'dev'), 'https://tashil-aqar-dev.web.app/property/prop-1');
-      expect(propertyShareUrl('prop-1', 'prod'), 'https://tashil.estate/property/prop-1');
+      expect(propertyShareUrlFor('prop-1', 'dev'), 'https://tashil-aqar-dev.web.app/property/prop-1');
+      expect(propertyShareUrlFor('prop-1', 'prod'), 'https://tashil-proptech-os.web.app/property/prop-1');
     });
 
     test('a plain /property/<id> address starts on that listing', () {
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/prop-1')), '/property/prop-1');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/AbC_9-x/')), '/property/AbC_9-x');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/prop-1?utm=wa')), '/property/prop-1');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/prop-1')), '/property/prop-1');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/AbC_9-x/')), '/property/AbC_9-x');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/prop-1?utm=wa')), '/property/prop-1');
     });
 
     test('bad ids show "not available"; other paths and hashes keep the normal start', () {
       // TAQ-339: an empty or malformed share id is not a silent marketplace.
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/')), '/property');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/a/b')), '/property');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/%3Cscript%3E')), '/property');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/prop-1#/tenant')), '/');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/listing/prop-1')), '/');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/')), '/property');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/a/b')), '/property');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/%3Cscript%3E')), '/property');
+      expect(initialLocationFor(Uri.parse('https://tashil-proptech-os.web.app/property/prop-1#/tenant')), '/');
+      expect(initialLocationFor(Uri.parse('https://example.test/listing/prop-1')), '/');
       expect(isShareableListingId('x' * 129), isFalse);
       expect(isShareableListingId('prop-vy7Lttt3vuaLG32Nc2Wm'), isTrue);
     });

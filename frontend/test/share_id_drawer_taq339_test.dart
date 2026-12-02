@@ -23,12 +23,12 @@ void main() {
     test('bad, empty and valid ids', () {
       for (final bad in ['/property/', '/property', '/property/%3Cscript%3E', '/property/a%20b', '/property/a/b',
           '/property/%E0%A4', '/property/${'x' * 129}']) {
-        expect(initialLocationFor(Uri.parse('https://tashil.estate$bad')), unavailableListingRoute, reason: bad);
+        expect(initialLocationFor(Uri.parse('https://example.test$bad')), unavailableListingRoute, reason: bad);
       }
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/property/prop-vy7Lttt3vuaLG32Nc2Wm')),
+      expect(initialLocationFor(Uri.parse('https://example.test/property/prop-vy7Lttt3vuaLG32Nc2Wm')),
           '/property/prop-vy7Lttt3vuaLG32Nc2Wm');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/listing/x')), '/');
-      expect(initialLocationFor(Uri.parse('https://tashil.estate/')), '/');
+      expect(initialLocationFor(Uri.parse('https://example.test/listing/x')), '/');
+      expect(initialLocationFor(Uri.parse('https://example.test/')), '/');
     });
 
     test('the "not available" route is public', () {
