@@ -22,14 +22,14 @@ class PlatformGps implements GpsPlatform {
     }
 
     void onError(JSString error) {
-      debugPrint('GPS Error: ${error.toDart}');
+      debugPrint('GPS Error (browser geolocation failed)'); // TAQ-370: no error text
       completer.complete(null);
     }
 
     try {
       _tashilGetGpsLocation(onSuccess.toJS, onError.toJS);
     } catch (e) {
-      debugPrint('GPS Exception: $e');
+      debugPrint('GPS Exception (${e.runtimeType})'); // TAQ-370: no error text
       completer.complete(null);
     }
 
@@ -44,7 +44,7 @@ class PlatformGps implements GpsPlatform {
     try {
       _tashilOpenUrl(url.toJS);
     } catch (e) {
-      debugPrint('Open URL Exception: $e');
+      debugPrint('Open URL Exception (${e.runtimeType})'); // TAQ-370: the URL can hold an address
     }
   }
 }

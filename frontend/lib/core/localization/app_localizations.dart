@@ -12,6 +12,18 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      // TAQ-364: sign-in errors, never the raw Firebase text. TAQ-369: Settings legal links.
+      'authErrorInvalidCredentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+      'authErrorNetwork': 'تعذّر الاتصال بالإنترنت. تحقّق من الاتصال وحاول مرة أخرى.',
+      'authErrorTooManyRequests': 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',
+      'authErrorUserDisabled': 'هذا الحساب موقوف. تواصل مع الدعم.',
+      'authErrorInvalidEmail': 'صيغة البريد الإلكتروني غير صحيحة.',
+      'authErrorEmailInUse': 'هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.',
+      'authErrorWeakPassword': 'كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.',
+      'authErrorInvalidOtp': 'رمز التحقق غير صحيح أو انتهت صلاحيته.',
+      'authErrorInvalidPhone': 'رقم الهاتف غير صحيح.',
+      'authErrorGeneric': 'تعذّر تسجيل الدخول. حاول مرة أخرى.',
+      'settingsLegalTitle': 'الشروط والخصوصية',
       'aiFillField_descriptionEn': 'الوصف بالإنجليزية',
       'aiFillField_descriptionAr': 'الوصف بالعربية',
       'aiFillField_titleEn': 'العنوان بالإنجليزية',
@@ -2553,6 +2565,18 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      // TAQ-364: sign-in errors, never the raw Firebase text. TAQ-369: Settings legal links.
+      'authErrorInvalidCredentials': 'The email or password is incorrect.',
+      'authErrorNetwork': 'No internet connection. Check your connection and try again.',
+      'authErrorTooManyRequests': 'Too many attempts. Wait a moment and try again.',
+      'authErrorUserDisabled': 'This account is disabled. Contact support.',
+      'authErrorInvalidEmail': 'The email address is not valid.',
+      'authErrorEmailInUse': 'This email is already registered. Sign in instead.',
+      'authErrorWeakPassword': 'The password is too weak. Use at least 6 characters.',
+      'authErrorInvalidOtp': 'The verification code is wrong or has expired.',
+      'authErrorInvalidPhone': 'The phone number is not valid.',
+      'authErrorGeneric': 'Could not sign in. Please try again.',
+      'settingsLegalTitle': 'Terms & privacy',
       'aiFillField_descriptionEn': 'English description',
       'aiFillField_descriptionAr': 'Arabic description',
       'aiFillField_titleEn': 'English title',
@@ -5094,6 +5118,18 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      // TAQ-364: sign-in errors, never the raw Firebase text. TAQ-369: Settings legal links.
+      'authErrorInvalidCredentials': 'ईमेल या पासवर्ड गलत है।',
+      'authErrorNetwork': 'इंटरनेट कनेक्शन नहीं है। कनेक्शन जांचें और फिर से कोशिश करें।',
+      'authErrorTooManyRequests': 'बहुत अधिक प्रयास। थोड़ी देर रुककर फिर से कोशिश करें।',
+      'authErrorUserDisabled': 'यह खाता निष्क्रिय है। सहायता से संपर्क करें।',
+      'authErrorInvalidEmail': 'ईमेल पता मान्य नहीं है।',
+      'authErrorEmailInUse': 'यह ईमेल पहले से पंजीकृत है। इसके बजाय साइन इन करें।',
+      'authErrorWeakPassword': 'पासवर्ड कमजोर है। कम से कम 6 अक्षर इस्तेमाल करें।',
+      'authErrorInvalidOtp': 'सत्यापन कोड गलत है या उसकी समय-सीमा समाप्त हो गई है।',
+      'authErrorInvalidPhone': 'फ़ोन नंबर मान्य नहीं है।',
+      'authErrorGeneric': 'साइन इन नहीं हो सका। कृपया फिर से कोशिश करें।',
+      'settingsLegalTitle': 'शर्तें और गोपनीयता',
       'aiFillField_descriptionEn': 'अंग्रेज़ी विवरण',
       'aiFillField_descriptionAr': 'अरबी विवरण',
       'aiFillField_titleEn': 'अंग्रेज़ी शीर्षक',

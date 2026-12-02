@@ -63,6 +63,17 @@ void main() {
       }
     });
 
+    test('TAQ-369: the terms Contact section names the published Switch Point contact, nothing new', () {
+      for (final entry in {'en': legalTermsEn, 'ar': legalTermsAr}.entries) {
+        final heading = entry.key == 'en' ? '## 15. Contact' : '## 15. التواصل';
+        final contact = entry.value.substring(entry.value.indexOf(heading));
+        expect(contact, contains('support@sw-point.com'), reason: entry.key);
+        expect(contact, contains('https://sw-point.com'), reason: entry.key);
+        expect(contact, contains(entry.key == 'en' ? 'Commercial Market, Smouha, Alexandria, Egypt' : 'السوق التجاري، سموحة، الإسكندرية'));
+        expect(temporaryMarker.allMatches(entry.value).length, 0, reason: '${entry.key}: no markers in the terms');
+      }
+    });
+
     test('the TEMPORARY markers are the ones listed in LEGAL_BASIS.md', () {
       final en = temporaryMarker.allMatches(legalPrivacyEn).length;
       final ar = temporaryMarker.allMatches(legalPrivacyAr).length;

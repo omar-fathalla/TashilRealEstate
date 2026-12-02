@@ -459,7 +459,9 @@ const String legalTermsAr = r'''
 
 ## 15. التواصل
 
-راسل سويتش بوينت عبر بيانات التواصل المنشورة لـ«تسهيل عقار» على الموقع الإلكتروني وفي صفحة التطبيق على المتجر.
+راسل سويتش بوينت عبر البريد الإلكتروني **support@sw-point.com**.
+
+بيانات سويتش بوينت كما هي منشورة على https://sw-point.com : مكتب مصر: السوق التجاري، سموحة، الإسكندرية، مصر. مكتب الإمارات: دبي، الإمارات العربية المتحدة.
 ''';
 
 const String legalTermsEn = r'''
@@ -578,7 +580,9 @@ These terms are available in Arabic and English. If they differ, the Arabic vers
 
 ## 15. Contact
 
-Write to Switch Point through the contact details published for Tashil Aqar on the website and the app store listing.
+Write to Switch Point by email at **support@sw-point.com**.
+
+Switch Point's details, as published on https://sw-point.com: Egypt office: Commercial Market, Smouha, Alexandria, Egypt. UAE office: Dubai, United Arab Emirates.
 ''';
 
 const String accountDeletionAr = r'''

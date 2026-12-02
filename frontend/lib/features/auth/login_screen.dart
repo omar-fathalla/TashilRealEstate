@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:tashil_real_estate/features/auth/auth_error_messages.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
 import 'package:tashil_real_estate/core/config/demo_data.dart';
@@ -279,7 +280,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('authFailedError')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -299,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('authFailedError')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -319,7 +320,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('authFailedError')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -359,7 +360,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           setState(() => _isLoading = false);
           TashilSnackBar.showError(
             context: context,
-            message: '${loc.tr('smsVerificationFailed')}: ${e.message}',
+            message: authErrorMessage(loc, e), // TAQ-364
           );
         },
         codeSent: (String verificationId, int? resendToken) {
@@ -409,7 +410,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('otpVerifyFailed')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);

@@ -115,12 +115,24 @@ void keepTypedValue(FastPropertyDraft draft, AiFillField field, String value) {
 /// TAQ-349: merges the user's typed values into an AI draft. A typed value the AI left empty is
 /// kept silently; a typed value the AI would change is kept and returned as a conflict, so the
 /// app can ask before using the AI's value.
-List<AiFillConflict> mergeTypedValues(FastPropertyDraft ai, AiFillFormValues typed) {
+///
+/// TAQ-362: a field in [aiFilled] still holds exactly what an earlier AI fill put there (the user
+/// has not touched it), so it is not "typed": a new AI value replaces it without asking, and when
+/// the new fill has no value the earlier one stays.
+List<AiFillConflict> mergeTypedValues(
+  FastPropertyDraft ai,
+  AiFillFormValues typed, {
+  Set<AiFillField> aiFilled = const {},
+}) {
   final conflicts = <AiFillConflict>[];
   for (final field in AiFillField.values) {
     final mine = typed.text(field);
     if (mine.isEmpty) continue;
     final theirs = aiFillValue(ai, field);
+    if (aiFilled.contains(field)) {
+      if (theirs.isEmpty) keepTypedValue(ai, field, mine);
+      continue;
+    }
     if (theirs.isNotEmpty && _normalized(field, theirs) != _normalized(field, mine)) {
       conflicts.add(AiFillConflict(field, mine, theirs));
     }
@@ -133,6 +145,78 @@ List<AiFillConflict> mergeTypedValues(FastPropertyDraft ai, AiFillFormValues typ
 void useAiValues(FastPropertyDraft draft, List<AiFillConflict> conflicts) {
   for (final conflict in conflicts) {
     keepTypedValue(draft, conflict.field, conflict.ai);
+  }
+}
+
+/// TAQ-362: which form fields still hold exactly what an AI fill (or AI copywriting) put there.
+/// Any edit by the user, even typing the same text back, makes the field the user's again.
+class AiFilledFields {
+  AiFilledFields(this.controllers) {
+    controllers.forEach((field, controller) {
+      _last[field] = controller.text;
+      void listener() => _changed(field);
+      _listeners[field] = listener;
+      controller.addListener(listener);
+    });
+  }
+
+  final Map<AiFillField, TextEditingController> controllers;
+  final Set<AiFillField> _ai = {};
+  final Map<AiFillField, String> _last = {};
+  final Map<AiFillField, VoidCallback> _listeners = {};
+  bool _applying = false;
+
+  /// Fields the AI filled and the user has not edited since.
+  Set<AiFillField> get fields => Set.unmodifiable(_ai);
+
+  bool contains(AiFillField field) => _ai.contains(field);
+
+  void _changed(AiFillField field) {
+    final text = controllers[field]!.text;
+    if (text == _last[field]) return; // selection or focus only
+    _last[field] = text;
+    if (!_applying) _ai.remove(field); // the user typed here
+  }
+
+  /// Runs [apply] (which writes the controllers) without counting it as the user's edit, then
+  /// marks [aiFields] as AI-filled where they now hold text.
+  void applyFromAi(void Function() apply, Iterable<AiFillField> aiFields) {
+    _applying = true;
+    try {
+      apply();
+    } finally {
+      _applying = false;
+    }
+    for (final field in aiFields) {
+      final controller = controllers[field];
+      if (controller == null) continue;
+      _last[field] = controller.text;
+      if (controller.text.trim().isNotEmpty) {
+        _ai.add(field);
+      } else {
+        _ai.remove(field);
+      }
+    }
+  }
+
+  /// After an AI fill: the fields whose value now comes from the AI. A field the user typed keeps
+  /// being theirs unless they chose the AI value in the conflict dialog.
+  static Set<AiFillField> fromAiFill({
+    required FastPropertyDraft ai,
+    required AiFillFormValues typed,
+    required Set<AiFillField> previouslyAi,
+    required Iterable<AiFillConflict> accepted,
+  }) {
+    final acceptedFields = accepted.map((c) => c.field).toSet();
+    return {
+      for (final field in AiFillField.values)
+        if (typed.text(field).isEmpty || previouslyAi.contains(field) || acceptedFields.contains(field)) field,
+    };
+  }
+
+  void dispose() {
+    _listeners.forEach((field, listener) => controllers[field]?.removeListener(listener));
+    _listeners.clear();
   }
 }
 

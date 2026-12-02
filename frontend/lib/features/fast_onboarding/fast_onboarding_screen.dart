@@ -176,6 +176,21 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     _descArCtrl = TextEditingController(text: _draft.descriptionAr);
     _descEnCtrl = TextEditingController(text: _draft.descriptionEn);
     _videoTourCtrl = TextEditingController(text: _draft.videoTourUrl ?? '');
+    // TAQ-362: which fields still hold what the AI wrote (any edit makes a field the user's).
+    _aiFilled = AiFilledFields({
+      AiFillField.rent: _rentCtrl,
+      AiFillField.deposit: _depositCtrl,
+      AiFillField.area: _areaCtrl,
+      AiFillField.bedrooms: _bedroomsCtrl,
+      AiFillField.bathrooms: _bathroomsCtrl,
+      AiFillField.floor: _floorCtrl,
+      AiFillField.city: _cityCtrl,
+      AiFillField.district: _districtCtrl,
+      AiFillField.titleAr: _titleArCtrl,
+      AiFillField.titleEn: _titleEnCtrl,
+      AiFillField.descriptionAr: _descArCtrl,
+      AiFillField.descriptionEn: _descEnCtrl,
+    });
     _addressSearchCtrl = TextEditingController(
       text: (_draft.streetAddress != null && _draft.streetAddress!.trim().isNotEmpty)
           ? _draft.streetAddress!.trim()
@@ -206,6 +221,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   @override
   void dispose() {
     ListingPhotoUploader.progress.removeListener(_onPhotoProgress);
+    _aiFilled.dispose();
     _cityCtrl.dispose();
     _districtCtrl.dispose();
     _buildingNameCtrl.dispose();
@@ -460,19 +476,22 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         tone: _selectedTone,
       );
       if (mounted) {
-        setState(() {
+        // TAQ-362: AI copywriting counts as AI-filled until the user edits it.
+        _aiFilled.applyFromAi(() => setState(() {
           _descArCtrl.text = descriptions['ar'] ?? _draft.descriptionAr;
           _descEnCtrl.text = descriptions['en'] ?? _draft.descriptionEn;
           _draft.descriptionAr = _descArCtrl.text;
           _draft.descriptionEn = _descEnCtrl.text;
           _draft.descriptionHi = descriptions['hi'] ?? '';
           _isGeneratingDesc = false;
-        });
+        }), const [AiFillField.descriptionAr, AiFillField.descriptionEn]);
       }
     } catch (e) {
       if (mounted) setState(() => _isGeneratingDesc = false);
     }
   }
+
+  late final AiFilledFields _aiFilled;
 
   // TAQ-349: what the form holds now, compared with an AI fill before anything is replaced.
   AiFillFormValues _typedValues() => AiFillFormValues({
@@ -495,10 +514,19 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     final result = await VoicePropertyInputModal.show(context, formValues: typed);
     if (result != null && mounted) {
       // TAQ-349: the AI never replaces a value the user typed without their OK.
-      final conflicts = mergeTypedValues(result, typed);
-      if (conflicts.isNotEmpty && await confirmAiValues(context, conflicts)) useAiValues(result, conflicts);
+      // TAQ-362: a value an earlier AI fill wrote (and the user left alone) is not "typed".
+      final previouslyAi = _aiFilled.fields;
+      final conflicts = mergeTypedValues(result, typed, aiFilled: previouslyAi);
+      var accepted = const <AiFillConflict>[];
+      if (conflicts.isNotEmpty && await confirmAiValues(context, conflicts)) {
+        useAiValues(result, conflicts);
+        accepted = conflicts;
+      }
       if (!mounted) return;
-      _applyDraft(result);
+      _aiFilled.applyFromAi(
+        () => _applyDraft(result),
+        AiFilledFields.fromAiFill(ai: result, typed: typed, previouslyAi: previouslyAi, accepted: accepted),
+      );
       if (mounted) {
         final loc = AppLocalizations.of(context);
         TashilSnackBar.showSuccess(

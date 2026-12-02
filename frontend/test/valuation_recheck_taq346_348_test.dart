@@ -29,15 +29,18 @@ void main() {
   final quota = ValuationQuota.instance;
   var online = true;
   var calls = 0;
+  final callTimes = <DateTime>[];
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     online = true;
     calls = 0;
+    callTimes.clear();
     ValuationQuota.clock = () => DateTime.utc(2026, 12, 1, 18);
     ValuationQuota.ownerForTesting = 'tenant-1';
     ValuationQuota.statusOverride = () async {
       calls++;
+      callTimes.add(SmartValuationDialog.now());
       if (!online) throw StateError('offline');
       return _server(9);
     };
@@ -49,6 +52,7 @@ void main() {
 
   tearDown(() {
     ValuationQuota.clock = DateTime.now;
+    SmartValuationDialog.now = DateTime.now;
     ValuationQuota.ownerForTesting = null;
     ValuationQuota.statusOverride = null;
     GeminiGateway.callOverride = null;
@@ -64,10 +68,25 @@ void main() {
     }
   }
 
-  group('TAQ-346 recheck', () {
+  // TAQ-361: the recheck cap runs on the tester's fake clock.
+  Future<void> open(WidgetTester tester) async {
+    SmartValuationDialog.now = () => tester.binding.clock.now();
+    await tester.pumpWidget(_app(const SmartValuationDialog()));
+    await tester.pump();
+  }
+
+  int maxInAnyMinute(List<DateTime> times) {
+    var most = 0;
+    for (final start in times) {
+      final n = times.where((t) => !t.isBefore(start) && t.difference(start) < const Duration(minutes: 1)).length;
+      if (n > most) most = n;
+    }
+    return most;
+  }
+
+  group('TAQ-346/361 recheck', () {
     testWidgets('the marker clears within a few seconds of the connection coming back', (tester) async {
-      await tester.pumpWidget(_app(const SmartValuationDialog()));
-      await tester.pump();
+      await open(tester);
       expect(quota.state.value.live, isTrue);
       online = false;
       quota.markOffline(); // a valuation just fell back offline
@@ -83,24 +102,91 @@ void main() {
       expect(waited, lessThanOrEqualTo(6), reason: 'was 26-32 s with a fixed 20 s timer');
     });
 
-    testWidgets('while last known the rate stays well under 20 calls a minute', (tester) async {
-      await tester.pumpWidget(_app(const SmartValuationDialog()));
-      await tester.pump();
+    testWidgets('TAQ-361: back online 49 s after the offline result, the marker clears within 10 s', (tester) async {
+      await open(tester);
       online = false;
       quota.markOffline();
-      final before = calls;
+      await seconds(tester, 49); // retest 11 row L1: the 2/4/8 s backoff was used up by now
+      expect(quota.state.value.live, isFalse);
+      online = true;
+      var waited = 0;
+      while (!quota.state.value.live && waited < 30) {
+        await seconds(tester, 1);
+        waited++;
+      }
+      expect(quota.state.value.live, isTrue);
+      expect(waited, lessThanOrEqualTo(10), reason: 'was 20.5-26.3 s in retest 11');
+    });
+
+    testWidgets('TAQ-361: while still offline, never more than 10 rechecks in any minute', (tester) async {
+      await open(tester);
+      online = false;
+      quota.markOffline();
+      final from = callTimes.length;
+      await seconds(tester, 180);
+      final offline = callTimes.sublist(from);
+      expect(maxInAnyMinute(offline), lessThanOrEqualTo(SmartValuationDialog.maxRechecksPerMinute));
+      expect(offline.length, greaterThanOrEqualTo(24), reason: 'keeps checking every ~6 s while last known');
+      expect(quota.state.value.live, isFalse);
+    });
+
+    testWidgets('TAQ-361: back-and-forth to the background cannot push past the 10-a-minute cap', (tester) async {
+      await open(tester);
+      online = false;
+      quota.markOffline();
+      for (var i = 0; i < 60; i++) {
+        for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump(const Duration(milliseconds: 500));
+        for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(maxInAnyMinute(callTimes), lessThanOrEqualTo(SmartValuationDialog.maxRechecksPerMinute));
+    });
+
+    testWidgets('TAQ-361: a slow offline check (4 s timeout) keeps the cadence and the cap', (tester) async {
+      ValuationQuota.statusOverride = () async {
+        calls++;
+        callTimes.add(SmartValuationDialog.now());
+        if (!online) {
+          await Future<void>.delayed(const Duration(seconds: 5));
+          throw StateError('offline');
+        }
+        return _server(9);
+      };
+      await open(tester);
+      online = false;
+      quota.markOffline();
+      await seconds(tester, 120);
+      expect(maxInAnyMinute(callTimes), lessThanOrEqualTo(SmartValuationDialog.maxRechecksPerMinute));
+      online = true;
+      var waited = 0;
+      while (!quota.state.value.live && waited < 30) {
+        await seconds(tester, 1);
+        waited++;
+      }
+      expect(waited, lessThanOrEqualTo(10));
+    });
+
+    testWidgets('live: every 20 s, so at most 3 calls a minute', (tester) async {
+      await open(tester);
+      online = false;
+      quota.markOffline();
       await seconds(tester, 60);
-      final perMinute = calls - before;
-      expect(perMinute, lessThanOrEqualTo(6));
-      expect(perMinute, greaterThanOrEqualTo(3));
+      online = true;
+      await seconds(tester, 10); // back to live
+      expect(quota.state.value.live, isTrue);
       final next = calls;
       await seconds(tester, 60);
-      expect(calls - next, lessThanOrEqualTo(3), reason: 'then every 20 s');
+      expect(calls - next, lessThanOrEqualTo(3), reason: 'every 20 s once live');
+      expect(calls - next, greaterThanOrEqualTo(2));
     });
 
     testWidgets('rechecks stop in the background and when the dialog closes', (tester) async {
-      await tester.pumpWidget(_app(const SmartValuationDialog()));
-      await tester.pump();
+      await open(tester);
       online = false;
       quota.markOffline();
       for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {

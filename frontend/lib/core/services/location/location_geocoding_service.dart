@@ -79,6 +79,13 @@ class LocationGeocodingService {
     }
   }
 
+  /// TAQ-370: a failed lookup logs a fixed tag and the error type only. The error text can hold
+  /// the request URI (the typed address, or lat/lon), so it is never printed, and nothing here
+  /// goes to crash reporting: each failure is caught and the caller gets null.
+  static void _logFailure(String what, Object error) {
+    debugPrint('$what failed (${error.runtimeType})');
+  }
+
   Future<ResolvedLocation?> fetchCurrentGpsLocation({String preferredCountry = 'EG'}) async {
     // 1. Try Browser / Device Geolocation Hardware
     try {
@@ -97,7 +104,7 @@ class LocationGeocodingService {
         );
       }
     } catch (e) {
-      debugPrint('Hardware GPS attempt failed: $e');
+      _logFailure('Hardware GPS attempt', e);
     }
 
     // 2. IP-Based Geolocation Fallback (Ideal for Web Browsers & Desktops without GPS chip)
@@ -137,7 +144,7 @@ class LocationGeocodingService {
         }
       }
     } catch (e) {
-      debugPrint('IP Geolocation fallback failed: $e');
+      _logFailure('IP geolocation fallback', e);
     }
 
     return null;
@@ -182,7 +189,7 @@ class LocationGeocodingService {
         );
       }
     } catch (e) {
-      debugPrint('Reverse geocoding error: $e');
+      _logFailure('Reverse geocoding', e);
     }
     return null;
   }
@@ -234,7 +241,7 @@ class LocationGeocodingService {
         }
       }
     } catch (e) {
-      debugPrint('Geocoding search error: $e');
+      _logFailure('Geocoding search', e);
     }
 
     // 4. Google Gemini 3.6 Flash Intelligent Colloquial Geocoding Fallback
@@ -404,7 +411,7 @@ Reference Landmarks:
         }
       }
     } catch (e) {
-      debugPrint('Gemini Geocoding error: $e');
+      _logFailure('Gemini geocoding', e);
     }
     return null;
   }
