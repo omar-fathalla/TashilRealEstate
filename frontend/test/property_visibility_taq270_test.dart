@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/core/config/public_site.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/property_share_dialog.dart';
 
 void main() {
   test('TAQ-270: share links follow the build environment', () {
-    expect(propertyShareUrl('p1', 'dev'), 'https://tashil-aqar-dev.web.app/property/p1');
-    expect(propertyShareUrl('p1', 'prod'), 'https://tashil-proptech-os.web.app/property/p1');
+    expect(propertyShareUrlFor('p1', 'dev'), 'https://tashil-aqar-dev.web.app/property/p1');
+    expect(propertyShareUrlFor('p1', 'prod'), 'https://tashil-proptech-os.web.app/property/p1');
   });
 
   Widget host(Widget child) {

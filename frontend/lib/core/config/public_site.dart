@@ -8,8 +8,17 @@ const String devPublicSite = 'https://tashil-aqar-dev.web.app';
 const String prodPublicSite = 'https://tashil-proptech-os.web.app';
 
 /// The public site of the build's own Firebase environment (`--dart-define=FIREBASE_ENV`).
-/// An unknown environment throws instead of falling back to a host.
-String publicSiteBaseUrl([String environment = AppFirebaseOptions.environment]) {
+///
+/// Branches on the const [AppFirebaseOptions.environment] directly, so the compiler drops the
+/// host a build does not use: a prod web bundle carries no dev host (TAQ-81, checked in CI).
+String publicSiteBaseUrl() {
+  if (AppFirebaseOptions.environment == 'prod') return prodPublicSite;
+  if (AppFirebaseOptions.environment == 'dev') return devPublicSite;
+  throw ArgumentError.value(AppFirebaseOptions.environment, 'FIREBASE_ENV', 'must be "prod" or "dev"');
+}
+
+/// The same choice for any value, for tests. Not used by the app, so it is not in a prod bundle.
+String publicSiteFor(String environment) {
   switch (environment) {
     case 'prod':
       return prodPublicSite;
@@ -20,12 +29,19 @@ String publicSiteBaseUrl([String environment = AppFirebaseOptions.environment]) 
   }
 }
 
-/// A shared listing: opens `/property/<id>` (see `initialLocationFor` in app_router.dart).
-String propertyShareUrl(String id, [String environment = AppFirebaseOptions.environment]) =>
-    '${publicSiteBaseUrl(environment)}/property/$id';
+String _propertyPath(String base, String id) => '$base/property/$id';
 
 /// The payment link an owner sends a tenant. The app uses hash routes, and `/checkout?invoice=`
 /// is the tenant screen that opens that invoice (`/rent-collection` is the owner's list and
 /// ignores the invoice id).
-String invoicePaymentUrl(String invoiceId, [String environment = AppFirebaseOptions.environment]) =>
-    '${publicSiteBaseUrl(environment)}/#/checkout?invoice=${Uri.encodeQueryComponent(invoiceId)}';
+String _invoicePath(String base, String invoiceId) =>
+    '$base/#/checkout?invoice=${Uri.encodeQueryComponent(invoiceId)}';
+
+/// A shared listing: opens `/property/<id>` (see `initialLocationFor` in app_router.dart).
+String propertyShareUrl(String id) => _propertyPath(publicSiteBaseUrl(), id);
+String invoicePaymentUrl(String invoiceId) => _invoicePath(publicSiteBaseUrl(), invoiceId);
+
+/// Test-only variants for a named environment.
+String propertyShareUrlFor(String id, String environment) => _propertyPath(publicSiteFor(environment), id);
+String invoicePaymentUrlFor(String invoiceId, String environment) =>
+    _invoicePath(publicSiteFor(environment), invoiceId);
