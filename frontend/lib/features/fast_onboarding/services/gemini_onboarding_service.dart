@@ -4,6 +4,7 @@ import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/listing_purpose_text.dart';
 
 class GeminiOnboardingService {
   static final GeminiOnboardingService _instance = GeminiOnboardingService._internal();
@@ -46,6 +47,8 @@ CRITICAL PARSING RULES:
 7. "بدون تكييف" => hasCentralAc: false.
 8. "تامين شهرين" => securityDeposit: 88000 (monthlyRent * 2).
 9. "unitNumber": If a unit, apartment, flat, or villa number is mentioned (e.g. "وحدة 304", "شقة 12", "فيلا 4", "مكتب 201", "رقم 15"), extract the exact number as string (e.g. "304", "12", "4", "201"). If not mentioned, return null.
+
+${listingPurposePromptRule(platformListingPurpose)}
 
 Voice Transcription: "$voiceTranscription"
 Country: $countryCode
@@ -186,6 +189,8 @@ Specs:
 
 STRICT FACTS RULE (TAQ-269):
 State the furnishing exactly as given above. Do not claim a finishing grade (e.g. "super lux", "premium finishes", "hotel-grade"), views, "luxury", "prime" or "exceptional" location, or any feature that is not in the specs. Describe only the facts provided.
+
+${listingPurposePromptRule(platformListingPurpose)}
 
 STRICT AMENITIES RULE:
 Only mention the amenities explicitly listed as Available above. If 'NONE' is indicated, or an amenity is not in the list, you are strictly FORBIDDEN from inventing or mentioning unlisted amenities (such as parking, central air conditioning, pool, security, balcony, or pets). Reflect ONLY what is explicitly provided.
@@ -374,9 +379,10 @@ Do not mix languages inside each field.
       isPetFriendly: s4['isPetFriendly'] == true,
 
       // Section 5: Media
-      titleAr: titleAr,
-      titleEn: s5['titleEn']?.toString() ?? '',
-      titleHi: s5['titleHi']?.toString() ?? '',
+      // TAQ-362: a rental title never says «للبيع» / "for sale", whatever the model wrote.
+      titleAr: titleForPurpose(titleAr, platformListingPurpose),
+      titleEn: titleForPurpose(s5['titleEn']?.toString() ?? '', platformListingPurpose),
+      titleHi: titleForPurpose(s5['titleHi']?.toString() ?? '', platformListingPurpose),
       videoTourUrl: s5['videoTourUrl']?.toString(),
       countryCode: countryCode,
     );

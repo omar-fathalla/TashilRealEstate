@@ -113,4 +113,6 @@ These terms are available in Arabic and English. If they differ, the Arabic vers
 
 ## 15. Contact
 
-Write to Switch Point through the contact details published for Tashil Aqar on the website and the app store listing.
+Write to Switch Point by email at **support@sw-point.com**.
+
+Switch Point's details, as published on https://sw-point.com: Egypt office: Commercial Market, Smouha, Alexandria, Egypt. UAE office: Dubai, United Arab Emirates.

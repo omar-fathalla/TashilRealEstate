@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -17,13 +18,23 @@ import 'package:tashil_real_estate/core/services/fcm_notification_service.dart';
 import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
+import 'package:tashil_real_estate/features/account/account_deletion_service.dart';
 import 'package:tashil_real_estate/features/account/delete_account_section.dart';
 import 'package:tashil_real_estate/features/agency_workspace/widgets/agency_invites_card.dart';
+import 'package:tashil_real_estate/features/legal/legal_page_screen.dart';
 
 /// Minimalist, Icon-First Material Design 3 Settings Dialog for Tashil Real Estate.
 /// Integrates Country, Language, Dark Mode, Color Themes, and Font Themes with zero clutter.
 class AppSettingsDialog extends StatelessWidget {
   const AppSettingsDialog({super.key});
+
+  /// TAQ-365: staff accounts (Admin, SuperAdmin) cannot delete themselves; `deleteMyAccount`
+  /// refuses them (`staff_role`), so Settings does not offer it.
+  static const Set<String> _staffRoles = {TrustedRole.admin, TrustedRole.superAdmin};
+
+  /// The delete-account backend (tests pass a fake).
+  @visibleForTesting
+  static AccountDeletionBackend deletionBackend = const FirebaseAccountDeletionBackend();
 
   /// Displays the dialog centered on desktop or as a bottom sheet on mobile.
   static Future<void> show(BuildContext context) {
@@ -118,7 +129,10 @@ class AppSettingsDialog extends StatelessWidget {
                   // Section 4: معايير تصميم M3 والقوائم (Design System Standards & Lists).
                   // TAQ-253: developer showcases and the Firebase hub, SuperAdmin only.
                   if (DeveloperToolsAccess.visible) ...[
-                    _buildDesignStandardsSection(context, loc, colorScheme, isMobile),
+                    KeyedSubtree(
+                      key: const ValueKey('settingsDesignStandardsSection'),
+                      child: _buildDesignStandardsSection(context, loc, colorScheme, isMobile),
+                    ),
                     const SizedBox(height: 20),
                     const TashilDivider.middleInset(),
                     const SizedBox(height: 20),
@@ -127,7 +141,10 @@ class AppSettingsDialog extends StatelessWidget {
                   // Section 5: محركات ونماذج الذكاء الاصطناعي (AI Models & Engine Hub).
                   // TAQ-253 retest (TAQ-276): platform AI models, token usage and costs, SuperAdmin only.
                   if (DeveloperToolsAccess.visible) ...[
-                    _buildAiEngineSection(context, loc, colorScheme, isMobile),
+                    KeyedSubtree(
+                      key: const ValueKey('settingsAiEngineSection'),
+                      child: _buildAiEngineSection(context, loc, colorScheme, isMobile),
+                    ),
                     const SizedBox(height: 20),
                     const TashilDivider.middleInset(),
                     const SizedBox(height: 20),
@@ -136,13 +153,21 @@ class AppSettingsDialog extends StatelessWidget {
                   // Section 6: Notifications. The permission prompt only ever follows this tap.
                   const _NotificationsSection(),
 
-                  // Section 7 (TAQ-347): delete the account. Only for a signed-in, non-anonymous user.
+                  // Section 7 (TAQ-369): the privacy policy and terms, for everyone.
                   const SizedBox(height: 20),
-                  DeleteAccountSection(
-                    onDeleted: () {
-                      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
-                    },
-                  ),
+                  _buildLegalSection(context, loc, colorScheme),
+
+                  // Section 8 (TAQ-347): delete the account. Only for a signed-in, non-anonymous,
+                  // non-staff user (TAQ-365).
+                  if (!_staffRoles.contains(RoleSession.instance.role)) ...[
+                    const SizedBox(height: 20),
+                    DeleteAccountSection(
+                      backend: deletionBackend,
+                      onDeleted: () {
+                        if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -157,6 +182,42 @@ class AppSettingsDialog extends StatelessWidget {
             child: dialogContent,
           )
         : dialogContent;
+  }
+
+  /// TAQ-369: closes Settings, then opens the page on the app router (Back returns here).
+  Widget _buildLegalSection(BuildContext context, AppLocalizations loc, ColorScheme colorScheme) {
+    void open(LegalDocument document) {
+      final router = GoRouter.maybeOf(context);
+      Navigator.of(context).pop();
+      router?.push(document.route);
+    }
+
+    Widget tile(LegalDocument document, IconData icon) => ListTile(
+          key: ValueKey('settingsLegal_${document.name}'),
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: colorScheme.primary),
+          title: Text(loc.tr(document.titleKey)),
+          trailing: Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
+          onTap: () => open(document),
+        );
+
+    // The dialog paints its own background, so the tiles get a Material for their ink.
+    return Material(
+      key: const ValueKey('settingsLegalSection'),
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            loc.tr('settingsLegalTitle'),
+            style: TextStyle(fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+          ),
+          const SizedBox(height: 4),
+          tile(LegalDocument.privacy, Icons.privacy_tip_outlined),
+          tile(LegalDocument.terms, Icons.gavel_rounded),
+        ],
+      ),
+    );
   }
 
   Widget _buildHeader(BuildContext context, AppLocalizations loc, ColorScheme colorScheme) {

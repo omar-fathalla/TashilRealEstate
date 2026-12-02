@@ -11,6 +11,7 @@ import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
+import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
 import 'package:tashil_real_estate/features/admin/admin_operations.dart';
 import 'package:tashil_real_estate/features/admin/admin_operations_firebase.dart';
@@ -21,7 +22,7 @@ enum _AdminView { listings, users, agencies, maintenance, contracts }
 
 /// Workspace for the platform Admin role (`/admin`): moderate listings, read users and agencies,
 /// and (TAQ-320/345) follow maintenance requests and read contracts. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
-/// settings or lease data. The server enforces the same limits (firestore.rules,
+/// platform settings or lease data (TAQ-365: the personal Settings dialog is there). The server enforces the same limits (firestore.rules,
 /// `listUsersForAdmin`), so hiding a control here is never the only protection.
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key, this.dataSource, this.operations, this.onSignOut, this.initialView});
@@ -119,6 +120,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
               ],
             ),
             actions: [
+              // TAQ-365: language, country, theme and the legal pages. SuperAdmin-only tools stay
+              // hidden there (DeveloperToolsAccess), and staff cannot delete their account.
+              TashilIconButton.tonal(
+                key: const ValueKey('adminSettingsButton'),
+                icon: Icons.settings_outlined,
+                size: 38,
+                iconSize: 20,
+                tooltip: loc.tr('settings'),
+                onPressed: () => AppSettingsDialog.show(context),
+              ),
+              const SizedBox(width: 8),
               // TAQ-185: platform Admin can add an authenticator app as a second factor.
               TashilIconButton.tonal(
                 icon: Icons.verified_user_outlined,

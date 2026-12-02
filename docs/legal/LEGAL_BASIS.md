@@ -58,6 +58,7 @@ Not found or not verified: the exact Arabic official wording of every cited arti
 9. **Fallback jurisdiction** (UAE law, Dubai courts when the account has no country). Confirm, or choose Egypt.
 10. **Storage bucket region** for the prod bucket (not verified here). The policy only names the Firestore and Functions regions.
 11. **Consent screen.** Sign-up has a consent box, but its label should say that it includes explicit consent to the transfer to the US (section 8). Recommend a small follow-up wording change.
+12. **Terms section 15 (Contact), TAQ-369.** Now names **support@sw-point.com** and the two offices, copied from the privacy policy section 1 (no new facts, no new markers). Settings links to both texts. The wording still needs Mohamed's and Lexicon's acceptance before prod; the version line is unchanged until then.
 
 ## Open risk
 

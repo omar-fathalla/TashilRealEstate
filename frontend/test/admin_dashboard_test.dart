@@ -8,6 +8,7 @@ import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/routing/app_router.dart';
+import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
 import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
 
@@ -155,6 +156,19 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(signedOut, 0);
+  });
+
+  testWidgets('TAQ-365: the admin dashboard has a Settings button that opens Settings', (tester) async {
+    RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'Admin');
+    addTearDown(() => RoleSession.instance.debugSet(RoleSessionStatus.signedOut));
+    await _pump(tester, _FakeAdminData());
+    final button = find.byKey(const ValueKey('adminSettingsButton'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSettingsDialog), findsOneWidget);
+    expect(find.byKey(const ValueKey('settingsAiEngineSection')), findsNothing);
+    expect(find.byKey(const ValueKey('settingsDesignStandardsSection')), findsNothing);
   });
 
   group('TAQ-91: AdminDashboard moderation', () {

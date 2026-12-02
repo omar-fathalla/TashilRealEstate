@@ -35,9 +35,16 @@ class SmartValuationDialog extends StatefulWidget {
   /// TAQ-330: how often the open dialog re-checks the server count.
   static const Duration quotaRecheckInterval = Duration(seconds: 20);
 
-  /// TAQ-346: while the count is last known, re-check sooner (then every [quotaRecheckInterval]),
-  /// so the marker clears a few seconds after the connection is back. At most 6 calls a minute.
-  static const List<Duration> staleRecheckBackoff = [Duration(seconds: 2), Duration(seconds: 4), Duration(seconds: 8)];
+  /// TAQ-346/361: while the count is last known, re-check every 6 s (start to start), for as long
+  /// as it stays last known, so the marker clears within about 6 s of the connection coming back.
+  static const Duration staleRecheckInterval = Duration(seconds: 6);
+
+  /// TAQ-361: hard cap on status calls in any 60 s window (first check, resume and timers included).
+  static const int maxRechecksPerMinute = 10;
+
+  /// TAQ-361: the clock for the recheck cap. Tests use the fake clock of the widget tester.
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
 
   /// TAQ-346: status-call timeout while the count is last known.
   static const Duration staleRecheckTimeout = Duration(seconds: 4);
@@ -184,31 +191,52 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
   bool _inForeground = true;
   bool _rechecking = false;
   bool _wasLive = false;
-  int _staleTries = 0;
+
+  /// TAQ-361: when each recent status call started (for the per-minute cap).
+  final List<DateTime> _recentChecks = [];
 
   void _onQuotaChanged() {
     final live = ValuationQuota.instance.state.value.live;
     if (live == _wasLive) return;
     _wasLive = live;
-    _staleTries = 0;
     if (!_rechecking) _scheduleRecheck();
+  }
+
+  /// TAQ-361: how long until another status call fits under [SmartValuationDialog.maxRechecksPerMinute].
+  Duration _capWait() {
+    final now = SmartValuationDialog.now();
+    _recentChecks.removeWhere((t) => now.difference(t) >= const Duration(minutes: 1));
+    if (_recentChecks.length < SmartValuationDialog.maxRechecksPerMinute) return Duration.zero;
+    return _recentChecks.first.add(const Duration(minutes: 1)).difference(now);
   }
 
   void _scheduleRecheck() {
     _quotaRecheck?.cancel();
     _quotaRecheck = null;
     if (!mounted || !_inForeground) return;
-    final backoff = SmartValuationDialog.staleRecheckBackoff;
     final live = ValuationQuota.instance.state.value.live;
-    final delay = !live && _staleTries < backoff.length ? backoff[_staleTries++] : SmartValuationDialog.quotaRecheckInterval;
+    var delay = live ? SmartValuationDialog.quotaRecheckInterval : SmartValuationDialog.staleRecheckInterval;
+    if (!live && _recentChecks.isNotEmpty) {
+      // Start to start: a slow (offline) call does not stretch the 6 s cadence.
+      delay -= SmartValuationDialog.now().difference(_recentChecks.last);
+      if (delay < Duration.zero) delay = Duration.zero;
+    }
+    final cap = _capWait();
+    if (cap > delay) delay = cap;
     _quotaRecheck = Timer(delay, () => unawaited(_recheck()));
   }
 
   Future<void> _recheck({bool first = false}) async {
     if (!mounted || !_inForeground || _rechecking) return;
+    if (_capWait() > Duration.zero) {
+      _scheduleRecheck(); // over the cap (e.g. many resumes): wait for a free slot
+      return;
+    }
     _rechecking = true;
+    _recentChecks.add(SmartValuationDialog.now());
     final live = ValuationQuota.instance.state.value.live;
     try {
+      // aiQuotaStatus is read-only: it never changes the count.
       await ValuationQuota.instance.refresh(timeout: first || live ? null : SmartValuationDialog.staleRecheckTimeout);
     } catch (_) {
       // Shown as last known; the next check tries again.
@@ -226,9 +254,9 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> with Widget
     if (front == _inForeground) return;
     _inForeground = front;
     if (front) {
-      _staleTries = 0;
       unawaited(_recheck());
     } else {
+      // In the background: no timer and no new calls until the app is in front again.
       _quotaRecheck?.cancel();
       _quotaRecheck = null;
     }
