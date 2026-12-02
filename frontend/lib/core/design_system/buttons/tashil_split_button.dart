@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../localization/app_localizations.dart';
 
 /// Item model for TashilSplitButton dropdown options.
 class TashilSplitButtonItem<T> {
@@ -258,7 +259,7 @@ class _TashilSplitButtonState<T> extends State<TashilSplitButton<T>> {
                   ),
                 ),
                 child: PopupMenuButton<T>(
-                  tooltip: widget.tooltip ?? 'خيارات البحث / Search options',
+                  tooltip: widget.tooltip ?? AppLocalizations.of(context).tr('searchOptionsTooltip'),
                   enabled: widget.items.isNotEmpty,
                   borderRadius: _isMenuOpen ? BorderRadius.circular(outerRadius) : menuBorderRadius,
                   offset: const Offset(0, 48),

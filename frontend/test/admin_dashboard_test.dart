@@ -8,6 +8,7 @@ import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/routing/app_router.dart';
+import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
 import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
 
@@ -71,7 +72,8 @@ class _FakeAdminData implements AdminDataSource {
   Future<void> setVerified(String listingId, bool verified) => _write('verify:$listingId:$verified');
 
   @override
-  Future<void> hide(AdminListing listing) => _write('hide:${listing.id}:wasPublished=${listing.isPublished}');
+  Future<void> hide(AdminListing listing, {String reason = ''}) =>
+      _write('hide:${listing.id}:wasPublished=${listing.isPublished}:reason=$reason');
 
   @override
   Future<void> restore(AdminListing listing) => _write('restore:${listing.id}');
@@ -137,6 +139,38 @@ Future<void> _pump(WidgetTester tester, _FakeAdminData data, {Locale locale = co
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('TAQ-279: the admin logout asks first; cancelling keeps the admin signed in', (tester) async {
+    var signedOut = 0;
+    LocaleController.setLocale(const Locale('en'));
+    await tester.binding.setSurfaceSize(const Size(1000, 900));
+    addTearDown(() {
+      tester.binding.setSurfaceSize(null);
+      LocaleController.setLocale(const Locale('ar'));
+    });
+    await tester.pumpWidget(_app(AdminDashboard(dataSource: _FakeAdminData(), onSignOut: () async => signedOut++), locale: const Locale('en')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byIcon(Icons.logout_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Log out?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(signedOut, 0);
+  });
+
+  testWidgets('TAQ-365: the admin dashboard has a Settings button that opens Settings', (tester) async {
+    RoleSession.instance.debugSet(RoleSessionStatus.signedIn, 'Admin');
+    addTearDown(() => RoleSession.instance.debugSet(RoleSessionStatus.signedOut));
+    await _pump(tester, _FakeAdminData());
+    final button = find.byKey(const ValueKey('adminSettingsButton'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSettingsDialog), findsOneWidget);
+    expect(find.byKey(const ValueKey('settingsAiEngineSection')), findsNothing);
+    expect(find.byKey(const ValueKey('settingsDesignStandardsSection')), findsNothing);
+  });
+
   group('TAQ-91: AdminDashboard moderation', () {
     testWidgets('shows listings with moderation state and verify/hide/restore controls', (tester) async {
       await _pump(tester, _FakeAdminData());
@@ -152,14 +186,25 @@ void main() {
       final data = _FakeAdminData();
       await _pump(tester, data);
 
+      // TAQ-274: hide asks for a reason; an empty reason is refused, Cancel does nothing.
       await tester.tap(find.byKey(const Key('admin-hide-p1')));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin-hide-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Write the reason for hiding.'), findsOneWidget);
+      expect(data.calls, isEmpty);
+      await tester.enterText(find.byKey(const Key('admin-hide-reason')), '  Spam  ');
+      await tester.tap(find.byKey(const Key('admin-hide-confirm')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('admin-verify-p1')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('admin-restore-p2')));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Republish this listing?'), findsOneWidget);
+      await tester.tap(find.text('Restore listing').last);
+      await tester.pumpAndSettle();
 
-      expect(data.calls, ['hide:p1:wasPublished=true', 'verify:p1:true', 'restore:p2']);
+      expect(data.calls, ['hide:p1:wasPublished=true:reason=Spam', 'verify:p1:true', 'restore:p2']);
     });
 
     testWidgets('a hidden listing that is no longer vacant cannot be restored', (tester) async {
@@ -174,6 +219,9 @@ void main() {
       final data = _FakeAdminData()..failWrites = true;
       await _pump(tester, data);
       await tester.tap(find.byKey(const Key('admin-hide-p1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('admin-hide-reason')), 'Spam');
+      await tester.tap(find.byKey(const Key('admin-hide-confirm')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('The action failed'), findsOneWidget);

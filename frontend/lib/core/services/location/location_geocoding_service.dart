@@ -31,6 +31,61 @@ class LocationGeocodingService {
 
   final _gpsService = GpsService();
 
+  /// Nominatim usage policy: identify the app (User-Agent and Referer); at most one lookup per
+  /// user action, never per keystroke.
+  static const Map<String, String> nominatimHeaders = {
+    'User-Agent': 'TashilAqar/1.0 (+https://sw-point.com; support@sw-point.com)',
+    'Referer': 'https://sw-point.com/',
+  };
+
+  @visibleForTesting
+  static http.Client Function()? clientFactoryForTesting;
+
+  final Map<String, String?> _lookupCache = {};
+
+  @visibleForTesting
+  void clearLookupCacheForTesting() => _lookupCache.clear();
+
+  /// TAQ-342 T2: the valuation's address check: one Nominatim search, no Gemini fallback.
+  /// Returns the matched name, or null when nothing matched; throws when the call fails. After
+  /// [timeout] the request is abandoned (its client is closed) and a late answer is ignored.
+  /// Answers are kept for the session, so the same text is not looked up twice.
+  Future<String?> lookupOnce(String address, {required String countryCode, Duration timeout = const Duration(seconds: 2)}) async {
+    final clean = address.trim();
+    if (clean.isEmpty) return null;
+    final cacheKey = '${countryCode.toUpperCase()}|$clean';
+    if (_lookupCache.containsKey(cacheKey)) return _lookupCache[cacheKey];
+    final client = (clientFactoryForTesting ?? http.Client.new)();
+    final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+      'q': clean,
+      'format': 'json',
+      'limit': '1',
+      'accept-language': 'ar,en',
+      'countrycodes': countryCode.toLowerCase(),
+    });
+    try {
+      final response = await client.get(uri, headers: nominatimHeaders).timeout(timeout);
+      if (response.statusCode != 200) throw http.ClientException('geocode status ${response.statusCode}');
+      final list = jsonDecode(utf8.decode(response.bodyBytes));
+      String? name;
+      if (list is List && list.isNotEmpty && list.first is Map) {
+        final value = (list.first as Map)['display_name']?.toString() ?? '';
+        name = value.isEmpty ? null : value;
+      }
+      _lookupCache[cacheKey] = name;
+      return name;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// TAQ-370: a failed lookup logs a fixed tag and the error type only. The error text can hold
+  /// the request URI (the typed address, or lat/lon), so it is never printed, and nothing here
+  /// goes to crash reporting: each failure is caught and the caller gets null.
+  static void _logFailure(String what, Object error) {
+    debugPrint('$what failed (${error.runtimeType})');
+  }
+
   Future<ResolvedLocation?> fetchCurrentGpsLocation({String preferredCountry = 'EG'}) async {
     // 1. Try Browser / Device Geolocation Hardware
     try {
@@ -49,7 +104,7 @@ class LocationGeocodingService {
         );
       }
     } catch (e) {
-      debugPrint('Hardware GPS attempt failed: $e');
+      _logFailure('Hardware GPS attempt', e);
     }
 
     // 2. IP-Based Geolocation Fallback (Ideal for Web Browsers & Desktops without GPS chip)
@@ -89,7 +144,7 @@ class LocationGeocodingService {
         }
       }
     } catch (e) {
-      debugPrint('IP Geolocation fallback failed: $e');
+      _logFailure('IP geolocation fallback', e);
     }
 
     return null;
@@ -103,7 +158,7 @@ class LocationGeocodingService {
 
       final response = await http.get(
         uri,
-        headers: {'User-Agent': 'TashilRealEstateApp/1.0'},
+        headers: nominatimHeaders,
       ).timeout(const Duration(seconds: 4));
 
       if (response.statusCode == 200) {
@@ -134,7 +189,7 @@ class LocationGeocodingService {
         );
       }
     } catch (e) {
-      debugPrint('Reverse geocoding error: $e');
+      _logFailure('Reverse geocoding', e);
     }
     return null;
   }
@@ -160,7 +215,7 @@ class LocationGeocodingService {
 
       final response = await http.get(
         uri,
-        headers: {'User-Agent': 'TashilRealEstateApp/1.0'},
+        headers: nominatimHeaders,
       ).timeout(const Duration(seconds: 4));
 
       if (response.statusCode == 200) {
@@ -186,7 +241,7 @@ class LocationGeocodingService {
         }
       }
     } catch (e) {
-      debugPrint('Geocoding search error: $e');
+      _logFailure('Geocoding search', e);
     }
 
     // 4. Google Gemini 3.6 Flash Intelligent Colloquial Geocoding Fallback
@@ -356,7 +411,7 @@ Reference Landmarks:
         }
       }
     } catch (e) {
-      debugPrint('Gemini Geocoding error: $e');
+      _logFailure('Gemini geocoding', e);
     }
     return null;
   }

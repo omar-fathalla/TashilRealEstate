@@ -287,7 +287,8 @@ async function loadAgencyIdentity(agencyId) {
 }
 
 // Shown until a SuperAdmin rates the listing; owners cannot set it.
-const DEFAULT_LISTING_RATING = 5.0;
+// TAQ-269: a listing has no rating until staff set one (0 = none; the app hides it).
+const DEFAULT_LISTING_RATING = 0;
 
 function localizedAmenities(map) {
   if (!map || typeof map !== "object" || Array.isArray(map)) return DEFAULT_AMENITIES;
@@ -449,7 +450,8 @@ function sanitizeForMarketplace(data, ownerId, propertyId, { agencyId = "", agen
     image: images[0] || "",
     imageUrls: images,
     amenitiesMap: localizedAmenities(data.amenitiesMap),
-    isFurnished: data.isFurnished !== false,
+    // TAQ-269: furnished only when the owner said so; a missing value is not "furnished".
+    isFurnished: data.isFurnished === true,
     ...listingContactFields(agencyId ? agency : null),
     ...moderatedFields(current, moderation),
     status: "vacant",
@@ -956,6 +958,7 @@ exports.syncMarketIndexManual = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, max
 });
 
 exports.geminiGenerate = require("./gemini_gateway").geminiGenerate;
+exports.aiQuotaStatus = require("./gemini_gateway").aiQuotaStatus;
 
 // Viewing requests and rental applications (TAQ-112).
 exports.requestViewing = require("./requests").requestViewing;
@@ -993,6 +996,8 @@ exports.listAgencyStock = require("./agency_team").listAgencyStock;
 exports.acceptAgencyInvite = require("./agency_team").acceptAgencyInvite;
 exports.declineAgencyInvite = require("./agency_team").declineAgencyInvite;
 exports.removeAgencyAgent = require("./agency_team").removeAgencyAgent;
+// TAQ-347: in-app account deletion (Google Play).
+exports.deleteMyAccount = require("./account_deletion").deleteMyAccount;
 
 // Listing photo download tokens are replaced when a listing goes offline and again when it goes live (TAQ-109).
 exports.revokePhotoTokensOnOffline = require("./listing_photos").revokePhotoTokensOnOffline;

@@ -52,11 +52,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify header and document titles
-      expect(find.text('تقرير المستثمر المالي وشهادة تقييم المحفظة'), findsOneWidget);
-      expect(find.text('كشف مالي رسمي معتمد وموثق'), findsOneWidget);
-      expect(find.text('توقيع واعتماد المستشار المالي المعتمد'), findsOneWidget);
-      expect(find.text('معتمد وموثق رسمياً'), findsOneWidget);
-      expect(find.textContaining('الهيئة العامة للرقابة المالية والوساطة العقارية'), findsOneWidget);
+      // TAQ-275: an illustrative statement, with no licence, signature or "officially verified" stamp.
+      expect(find.text('تقرير محفظة توضيحي'), findsOneWidget);
+      expect(find.text('كشف توضيحي — بيانات تجريبية'), findsOneWidget);
+      expect(find.text('كشف توضيحي ببيانات تجريبية — بدون ترخيص أو اعتماد رسمي'), findsOneWidget);
+      expect(find.text('توقيع واعتماد المستشار المالي المعتمد'), findsNothing);
+      expect(find.text('معتمد وموثق رسمياً'), findsNothing);
+      expect(find.textContaining('الهيئة العامة للرقابة المالية'), findsNothing);
+      expect(find.textContaining('994102'), findsNothing);
 
       // Verify numerals are clean Western Arabic (0-9) without Eastern zero dot confusion
       expect(find.textContaining('33,200,000 ج.م'), findsOneWidget);
@@ -84,12 +87,12 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('Official Investor Statement & Portfolio Certificate'), findsOneWidget);
-      expect(find.text('Certified & Audited Statement'), findsOneWidget);
-      expect(find.text('Certified Financial Advisor Signature & Attestation'), findsOneWidget);
-      expect(find.text('OFFICIALLY VERIFIED'), findsOneWidget);
+      expect(find.text('Illustrative portfolio statement'), findsOneWidget);
+      expect(find.text('Illustrative statement — sample data'), findsOneWidget);
+      expect(find.text('Certified Financial Advisor Signature & Attestation'), findsNothing);
+      expect(find.text('OFFICIALLY VERIFIED'), findsNothing);
       expect(find.textContaining('November 30, 2026'), findsOneWidget);
-      expect(find.textContaining('Financial Regulatory Authority & Real Estate Brokerage'), findsOneWidget);
+      expect(find.textContaining('Licensed'), findsNothing);
     });
 
     testWidgets('Renders properly in Hindi with full tri-language parity', (tester) async {
@@ -106,13 +109,13 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('आधिकारिक निवेशक विवरण और पोर्टफोलियो प्रमाणपत्र'), findsOneWidget);
-      expect(find.text('प्रमाणित वित्तीय सलाहकार हस्ताक्षर और सत्यापन'), findsOneWidget);
-      expect(find.text('आधिकारिक रूप से सत्यापित'), findsOneWidget);
+      expect(find.text('उदाहरण पोर्टफोलियो विवरण'), findsOneWidget);
+      expect(find.text('प्रमाणित वित्तीय सलाहकार हस्ताक्षर और सत्यापन'), findsNothing);
+      expect(find.text('आधिकारिक रूप से सत्यापित'), findsNothing);
       expect(find.textContaining('30 नवंबर 2026'), findsOneWidget);
     });
 
-    testWidgets('Close button and download button dismiss the dialog cleanly', (tester) async {
+    testWidgets('Close button dismisses the dialog and there is no fake download', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -144,11 +147,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(InvestorReportDialog), findsOneWidget);
 
-      // Dismiss with bottom download button
-      await tester.tap(find.text('تنزيل التقرير المالي المعتمد'));
-      await tester.pumpAndSettle();
-      expect(find.byType(InvestorReportDialog), findsNothing);
-      expect(find.textContaining('تم توليد وتنزيل تقرير المستثمر المالي الرسمي بنجاح'), findsOneWidget);
+      // TAQ-275: no "download certified statement" button that only fakes a success.
+      expect(find.text('تنزيل التقرير المالي المعتمد'), findsNothing);
     });
   });
 }

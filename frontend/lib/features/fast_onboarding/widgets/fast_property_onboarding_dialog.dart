@@ -1,4 +1,6 @@
+import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import '../services/listing_content.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/services/firestore_service.dart';
@@ -6,6 +8,7 @@ import 'package:tashil_real_estate/core/services/location/gps_service.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
+import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/services/gemini_onboarding_service.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/widgets/property_media_gallery_uploader.dart';
@@ -22,6 +25,7 @@ import 'package:tashil_real_estate/core/design_system/dividers/tashil_dividers.d
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
 import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
 
 class FastPropertyOnboardingDialog extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
@@ -83,6 +87,22 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   final PropertyMarketingTone _selectedTone = PropertyMarketingTone.luxuryExecutive;
   bool _isGeneratingDesc = false;
   bool _isSubmitting = false;
+
+  /// TAQ-292: a new listing keeps its id across retries, so a failed photo upload is retried on
+  /// the same hidden listing instead of leaving it behind.
+  String? _pendingPropertyId;
+
+  /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
+  String? _photoUploadError;
+
+  void _onPhotoProgress() {
+    if (mounted) setState(() {});
+  }
+
+  String _submittingLabel(AppLocalizations loc) {
+    final p = ListingPhotoUploader.progress.value;
+    return p == null ? loc.tr('savingListing') : '${loc.tr('uploadingPhotosProgress')} ${p.$1}/${p.$2}';
+  }
   bool _isLocatingGps = false;
   bool _isSearchingAddress = false;
   String _selectedFooterAction = 'submit';
@@ -90,6 +110,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   @override
   void initState() {
     super.initState();
+    ListingPhotoUploader.progress.addListener(_onPhotoProgress);
     final isUAE = CountryController.isUAE;
     if (widget.initialDraft != null) {
       _draft = widget.initialDraft!;
@@ -158,11 +179,28 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     _descArCtrl = TextEditingController(text: _draft.descriptionAr);
     _descEnCtrl = TextEditingController(text: _draft.descriptionEn);
     _videoTourCtrl = TextEditingController(text: _draft.videoTourUrl ?? '');
+    // TAQ-362: which fields still hold what the AI wrote (any edit makes a field the user's).
+    _aiFilled = AiFilledFields({
+      AiFillField.rent: _rentCtrl,
+      AiFillField.deposit: _depositCtrl,
+      AiFillField.area: _areaCtrl,
+      AiFillField.bedrooms: _bedroomsCtrl,
+      AiFillField.bathrooms: _bathroomsCtrl,
+      AiFillField.floor: _floorCtrl,
+      AiFillField.city: _cityCtrl,
+      AiFillField.district: _districtCtrl,
+      AiFillField.titleAr: _titleArCtrl,
+      AiFillField.titleEn: _titleEnCtrl,
+      AiFillField.descriptionAr: _descArCtrl,
+      AiFillField.descriptionEn: _descEnCtrl,
+    });
     _addressSearchCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
+    ListingPhotoUploader.progress.removeListener(_onPhotoProgress);
+    _aiFilled.dispose();
     _cityCtrl.dispose();
     _districtCtrl.dispose();
     _buildingNameCtrl.dispose();
@@ -183,6 +221,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   }
 
   void _applyDraft(FastPropertyDraft draft) {
+    // TAQ-338: an AI fill never blanks a value the user already entered.
+    if (draft.monthlyRent <= 0) draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text) ?? 0;
+    if (draft.areaSqm <= 0) draft.areaSqm = ListingNumbers.count(_areaCtrl.text) ?? 0;
+    if (draft.bedrooms <= 0 && draft.propertyType != 'studio') {
+      draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text) ?? 0;
+    }
+    if (draft.bathrooms <= 0) draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text) ?? 0;
     setState(() {
       _draft = draft;
       _cityCtrl.text = draft.city;
@@ -203,7 +248,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           : '';
 
       _areaCtrl.text = draft.areaSqm > 0 ? draft.areaSqm.toString() : '';
-      _bedroomsCtrl.text = draft.bedrooms > 0 ? draft.bedrooms.toString() : '';
+      _bedroomsCtrl.text = draft.bedrooms > 0 ? draft.bedrooms.toString() : (draft.propertyType == 'studio' ? '0' : '');
       _bathroomsCtrl.text = draft.bathrooms > 0 ? draft.bathrooms.toString() : '';
       _floorCtrl.text = (draft.floor != null && draft.floor! > 0) ? draft.floor!.toString() : '';
 
@@ -213,11 +258,16 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     });
 
     final loc = AppLocalizations.of(context);
-    if (_addressSearchCtrl.text.trim().isNotEmpty) {
+    // TAQ-288: editing never geocodes on open; that rewrote the stored location in the UI language.
+    if (!isEditing && _addressSearchCtrl.text.trim().isNotEmpty) {
       _handleSearchAddress(loc);
     }
 
-    if (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0) {
+    // TAQ-284: never replace a saved description. Suggest one only for a new listing that has none.
+    final hasDescription = draft.descriptionAr.trim().isNotEmpty ||
+        draft.descriptionEn.trim().isNotEmpty ||
+        draft.descriptionHi.trim().isNotEmpty;
+    if (!isEditing && !hasDescription && (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0)) {
       _triggerAiCopywriting();
     }
   }
@@ -313,12 +363,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     _draft.district = _districtCtrl.text.trim();
     _draft.buildingName = _buildingNameCtrl.text.trim();
     _draft.unitNumber = _unitNumberCtrl.text.trim();
-    _draft.monthlyRent = double.tryParse(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
-    _draft.securityDeposit = double.tryParse(_depositCtrl.text.trim());
-    _draft.areaSqm = int.tryParse(_areaCtrl.text.trim()) ?? _draft.areaSqm;
-    _draft.bedrooms = int.tryParse(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
-    _draft.bathrooms = int.tryParse(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
-    _draft.floor = int.tryParse(_floorCtrl.text.trim());
+    _draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
+    _draft.securityDeposit = ListingNumbers.amount(_depositCtrl.text.trim());
+    _draft.areaSqm = ListingNumbers.count(_areaCtrl.text.trim()) ?? _draft.areaSqm;
+    _draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
+    _draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
+    _draft.floor = ListingNumbers.count(_floorCtrl.text.trim());
     _draft.titleAr = _titleArCtrl.text.trim();
     _draft.titleEn = _titleEnCtrl.text.trim();
     _draft.videoTourUrl = _videoTourCtrl.text.trim();
@@ -333,24 +383,57 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         tone: _selectedTone,
       );
       if (mounted) {
-        setState(() {
+        // TAQ-362: AI copywriting counts as AI-filled until the user edits it.
+        _aiFilled.applyFromAi(() => setState(() {
           _descArCtrl.text = descriptions['ar'] ?? _draft.descriptionAr;
           _descEnCtrl.text = descriptions['en'] ?? _draft.descriptionEn;
           _draft.descriptionAr = _descArCtrl.text;
           _draft.descriptionEn = _descEnCtrl.text;
           _draft.descriptionHi = descriptions['hi'] ?? '';
           _isGeneratingDesc = false;
-        });
+        }), const [AiFillField.descriptionAr, AiFillField.descriptionEn]);
       }
     } catch (e) {
       if (mounted) setState(() => _isGeneratingDesc = false);
     }
   }
 
+  late final AiFilledFields _aiFilled;
+
+  // TAQ-349: what the form holds now, compared with an AI fill before anything is replaced.
+  AiFillFormValues _typedValues() => AiFillFormValues({
+        AiFillField.rent: _rentCtrl.text,
+        AiFillField.deposit: _depositCtrl.text,
+        AiFillField.area: _areaCtrl.text,
+        AiFillField.bedrooms: _bedroomsCtrl.text,
+        AiFillField.bathrooms: _bathroomsCtrl.text,
+        AiFillField.floor: _floorCtrl.text,
+        AiFillField.city: _cityCtrl.text,
+        AiFillField.district: _districtCtrl.text,
+        AiFillField.titleAr: _titleArCtrl.text,
+        AiFillField.titleEn: _titleEnCtrl.text,
+        AiFillField.descriptionAr: _descArCtrl.text,
+        AiFillField.descriptionEn: _descEnCtrl.text,
+      });
+
   Future<void> _handleVoiceAutofill() async {
-    final result = await VoicePropertyInputModal.show(context);
-    if (result != null) {
-      _applyDraft(result);
+    final typed = _typedValues();
+    final result = await VoicePropertyInputModal.show(context, formValues: typed);
+    if (result != null && mounted) {
+      // TAQ-349: the AI never replaces a value the user typed without their OK.
+      // TAQ-362: a value an earlier AI fill wrote (and the user left alone) is not "typed".
+      final previouslyAi = _aiFilled.fields;
+      final conflicts = mergeTypedValues(result, typed, aiFilled: previouslyAi);
+      var accepted = const <AiFillConflict>[];
+      if (conflicts.isNotEmpty && await confirmAiValues(context, conflicts)) {
+        useAiValues(result, conflicts);
+        accepted = conflicts;
+      }
+      if (!mounted) return;
+      _aiFilled.applyFromAi(
+        () => _applyDraft(result),
+        AiFilledFields.fromAiFill(ai: result, typed: typed, previouslyAi: previouslyAi, accepted: accepted),
+      );
       if (mounted) {
         final loc = AppLocalizations.of(context);
         TashilSnackBar.showSuccess(
@@ -379,45 +462,31 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _photoUploadError = null;
+    });
 
     try {
-      final propId = widget.existingPropertyId ?? newPropertyId();
+      final propId = widget.existingPropertyId ?? (_pendingPropertyId ??= newPropertyId());
       final cityCode = deriveCityCode(
         city: _draft.city,
         district: _draft.district,
         countryCode: _draft.countryCode,
       );
 
-      final titleAr = _draft.titleAr.trim().isNotEmpty
-          ? _draft.titleAr.trim()
-          : '${loc.tr('propTypeApartment')} ${_draft.district} ${_draft.city}';
-      final descAr = _draft.descriptionAr.trim().isNotEmpty
-          ? _draft.descriptionAr.trim()
-          : 'وحدة عقارية مميزة للإيجار في ${_draft.district}، ${_draft.city} بمساحة ${_draft.areaSqm}م² وتضم ${_draft.bedrooms} غرف نوم و${_draft.bathrooms} حمامات.';
-      final locationAr = '${_draft.district}، ${_draft.city}';
+      // TAQ-269: publish the owner's own text and selections (see ListingContent).
+      final content = ListingContent.fromDraft(_draft, loc);
 
       // 1. Add to Owner's Managed Properties (شاشة عقاراتي)
       final managedProp = ManagedPropertyModel(
         id: propId,
         countryCode: _draft.countryCode,
         currencyCode: _draft.currency,
-        titles: {
-          'ar': titleAr,
-          'en': _draft.titleEn.isNotEmpty ? _draft.titleEn : titleAr,
-          'hi': _draft.titleHi.isNotEmpty ? _draft.titleHi : titleAr,
-        },
-        descriptions: {
-          'ar': descAr,
-          'en': _draft.descriptionEn.isNotEmpty ? _draft.descriptionEn : descAr,
-          'hi': _draft.descriptionHi.isNotEmpty ? _draft.descriptionHi : descAr,
-        },
-        locations: {
-          'ar': locationAr,
-          'en': locationAr,
-          'hi': locationAr,
-        },
-        cityCode: cityCode,
+        titles: content.titles,
+        descriptions: content.descriptions,
+        locations: ListingContent.locationsFor(_draft),
+        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
         propertyTypeCode: _draft.propertyType,
         unitNumber: _draft.unitNumber ?? '',
         buildingName: _draft.buildingName ?? '',
@@ -430,6 +499,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         isPublished: true,
         rentalStatus: PropertyRentalStatus.available,
         installments: const [],
+        isFurnished: content.isFurnished,
+        amenitiesMap: content.amenities,
+        // TAQ-284: kept in the owner's private doc so editing shows exactly what was entered.
+        floor: _draft.floor,
+        buildingAge: _draft.buildingAge?.name,
+        securityDeposit: _draft.securityDeposit,
+        isNegotiable: _draft.isNegotiable,
       );
 
       // 2. Add to Public Marketplace (السوق العقاري العام)
@@ -437,70 +513,32 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         id: propId,
         countryCode: _draft.countryCode,
         currencyCode: _draft.currency,
-        titles: {
-          'ar': titleAr,
-          'en': _draft.titleEn.isNotEmpty ? _draft.titleEn : titleAr,
-          'hi': _draft.titleHi.isNotEmpty ? _draft.titleHi : titleAr,
-        },
-        descriptions: {
-          'ar': descAr,
-          'en': _draft.descriptionEn.isNotEmpty ? _draft.descriptionEn : descAr,
-          'hi': _draft.descriptionHi.isNotEmpty ? _draft.descriptionHi : descAr,
-        },
+        titles: content.titles,
+        descriptions: content.descriptions,
         propertyTypeCode: _draft.propertyType,
-        locations: {
-          'ar': locationAr,
-          'en': locationAr,
-          'hi': locationAr,
-        },
-        cityCode: cityCode,
+        locations: ListingContent.locationsFor(_draft),
+        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
         pricePerMonth: _draft.monthlyRent,
         bedrooms: _draft.bedrooms,
         bathrooms: _draft.bathrooms,
         areaSqM: _draft.areaSqm.toDouble(),
         imageUrls: List<String>.from(_draft.photoUrls),
-        amenitiesMap: {
-          'ar': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'مفروش بالكامل',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'نصف مفروش',
-            if (_draft.hasCentralAc) 'تكييف مركزي',
-            if (_draft.hasParking) 'موقف سيارات خاص',
-            if (_draft.hasSecurity) 'حراسة وأمن 24/7',
-            if (_draft.hasBalconyView) 'شرفة / إطلالة مميزة',
-            if (_draft.hasPoolGym) 'مسبح ونادٍ رياضي',
-            if (_draft.isPetFriendly) 'السماح بالحيوانات الأليفة',
-          ],
-          'en': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'Fully Furnished',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'Semi Furnished',
-            if (_draft.hasCentralAc) 'Central A/C',
-            if (_draft.hasParking) 'Private Parking',
-            if (_draft.hasSecurity) '24/7 Security',
-            if (_draft.hasBalconyView) 'Balcony View',
-            if (_draft.hasPoolGym) 'Pool & Gym',
-            if (_draft.isPetFriendly) 'Pet Friendly',
-          ],
-          'hi': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'पूरी तरह सुसज्जित',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'अर्ध-सुसज्जित',
-            if (_draft.hasCentralAc) 'केंद्रीय एसी',
-            if (_draft.hasParking) 'निजी पार्किंग',
-            if (_draft.hasSecurity) '24/7 सुरक्षा',
-            if (_draft.hasBalconyView) 'बालकनी दृश्य',
-            if (_draft.hasPoolGym) 'पूल और जिम',
-            if (_draft.isPetFriendly) 'पालतू जानवरों के अनुकूल',
-          ],
-        },
-        isFurnished: _draft.furnishingStatus != FurnishingStatus.unfurnished,
-        isFeatured: true,
+        amenitiesMap: content.amenities,
+        isFurnished: content.isFurnished,
+        // TAQ-282: only the server features a listing (a new one never is).
+        isFeatured: false,
         agencyNames: PropertyItem.platformAgencyNames,
-        rating: 5.0,
+        // TAQ-269: a new listing has no reviews, so it shows no rating.
+        rating: 0,
       );
       // 3. Persist to Owner's dedicated Firestore tree first; local lists change only once it is saved.
       final ownerId = PropertyLifecycleService().currentOwnerId;
+      // TAQ-293: save once; the local list gets the uploaded photo URLs without a second save.
+      var savedProp = managedProp;
       final savedOk = await FirestoreService().saveOwnerProperty(
         ownerId: ownerId,
         property: managedProp,
+        onPhotosUploaded: (urls) => savedProp = managedProp.copyWith(imageUrls: urls, image: urls.first),
       );
 
       if (!savedOk) {
@@ -508,10 +546,10 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       }
 
       if (isEditing) {
-        await PropertyLifecycleService().updateProperty(managedProp);
+        await PropertyLifecycleService().updateProperty(savedProp, persist: false);
         PropertyRepository().updateProperty(propertyItem);
       } else {
-        await PropertyLifecycleService().addProperty(managedProp);
+        await PropertyLifecycleService().addProperty(savedProp, persist: false);
         PropertyRepository().addProperty(propertyItem);
       }
 
@@ -527,7 +565,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _isSubmitting = false);
+        if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
+        setState(() {
+          _isSubmitting = false;
+          if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
+            _photoUploadError = loc.tr(propertySaveErrorKey(e, creating: !isEditing));
+          }
+        });
         TashilSnackBar.showError(
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
@@ -906,7 +950,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.monthlyRent = double.tryParse(v) ?? _draft.monthlyRent,
+                                onChanged: (v) => _draft.monthlyRent = ListingNumbers.amount(v) ?? _draft.monthlyRent,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -981,7 +1025,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.areaSqm = int.tryParse(v) ?? _draft.areaSqm,
+                                onChanged: (v) => _draft.areaSqm = ListingNumbers.count(v) ?? _draft.areaSqm,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -995,7 +1039,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.bedrooms = int.tryParse(v) ?? _draft.bedrooms,
+                                onChanged: (v) => _draft.bedrooms = ListingNumbers.count(v) ?? _draft.bedrooms,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1009,7 +1053,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                                onChanged: (v) => _draft.bathrooms = int.tryParse(v) ?? _draft.bathrooms,
+                                onChanged: (v) => _draft.bathrooms = ListingNumbers.count(v) ?? _draft.bathrooms,
                               ),
                             ),
                           ],
@@ -1144,7 +1188,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                             contentPadding: const EdgeInsets.all(12),
                           ),
                           validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                          onChanged: (v) => _draft.descriptionAr = v,
+                          // TAQ-269: once the owner edits the text, that text is what every language publishes;
+            // a hidden AI copy in another language no longer goes out under the owner's name.
+            onChanged: (v) {
+              _draft.descriptionAr = v;
+              _draft.descriptionEn = '';
+              _draft.descriptionHi = '';
+            },
                         ),
                       ],
                     ),
@@ -1154,6 +1204,22 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                 const TashilDivider.cardAction(),
                 const SizedBox(height: 12),
 
+                if (_photoUploadError != null) ...[
+                  Container(
+                    key: const ValueKey('photoUploadErrorBanner'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      _photoUploadError!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                    ),
+                  ),
+                ],
                 // Bottom Action Buttons (M3 Connected Button Group)
                 Center(
                   child: SingleChildScrollView(
@@ -1178,7 +1244,9 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                         ),
                         TashilConnectedButtonSegment(
                           value: 'submit',
-                          label: isEditing ? loc.tr('saveChangesBtn') : loc.tr('publishPropertyDirectBtn'),
+                          label: _isSubmitting
+                              ? _submittingLabel(loc)
+                              : (isEditing ? loc.tr('saveChangesBtn') : loc.tr('publishPropertyDirectBtn')),
                           icon: isEditing ? Icons.save_rounded : Icons.publish_rounded,
                           enabled: !_isSubmitting,
                         ),

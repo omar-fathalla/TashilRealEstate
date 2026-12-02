@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
 import 'package:tashil_real_estate/core/routing/route_access.dart';
 import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
+import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/features/smart_valuation/smart_valuation_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -45,6 +48,18 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
     }
   }
 
+  /// TAQ-290: the Settings button's tooltip, which is also its screen-reader label, rebuilds as soon
+  /// as the country or the language changes instead of waiting for the next full rebuild.
+  Widget _withSettingsTooltip(Widget Function(String tooltip) builder) {
+    return ValueListenableBuilder<String>(
+      valueListenable: CountryController.currentCountry,
+      builder: (context, _, __) => ValueListenableBuilder<Locale>(
+        valueListenable: LocaleController.currentLocale,
+        builder: (context, locale, __) => builder(_getSettingsTooltip(AppLocalizations(locale))),
+      ),
+    );
+  }
+
   String _getSettingsTooltip(AppLocalizations loc) {
     final countryName = CountryController.isUAE ? loc.tr('country_ae') : loc.tr('country_eg');
     final langName = _getLanguageName(loc.locale.languageCode);
@@ -57,6 +72,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
 
     showModalBottomSheet(
       context: context,
+      showDragHandle: false, // TAQ-261: this sheet draws its own handle
       isScrollControlled: true,
       backgroundColor: colorScheme.surfaceContainerLowest,
       shape: const RoundedRectangleBorder(
@@ -111,8 +127,9 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                       color: colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(10),
                     ),
+                    // TAQ-261: a gear, not the "filters" sliders icon.
                     child: Icon(
-                      Icons.tune_rounded,
+                      Icons.settings_outlined,
                       size: 20,
                       color: colorScheme.onSecondaryContainer,
                     ),
@@ -137,6 +154,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                     AppSettingsDialog.show(context);
                   },
                 ),
+                // TAQ-253: developer tool, SuperAdmin only.
+                if (DeveloperToolsAccess.visible)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -293,21 +312,25 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                   ),
                 ),
                 const SizedBox(height: 12),
-                TashilButton(
-                  width: double.infinity,
-                  onPressed: () {
-                    Navigator.pop(modalContext);
-                    _navigateSafely(context, info.dashboardRoute);
-                  },
-                  icon: Icons.dashboard_rounded,
-                  label: loc.tr('backToDashboard'),
-                  height: 44,
-                ),
+                // TAQ-273: roles whose home is the marketplace (investor) have no dashboard to go back to.
+                if (info.hasDashboard)
+                  TashilButton(
+                    key: const ValueKey('accountSheetDashboard'),
+                    width: double.infinity,
+                    onPressed: () {
+                      Navigator.pop(modalContext);
+                      _navigateSafely(context, info.dashboardRoute);
+                    },
+                    icon: Icons.dashboard_rounded,
+                    label: loc.tr('backToDashboard'),
+                    height: 44,
+                  ),
                 const SizedBox(height: 8),
                 TashilButton.outlined(
                   width: double.infinity,
                   onPressed: () async {
                     Navigator.pop(modalContext);
+                    if (!context.mounted || !await confirmLogout(context)) return;
                     await FirebaseAuthService().signOut();
                     if (context.mounted) {
                       _navigateSafely(context, '/');
@@ -374,7 +397,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
               if (isSubPage) ...[
                 IconButton(
                   icon: Icon(Icons.arrow_back_rounded, color: colorScheme.onSurface),
-                  tooltip: loc.tr('browseAsVisitor'),
+                  // TAQ-255: it goes back; it does not switch to «تصفح كزائر».
+                  tooltip: loc.tr('navBack'),
                   onPressed: () {
                     if (context.canPop()) {
                       context.pop();
@@ -441,12 +465,14 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           // Mobile Mode: Settings Icon Button + Menu Hamburger
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: TashilIconButton.tonal(
-              icon: Icons.tune_rounded,
-              size: 38,
-              iconSize: 18,
-              tooltip: _getSettingsTooltip(loc),
-              onPressed: () => AppSettingsDialog.show(context),
+            child: _withSettingsTooltip(
+              (tooltip) => TashilIconButton.tonal(
+                icon: Icons.settings_outlined, // TAQ-261: gear, not "filters"
+                size: 38,
+                iconSize: 18,
+                tooltip: tooltip,
+                onPressed: () => AppSettingsDialog.show(context),
+              ),
             ),
           ),
           IconButton.filledTonal(
@@ -489,7 +515,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
   ) {
     final isIndexActive = currentRoute == '/market-index';
 
-    return Padding(
+    return _withSettingsTooltip((settingsTooltip) => Padding(
       padding: const EdgeInsetsDirectional.only(end: 16),
       child: TashilConnectedIconButtonGroup(
         height: 42.0,
@@ -513,8 +539,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
 
           // 3. Unified App Settings Icon Button (Country, Language, Theme Palette & Font)
           TashilConnectedIconItem(
-            icon: Icons.tune_rounded,
-            tooltip: _getSettingsTooltip(loc),
+            icon: Icons.settings_outlined,
+            tooltip: settingsTooltip,
             onTap: () => AppSettingsDialog.show(context),
           ),
 
@@ -537,7 +563,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
             ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildUserDropdown(
@@ -563,6 +589,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           if (action == 'dashboard') {
             _navigateSafely(context, info.dashboardRoute);
           } else if (action == 'logout') {
+            if (!context.mounted || !await confirmLogout(context)) return;
             await FirebaseAuthService().signOut();
             if (context.mounted) {
               _navigateSafely(context, '/');
@@ -623,8 +650,8 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
           ),
           PopupMenuDivider(height: 1),
 
-          // 2. Return to Dashboard
-          PopupMenuItem<String>(
+          // 2. Return to Dashboard (TAQ-273: not for roles without one)
+          if (info.hasDashboard) PopupMenuItem<String>(
             value: 'dashboard',
             child: Row(
               children: [
@@ -642,7 +669,7 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
             ),
           ),
 
-          PopupMenuDivider(height: 1),
+          if (info.hasDashboard) PopupMenuDivider(height: 1),
 
           // 3. Logout
           PopupMenuItem<String>(
@@ -691,12 +718,12 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
   }
 
   @visibleForTesting
-  static ({String displayName, String roleTitle, String dashboardRoute}) debugResolveUserInfo(
+  static ({String displayName, String roleTitle, String dashboardRoute, bool hasDashboard}) debugResolveUserInfo(
     User user,
     AppLocalizations loc,
   ) {
     final info = _resolveUserInfo(user, loc);
-    return (displayName: info.displayName, roleTitle: info.roleTitle, dashboardRoute: info.dashboardRoute);
+    return (displayName: info.displayName, roleTitle: info.roleTitle, dashboardRoute: info.dashboardRoute, hasDashboard: info.hasDashboard);
   }
 
   /// Role title and dashboard come from the trusted role (ID-token claim first), never
@@ -742,6 +769,9 @@ class _UserRoleInfo {
   final String roleTitle;
   final String initials;
   final String dashboardRoute;
+
+  /// False when the role's home is the public marketplace, so "back to dashboard" would go nowhere.
+  bool get hasDashboard => dashboardRoute != '/';
 
   const _UserRoleInfo({
     required this.displayName,

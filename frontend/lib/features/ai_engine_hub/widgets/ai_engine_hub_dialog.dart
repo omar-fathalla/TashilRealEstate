@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/auth/developer_tools_access.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/motion/tashil_motion.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -9,7 +10,9 @@ import '../views/ai_engine_hub_view.dart';
 class AiEngineHubDialog extends StatelessWidget {
   const AiEngineHubDialog({super.key});
 
+  /// TAQ-253: the platform-wide AI models center is a SuperAdmin tool; for anyone else this is a no-op.
   static Future<void> show(BuildContext context) {
+    if (!DeveloperToolsAccess.visible) return Future<void>.value();
     return TashilTransitions.showM3Dialog(
       context: context,
       barrierDismissible: true,

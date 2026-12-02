@@ -16,6 +16,7 @@ class FakeBackend implements MaintenanceBackend {
   String? uid;
   String agency;
   ActiveLeaseRef? lease;
+  List<ActiveLeaseRef>? leases;
   List<MaintenanceTicket> tickets = const [];
   Object? failCreate;
   Object? failUpdate;
@@ -36,7 +37,7 @@ class FakeBackend implements MaintenanceBackend {
   }
 
   @override
-  Future<ActiveLeaseRef?> activeLeaseFor(String tenantUid) async => lease;
+  Future<List<ActiveLeaseRef>> activeLeasesFor(String tenantUid) async => leases ?? [if (lease != null) lease!];
   @override
   Future<void> create(Map<String, dynamic> data) async {
     if (failCreate != null) throw failCreate!;
@@ -266,11 +267,23 @@ void main() {
       expect(backend.watched, ['owner_id=owner1']);
       expect(find.text('Kitchen sink leaks'), findsOneWidget);
       expect(find.textContaining('Sara Ali'), findsOneWidget);
+      // TAQ-272: status changes the tenant sees are confirmed first; Close changes nothing.
       await tester.tap(find.text('Start work'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The tenant will see the request as in progress'), findsOneWidget);
+      await tester.tap(find.text('Close').last);
+      await tester.pumpAndSettle();
+      expect(backend.updates, isEmpty);
+      await tester.tap(find.text('Start work'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start work').last);
       await tester.pumpAndSettle();
       expect(backend.updates.single.key, 'm1');
       expect(backend.updates.single.value, {'status': 'in_progress'});
       await tester.tap(find.text('Mark resolved'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Make sure the repair is really done'), findsOneWidget);
+      await tester.tap(find.text('Mark resolved').last);
       await tester.pumpAndSettle();
       expect(backend.updates.last.value, {'status': 'resolved'});
     });
@@ -297,6 +310,8 @@ void main() {
       await pump(tester, MaintenanceManagerView(service: MaintenanceService(backend: backend)));
       await tester.tap(find.text('Start work'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Start work').last);
+      await tester.pumpAndSettle();
       expect(find.text('We could not update the request.'), findsOneWidget);
     });
 
@@ -312,6 +327,107 @@ void main() {
       await pump(tester, const OwnerMaintenanceView());
       expect(find.text('MNT-1021'), findsNothing);
       expect(find.text('No maintenance requests right now.'), findsOneWidget);
+    });
+  });
+
+  group('TAQ-264 tenant requests', () {
+    const bayLease = ActiveLeaseRef(id: 'lease2', ownerId: 'owner2', propertyTitle: 'Business Bay 2BR', tenantName: 'Sara Ali');
+
+    Future<void> openForm(WidgetTester tester, FakeBackend backend) async {
+      await pump(tester, TenantMaintenanceView(service: MaintenanceService(backend: backend)));
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('with two active leases the tenant must pick the unit, and the request goes to it', (tester) async {
+      final backend = FakeBackend()..leases = const [activeLease, bayLease];
+      await openForm(tester, backend);
+      expect(find.byKey(const ValueKey('mtUnitPicker')), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Tap drips');
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      expect(backend.created, isEmpty);
+      expect(find.text('Choose the unit with the problem'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('mtUnitPicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Business Bay 2BR').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      expect(backend.created.single['lease_id'], 'lease2');
+      expect(backend.created.single['owner_id'], 'owner2');
+      expect(backend.created.single['property_title'], 'Business Bay 2BR');
+    });
+
+    testWidgets('with one lease there is no unit picker', (tester) async {
+      await openForm(tester, FakeBackend(lease: activeLease));
+      expect(find.byKey(const ValueKey('mtUnitPicker')), findsNothing);
+    });
+
+    testWidgets('the missing-title error clears once a title is typed', (tester) async {
+      await openForm(tester, FakeBackend(lease: activeLease));
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please fill all required fields'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'L');
+      await tester.pump();
+      expect(find.text('Please fill all required fields'), findsNothing);
+    });
+
+    test('create refuses a lease id that is not one of the tenant\'s active leases', () async {
+      final backend = FakeBackend()..leases = const [activeLease];
+      await expectLater(MaintenanceService(backend: backend).create(title: 'x', leaseId: 'other'), throwsA(isA<NoActiveLeaseException>()));
+      expect(backend.created, isEmpty);
+    });
+
+    testWidgets('a request opens its details and a pending one can be cancelled after confirming', (tester) async {
+      final backend = FakeBackend(lease: activeLease)
+        ..tickets = const [MaintenanceTicket(id: 'm1', title: 'Kitchen sink leaks', category: 'plumbing', status: 'pending')];
+      await pump(tester, TenantMaintenanceView(service: MaintenanceService(backend: backend)));
+      await tester.tap(find.text('Kitchen sink leaks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Request details'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('mtCancelButton')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel this maintenance request? The owner will no longer act on it.'), findsOneWidget);
+      await tester.tap(find.text('Cancel request').last);
+      await tester.pumpAndSettle();
+      expect(backend.updates.single.key, 'm1');
+      expect(backend.updates.single.value, {'status': 'cancelled'});
+      expect(find.text('Request details'), findsNothing);
+      // TAQ-264 retest: a successful cancel shows the success notice and never the error one.
+      expect(find.text('Request cancelled'), findsOneWidget);
+      expect(find.text('Could not cancel the request. Try again.'), findsNothing);
+    });
+
+    testWidgets('a failed cancel keeps the sheet open and shows the error only', (tester) async {
+      final backend = FakeBackend(lease: activeLease)
+        ..tickets = const [MaintenanceTicket(id: 'm1', title: 'Kitchen sink leaks', category: 'plumbing', status: 'pending')]
+        ..failUpdate = Exception('denied');
+      await pump(tester, TenantMaintenanceView(service: MaintenanceService(backend: backend)));
+      await tester.tap(find.text('Kitchen sink leaks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mtCancelButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel request').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Request details'), findsOneWidget);
+      expect(find.text('Could not cancel the request. Try again.'), findsOneWidget);
+      expect(find.text('Request cancelled'), findsNothing);
+    });
+
+    testWidgets('a request already in progress cannot be cancelled', (tester) async {
+      final backend = FakeBackend(lease: activeLease)
+        ..tickets = const [MaintenanceTicket(id: 'm1', title: 'Kitchen sink leaks', category: 'plumbing', status: 'in_progress')];
+      await pump(tester, TenantMaintenanceView(service: MaintenanceService(backend: backend)));
+      await tester.tap(find.text('Kitchen sink leaks'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mtCancelButton')), findsNothing);
+      expect(find.text('A request can only be cancelled before the owner starts on it.'), findsOneWidget);
+    });
+
+    test('cancelled requests are read as cancelled', () {
+      expect(MaintenanceTicket.fromMap('m', {'title': 'x', 'status': 'cancelled'}).status, 'cancelled');
     });
   });
 }

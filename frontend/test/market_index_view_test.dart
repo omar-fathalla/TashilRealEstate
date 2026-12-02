@@ -165,40 +165,38 @@ void main() {
       expect(find.text('6 Months'), findsOneWidget);
       expect(find.text('12 Months'), findsOneWidget);
       expect(find.text('Strong Growth Scenario'), findsOneWidget);
-      expect(find.text('Live Market Pulse & Breaking Signals'), findsOneWidget);
-      expect(find.text('Live — Updated Today at 09:00 AM'), findsOneWidget);
-      expect(find.text('Instant Refresh Now'), findsOneWidget);
-      expect(find.text('Verified Market Data Sources'), findsOneWidget);
+      // TAQ-259: the built-in snapshot is labelled indicative, with no fake refresh.
+      expect(find.text('Market signals'), findsOneWidget);
+      expect(find.text('Indicative data — not live'), findsWidgets);
+      expect(find.text('Instant Refresh Now'), findsNothing);
+      // TAQ-259 retest: the snapshot names no live feed and shows no Arabic source labels in EN.
+      expect(find.text('About this data'), findsOneWidget);
+      expect(find.text('Verified Market Data Sources'), findsNothing);
+      expect(find.textContaining('Real-Time'), findsNothing);
+      expect(find.textContaining('دائرة الأراضي'), findsNothing);
+      expect(find.textContaining('عقارماب'), findsNothing);
     });
 
-    testWidgets('Renders Live Market Pulse and triggers instant refresh', (tester) async {
+    testWidgets('TAQ-259: market signals are labelled indicative, not live, with no fake refresh', (tester) async {
       tester.view.physicalSize = const Size(1280, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
+      final ar = AppLocalizations(const Locale('ar'));
 
       await tester.pumpWidget(wrapWithApp(const MarketIndexView()));
       await tester.pumpAndSettle();
 
-      // Verify ticker title and 09:00 AM update badge
-      expect(find.text('نبض السوق والأخبار العاجلة'), findsOneWidget);
-      expect(find.text('مباشر — تحديث اليوم 09:00 ص'), findsOneWidget);
-      expect(find.text('تحديث فوري الآن'), findsOneWidget);
+      expect(find.text(ar.tr('liveMarketPulseTitle')), findsOneWidget);
+      expect(find.text(ar.tr('marketDataIndicative')), findsWidgets);
+      expect(find.text(ar.tr('dailyUpdateAtNine')), findsNothing);
+      expect(find.text(ar.tr('instantRefreshNow')), findsNothing);
+      expect(find.textContaining('lastUpdated'), findsNothing);
+      expect(find.textContaining('09:00'), findsNothing);
 
-      // Verify verified sources footer
       final pageScrollable = find.byType(Scrollable).first;
-      final sourcesFinder = find.text('مصادر التحقق ومؤشرات السوق');
+      final sourcesFinder = find.text(ar.tr('marketSourcesLabelIndicative'));
       await tester.scrollUntilVisible(sourcesFinder, 300, scrollable: pageScrollable);
       expect(sourcesFinder, findsOneWidget);
-
-      // Tap instant refresh button
-      final refreshBtn = find.text('تحديث فوري الآن');
-      await tester.ensureVisible(refreshBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(refreshBtn);
-      await tester.pumpAndSettle();
-
-      // Verify snackbar feedback
-      expect(find.text('جاري تحديث نبض السوق بواسطة الذكاء الاصطناعي وبحث Google...'), findsOneWidget);
     });
 
     testWidgets('Supports Hindi locale cleanly for live market ticker and verified sources', (tester) async {
@@ -213,9 +211,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('अकारमैप इंडेक्स'), findsOneWidget);
-      expect(find.text('लाइव मार्केट पल्स और ब्रेकिंग संकेत'), findsOneWidget);
-      expect(find.text('लाइव — आज सुबह 09:00 बजे अपडेट किया गया'), findsOneWidget);
-      expect(find.text('अभी तुरंत रीफ्रेश करें'), findsOneWidget);
+      final hi = AppLocalizations(const Locale('hi'));
+      expect(find.text(hi.tr('liveMarketPulseTitle')), findsOneWidget);
+      expect(find.text(hi.tr('marketDataIndicative')), findsWidgets);
+      expect(find.text(hi.tr('instantRefreshNow')), findsNothing);
     });
   });
 }

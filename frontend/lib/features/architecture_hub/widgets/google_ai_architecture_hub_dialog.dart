@@ -3,6 +3,8 @@ import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/dividers/tashil_dividers.dart';
 import '../../../core/design_system/motion/tashil_motion.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/gemini_gateway.dart';
+import '../../../core/widgets/active_ai_model_text.dart';
 import '../../../core/localization/country_controller.dart';
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/utils/responsive_layout.dart';
@@ -13,7 +15,6 @@ import '../../semantic_search/widgets/visual_search_modal.dart';
 import '../../virtual_staging/widgets/ai_virtual_staging_dialog.dart';
 import '../../vision_maintenance/widgets/ai_vision_maintenance_dialog.dart';
 import '../../voice_broker/widgets/gemini_voice_broker_dialog.dart';
-import '../../ai_engine_hub/models/ai_model_definition.dart';
 import '../../ai_engine_hub/services/ai_engine_config_controller.dart';
 import '../../ai_engine_hub/widgets/ai_engine_hub_dialog.dart';
 
@@ -151,18 +152,15 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 loc.tr('architectureHubSubtitle'),
+                key: const ValueKey('architectureHubSubtitle'),
                 style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
         ),
         const SizedBox(width: 10),
-        TashilButton.filled(
-          icon: Icons.tune_rounded,
-          label: loc.tr('switchAiModelsBtn'),
-          onPressed: () => AiEngineHubDialog.show(context),
-        ),
-        const SizedBox(width: 8),
         TashilIconButton.close(
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -249,7 +247,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
           context: context,
           icon: Icons.chair_rounded,
           title: 'AI Virtual Staging',
-          subtitle: 'Imagen 3 Generative Engine',
+          subtitle: loc.tr('demoSimulated'),
           accentColor: theme.colorScheme.primary,
           onTap: () => AiVirtualStagingDialog.show(context),
         ),
@@ -257,15 +255,15 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
           context: context,
           icon: Icons.troubleshoot_rounded,
           title: 'Vision Maintenance Diagnosis',
-          subtitle: 'Gemini 2.0 Flash Vision',
+          subtitle: loc.tr('demoSimulated'),
           accentColor: theme.colorScheme.primary,
           onTap: () => AiVisionMaintenanceDialog.show(context),
         ),
         _buildNodeChip(
           context: context,
           icon: Icons.mic_rounded,
-          title: 'Gemini Live Voice Broker',
-          subtitle: 'Multimodal Audio Streaming',
+          title: 'Voice Booking Assistant',
+          subtitle: loc.tr('demoSimulated'),
           accentColor: theme.colorScheme.primary,
           onTap: () => GeminiVoiceBrokerDialog.show(context, defaultProperty),
         ),
@@ -273,7 +271,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
           context: context,
           icon: Icons.gavel_rounded,
           title: 'Legal Reasoning & RAG',
-          subtitle: 'Gemini 2.0 Pro Legal Audit',
+          subtitle: 'Legal Clause Review',
           accentColor: theme.colorScheme.primary,
           onTap: () => AiLegalClauseAdvisorDialog.show(context),
         ),
@@ -330,13 +328,10 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
     final controller = AiEngineConfigController();
 
     return AnimatedBuilder(
-      animation: controller,
+      animation: Listenable.merge([controller, GeminiGateway.servedModel]),
       builder: (context, _) {
-        final legalModel = controller.getActiveModel(AiServiceType.legalAdvisor);
-        final ingestionModel = controller.getActiveModel(AiServiceType.propertyIngestion);
-        final stagingModel = controller.getActiveModel(AiServiceType.virtualStaging);
-        final searchModel = controller.getActiveModel(AiServiceType.semanticSearch);
-        final valuationModel = controller.getActiveModel(AiServiceType.smartValuation);
+        // TAQ-296: one model id for every AI node (the server-configured model).
+        final activeId = ActiveAiModel.label(AppLocalizations.of(context));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -365,11 +360,6 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                     ),
                   ],
                 ),
-                TashilButton.tonal(
-                  icon: Icons.swap_horiz_rounded,
-                  label: loc.tr('switchActiveModelsTierBtn'),
-                  onPressed: () => AiEngineHubDialog.show(context),
-                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -380,7 +370,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.mic_external_on_rounded,
-                  title: ingestionModel.name,
+                  title: activeId,
                   subtitle: 'Voice & Property Ingestion',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiEngineHubDialog.show(context),
@@ -388,7 +378,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.balance_rounded,
-                  title: legalModel.name,
+                  title: activeId,
                   subtitle: 'Legal Reasoning & Tenancy RAG',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiLegalClauseAdvisorDialog.show(context),
@@ -396,7 +386,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.price_check_rounded,
-                  title: valuationModel.name,
+                  title: activeId,
                   subtitle: 'Rental Valuation & Comps',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiEngineHubDialog.show(context),
@@ -404,7 +394,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.travel_explore_rounded,
-                  title: searchModel.name,
+                  title: activeId,
                   subtitle: 'Semantic Vector Embeddings',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiEngineHubDialog.show(context),
@@ -412,7 +402,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.auto_awesome,
-                  title: stagingModel.name,
+                  title: activeId,
                   subtitle: 'Room-Preserving Virtual Staging',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiVirtualStagingDialog.show(context),
@@ -428,7 +418,7 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.remove_red_eye_rounded,
-                  title: 'Gemini 2.0 Flash Vision',
+                  title: loc.tr('demoSimulated'),
                   subtitle: 'Defect Analysis & Struct JSON',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => AiVisionMaintenanceDialog.show(context),
@@ -436,8 +426,8 @@ class GoogleAiArchitectureHubDialog extends StatelessWidget {
                 _buildNodeChip(
                   context: context,
                   icon: Icons.graphic_eq_rounded,
-                  title: 'Gemini 2.0 Multimodal Live',
-                  subtitle: 'Low-Latency WebRTC Voice API',
+                  title: loc.tr('demoSimulated'),
+                  subtitle: 'Voice Booking Assistant',
                   accentColor: theme.colorScheme.tertiary,
                   onTap: () => GeminiVoiceBrokerDialog.show(context, defaultProperty),
                 ),

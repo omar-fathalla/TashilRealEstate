@@ -1,32 +1,21 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
-import 'package:tashil_real_estate/features/ai_engine_hub/models/ai_model_definition.dart';
-import 'package:tashil_real_estate/features/ai_engine_hub/services/ai_engine_config_controller.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/listing_purpose_text.dart';
 
 class GeminiOnboardingService {
   static final GeminiOnboardingService _instance = GeminiOnboardingService._internal();
   factory GeminiOnboardingService() => _instance;
   GeminiOnboardingService._internal();
 
-  String get _propertyIngestionModel =>
-      AiEngineConfigController().getModelName(AiServiceType.propertyIngestion);
 
-  String get _copywritingModel =>
-      AiEngineConfigController().getModelName(AiServiceType.marketingCopywriting);
 
   /// Converts Eastern Arabic numerals (٠١٢٣٤٥٦٧٨٩) to standard Western digits (0-9)
-  static String normalizeArabicDigits(String input) {
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    const english = '0123456789';
-    var output = input;
-    for (int i = 0; i < arabic.length; i++) {
-      output = output.replaceAll(arabic[i], english[i]);
-    }
-    return output;
-  }
+  /// TAQ-338: Hindi (०-९) and Persian digits too, and thousands separators between digit groups.
+  static String normalizeArabicDigits(String input) => ListingNumbers.normalizeNumbers(input);
 
   /// Synchronous heuristic parsing for real-time live preview & guidance in voice modal
   FastPropertyDraft parseVoiceHeuristically(String text, String countryCode) {
@@ -58,6 +47,8 @@ CRITICAL PARSING RULES:
 7. "بدون تكييف" => hasCentralAc: false.
 8. "تامين شهرين" => securityDeposit: 88000 (monthlyRent * 2).
 9. "unitNumber": If a unit, apartment, flat, or villa number is mentioned (e.g. "وحدة 304", "شقة 12", "فيلا 4", "مكتب 201", "رقم 15"), extract the exact number as string (e.g. "304", "12", "4", "201"). If not mentioned, return null.
+
+${listingPurposePromptRule(platformListingPurpose)}
 
 Voice Transcription: "$voiceTranscription"
 Country: $countryCode
@@ -111,7 +102,6 @@ Only output the raw JSON object without markdown fences.
 
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.onboarding,
-          model: _propertyIngestionModel,
           request: {
             'contents': [
               {
@@ -131,9 +121,11 @@ Only output the raw JSON object without markdown fences.
           final data = jsonDecode(response.body);
           final content = data['candidates']?[0]?['content']?['parts']?[0]?['text'];
           if (content != null) {
-            quotaManager.recordUsage();
+            // TAQ-342: only a usable (parsed) answer uses an AI fill.
             final parsedJson = jsonDecode(content.trim());
-            return _jsonToDraft(parsedJson, countryCode);
+            final draft = _jsonToDraft(parsedJson, countryCode);
+            quotaManager.recordUsage();
+            return draft;
           }
         }
       } catch (e) {
@@ -195,6 +187,11 @@ Specs:
 - Bills Included: ${draft.isBillsIncluded ? "Yes" : "No"}, Negotiable: ${draft.isNegotiable ? "Yes" : "No"}
 - Available Amenities: $amenitiesSummary
 
+STRICT FACTS RULE (TAQ-269):
+State the furnishing exactly as given above. Do not claim a finishing grade (e.g. "super lux", "premium finishes", "hotel-grade"), views, "luxury", "prime" or "exceptional" location, or any feature that is not in the specs. Describe only the facts provided.
+
+${listingPurposePromptRule(platformListingPurpose)}
+
 STRICT AMENITIES RULE:
 Only mention the amenities explicitly listed as Available above. If 'NONE' is indicated, or an amenity is not in the list, you are strictly FORBIDDEN from inventing or mentioning unlisted amenities (such as parking, central air conditioning, pool, security, balcony, or pets). Reflect ONLY what is explicitly provided.
 
@@ -209,7 +206,6 @@ Do not mix languages inside each field.
 
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.onboarding,
-          model: _copywritingModel,
           request: {
             'contents': [
               {
@@ -229,13 +225,15 @@ Do not mix languages inside each field.
           final data = jsonDecode(response.body);
           final content = data['candidates']?[0]?['content']?['parts']?[0]?['text'];
           if (content != null) {
-            quotaManager.recordUsage();
+            // TAQ-342: only a usable (parsed) answer uses an AI fill.
             final parsed = jsonDecode(content.trim());
-            return {
+            final descriptions = <String, String>{
               'ar': parsed['ar'] ?? '',
               'en': parsed['en'] ?? '',
               'hi': parsed['hi'] ?? '',
             };
+            quotaManager.recordUsage();
+            return descriptions;
           }
         }
       } catch (e) {
@@ -313,7 +311,7 @@ Do not mix languages inside each field.
       lng = countryCode == 'AE' ? 55.1396 : (city == 'الإسكندرية' ? 29.7130387 : 31.4913);
     }
 
-    final area = (s3['areaSqm'] as num?)?.toInt() ?? 0;
+    final area = ListingNumbers.count(s3['areaSqm']) ?? 0;
     String titleAr = s5['titleAr']?.toString() ?? '';
     if (titleAr.isEmpty || titleAr.contains('null') || titleAr == 'عنوان جذاب بالعربية') {
       final areaPart = area > 0 ? '$area م² ' : '';
@@ -353,19 +351,21 @@ Do not mix languages inside each field.
       photoUrls: [],
 
       // Section 2: Financials
-      monthlyRent: (s2['monthlyRent'] as num?)?.toDouble() ?? 0.0,
+      monthlyRent: ListingNumbers.amount(s2['monthlyRent']) ?? 0.0,
       currency: s2['currency']?.toString() ?? (countryCode == 'AE' ? 'AED' : 'EGP'),
       paymentFrequency: freq,
-      securityDeposit: (s2['securityDeposit'] as num?)?.toDouble(),
+      securityDeposit: ListingNumbers.amount(s2['securityDeposit']),
       isBillsIncluded: s2['isBillsIncluded'] == true,
       isNegotiable: s2['isNegotiable'] != false,
 
       // Section 3: Technical Specs
-      propertyType: s3['propertyType']?.toString() ?? 'apartment',
+      propertyType: ListingNumbers.isStudio(s3['bedrooms'])
+          ? 'studio'
+          : s3['propertyType']?.toString() ?? 'apartment',
       areaSqm: area,
-      bedrooms: (s3['bedrooms'] as num?)?.toInt() ?? 0,
-      bathrooms: (s3['bathrooms'] as num?)?.toInt() ?? 0,
-      floor: (s3['floor'] as num?)?.toInt(),
+      bedrooms: ListingNumbers.count(s3['bedrooms']) ?? 0,
+      bathrooms: ListingNumbers.count(s3['bathrooms']) ?? 0,
+      floor: ListingNumbers.count(s3['floor']),
       buildingAge: age,
       hasMaidsRoom: s3['hasMaidsRoom'] == true,
 
@@ -379,9 +379,10 @@ Do not mix languages inside each field.
       isPetFriendly: s4['isPetFriendly'] == true,
 
       // Section 5: Media
-      titleAr: titleAr,
-      titleEn: s5['titleEn']?.toString() ?? '',
-      titleHi: s5['titleHi']?.toString() ?? '',
+      // TAQ-362: a rental title never says «للبيع» / "for sale", whatever the model wrote.
+      titleAr: titleForPurpose(titleAr, platformListingPurpose),
+      titleEn: titleForPurpose(s5['titleEn']?.toString() ?? '', platformListingPurpose),
+      titleHi: titleForPurpose(s5['titleHi']?.toString() ?? '', platformListingPurpose),
       videoTourUrl: s5['videoTourUrl']?.toString(),
       countryCode: countryCode,
     );
@@ -397,7 +398,7 @@ Do not mix languages inside each field.
       propertyType = 'villa';
     } else if (lower.contains('دوبلكس') || lower.contains('duplex')) {
       propertyType = 'villa';
-    } else if (lower.contains('استوديو') || lower.contains('studio')) {
+    } else if (ListingNumbers.isStudio(lower)) {
       propertyType = 'studio';
     } else if (lower.contains('شاليه') || lower.contains('chalet')) {
       propertyType = 'chalet';
@@ -421,8 +422,11 @@ Do not mix languages inside each field.
 
     // 3. Bedrooms
     int beds = 0;
-    if (propertyType == 'studio' || lower.contains('استوديو') || lower.contains('studio')) {
+    final hindiBeds = RegExp(r'(\d+)\s*(?:बेडरूम|बेड रूम|कमरे|कमरा|शयनकक्ष|bedrooms?\b)', caseSensitive: false).firstMatch(text);
+    if (propertyType == 'studio' || ListingNumbers.isStudio(lower)) {
       beds = 0;
+    } else if (hindiBeds != null) {
+      beds = int.tryParse(hindiBeds.group(1)!) ?? 0;
     } else if (lower.contains('غرفة واحدة') || lower.contains('غرفة نوم واحدة') || lower.contains('1 غرفة') || lower.contains('1 غرف') || lower.contains('1 bed') || lower.contains('1 bhk')) {
       beds = 1;
     } else if (lower.contains('غرفتين') || lower.contains('غرفتان') || lower.contains('2 غرفة') || lower.contains('2 غرف') || lower.contains('2 غرفه') || lower.contains('اثنين غرف') || lower.contains('غرفتين نوم') || lower.contains('2 bed') || lower.contains('2 bhk')) {
@@ -495,7 +499,9 @@ Do not mix languages inside each field.
     // 6. Monthly Rent
     double rent = 0;
     final rentRegex = RegExp(r'(?:[إا]يجار(?:ه|ها|ي|ية)?|سعر|قيمة\s*(?:[إا]يجاري[ةه])?|بـ|مبلغ)\s*(?:شهري[اً]?|هو|هي)?\s*[:=]?\s*(\d+(?:[.,]\d+)?)(?:\s*(ألف|الف|k))?', caseSensitive: false);
-    final rm = rentRegex.firstMatch(text);
+    final rm = rentRegex.firstMatch(text) ??
+        RegExp(r'(?:rent|monthly|price|किराया|किराए|किराये|मासिक)\D{0,15}?(\d+(?:[.,]\d+)?)(?:\s*(k))?', caseSensitive: false)
+            .firstMatch(text);
     if (rm != null) {
       final val = double.tryParse(rm.group(1)?.replaceAll(',', '') ?? '') ?? 0;
       final isThousand = rm.group(2) != null;
@@ -914,21 +920,21 @@ Do not mix languages inside each field.
     };
 
     final furnishingAr = switch (draft.furnishingStatus) {
-      FurnishingStatus.fullyFurnished => 'الوحدة مفروشة بالكامل بأثاث ومعدات عصرية.',
+      FurnishingStatus.fullyFurnished => 'الوحدة مفروشة بالكامل.',
       FurnishingStatus.semiFurnished => 'الوحدة نصف مفروشة مع تجهيزات أساسية.',
-      FurnishingStatus.unfurnished => 'الوحدة غير مفروشة وجاهزة للانتقال الفوري.',
+      FurnishingStatus.unfurnished => 'الوحدة غير مفروشة.',
     };
 
     final furnishingEn = switch (draft.furnishingStatus) {
-      FurnishingStatus.fullyFurnished => 'The unit is fully furnished with premium contemporary furniture.',
+      FurnishingStatus.fullyFurnished => 'The unit is fully furnished.',
       FurnishingStatus.semiFurnished => 'The unit is semi-furnished with essential fittings.',
-      FurnishingStatus.unfurnished => 'The unit is unfurnished and ready for immediate handover.',
+      FurnishingStatus.unfurnished => 'The unit is unfurnished.',
     };
 
     final furnishingHi = switch (draft.furnishingStatus) {
-      FurnishingStatus.fullyFurnished => 'इकाई प्रीमियम फर्नीचर से पूरी तरह सुसज्जित है।',
+      FurnishingStatus.fullyFurnished => 'इकाई पूरी तरह सुसज्जित है।',
       FurnishingStatus.semiFurnished => 'इकाई आवश्यक फिटिंग के साथ अर्ध-सुसज्जित है।',
-      FurnishingStatus.unfurnished => 'इकाई बिना फर्नीचर के है और तत्काल रहने के लिए तैयार है।',
+      FurnishingStatus.unfurnished => 'इकाई बिना फर्नीचर के है।',
     };
 
     // Dynamic Amenities: strictly include ONLY what is explicitly selected by the user
@@ -980,54 +986,30 @@ Do not mix languages inside each field.
       if (draft.buildingName != null && draft.buildingName!.trim().isNotEmpty) draft.buildingName!.trim(),
     ].join(', ');
 
-    if (draft.countryCode == 'EG') {
-      return {
-        'ar': [
-          'فرصة سكنية استثنائية في أرقى مواقع ${locAr.isNotEmpty ? locAr : "المدينة"}.',
-          '$propTypeAr بمساحة ${draft.areaSqm} متر مربع، تضم ${draft.bedrooms} غرف نوم واسعة و${draft.bathrooms} حمامات مع تشطيب فاخر سوبر لوكس.',
-          furnishingAr,
-          if (arAmenitiesLine.isNotEmpty) arAmenitiesLine,
-          'القيمة الإيجارية الشهرية: ${draft.monthlyRent.toInt()} $currency شهرياً (${draft.isNegotiable ? "قابلة للتفاوض البسيط" : "سعر نهائي"}). للحجز والمعاينة الفورية يرجى التواصل عبر المنصة.',
-        ].join('\n'),
-        'en': [
-          'Exceptional residential opportunity in ${locEn.isNotEmpty ? locEn : "prime location"}.',
-          'This $propTypeEn spans ${draft.areaSqm} sqm, offering ${draft.bedrooms} spacious bedrooms and ${draft.bathrooms} modern bathrooms with premium finishes.',
-          furnishingEn,
-          if (enAmenitiesLine.isNotEmpty) enAmenitiesLine,
-          'Monthly Rent: ${draft.monthlyRent.toInt()} $currencyEn (${draft.isNegotiable ? "Negotiable" : "Fixed"}). Contact now to schedule an exclusive viewing.',
-        ].join('\n'),
-        'hi': [
-          '${locEn.isNotEmpty ? locEn : "प्रमुख स्थान"} में उत्कृष्ट आवासीय अवसर।',
-          '${draft.areaSqm} वर्ग मीटर का यह $propTypeHi ${draft.bedrooms} विशाल बेडरूम और ${draft.bathrooms} आधुनिक बाथरूम प्रदान करता है।',
-          furnishingHi,
-          if (hiAmenitiesLine.isNotEmpty) hiAmenitiesLine,
-          'मासिक किराया: ${draft.monthlyRent.toInt()} $currencyEn (${draft.isNegotiable ? "परक्राम्य" : "निश्चित"})। देखने के लिए अभी संपर्क करें।',
-        ].join('\n'),
-      };
-    } else {
-      return {
-        'ar': [
-          'عقار فاخر بإطلالة مميزة في أرقى أحياء ${locAr.isNotEmpty ? locAr : "الإمارة"}.',
-          'مساحة رحبة تبلغ ${draft.areaSqm} متر مربع تتضمن ${draft.bedrooms} غرف نوم رئيسية و${draft.bathrooms} حمامات بتشطيبات فندقية عالمية.',
-          furnishingAr,
-          if (arAmenitiesLine.isNotEmpty) arAmenitiesLine,
-          'القيمة الإيجارية: ${draft.monthlyRent.toInt()} $currency شهرياً. احجز موعد المعاينة الآن.',
-        ].join('\n'),
-        'en': [
-          'Stunning luxury residence in the heart of ${locEn.isNotEmpty ? locEn : "prime district"}.',
-          'Offering ${draft.areaSqm} sqm of premium living space with ${draft.bedrooms} master bedrooms and ${draft.bathrooms} designer bathrooms.',
-          furnishingEn,
-          if (enAmenitiesLine.isNotEmpty) enAmenitiesLine,
-          'Monthly Rent: ${draft.monthlyRent.toInt()} $currencyEn. Book your private viewing today.',
-        ].join('\n'),
-        'hi': [
-          '${locEn.isNotEmpty ? locEn : "प्रमुख जिले"} में शानदार लक्जरी निवास।',
-          '${draft.areaSqm} वर्ग मीटर का प्रीमियम स्थान, जिसमें ${draft.bedrooms} मास्टर बेडरूम और ${draft.bathrooms} डिजाइनर बाथरूम शामिल हैं।',
-          furnishingHi,
-          if (hiAmenitiesLine.isNotEmpty) hiAmenitiesLine,
-          'मासिक किराया: ${draft.monthlyRent.toInt()} $currencyEn। आज ही अपना दौरा बुक करें।',
-        ].join('\n'),
-      };
-    }
+    // TAQ-269: the offline suggestion states only what the owner entered: no "luxury", finishing
+    // grade, views or "prime location" claims the owner never made.
+    return {
+      'ar': [
+        '$propTypeAr للإيجار${locAr.isNotEmpty ? ' في $locAr' : ''}.',
+        'المساحة ${draft.areaSqm} متر مربع، ${draft.bedrooms} غرف نوم و${draft.bathrooms} حمامات.',
+        furnishingAr,
+        if (arAmenitiesLine.isNotEmpty) arAmenitiesLine,
+        'الإيجار الشهري: ${draft.monthlyRent.toInt()} $currency${draft.isNegotiable ? ' (قابل للتفاوض)' : ''}. للمعاينة تواصل عبر المنصة.',
+      ].join('\n'),
+      'en': [
+        '$propTypeEn for rent${locEn.isNotEmpty ? ' in $locEn' : ''}.',
+        '${draft.areaSqm} sqm, ${draft.bedrooms} bedrooms and ${draft.bathrooms} bathrooms.',
+        furnishingEn,
+        if (enAmenitiesLine.isNotEmpty) enAmenitiesLine,
+        'Monthly rent: ${draft.monthlyRent.toInt()} $currencyEn${draft.isNegotiable ? ' (negotiable)' : ''}. Contact through the platform to arrange a viewing.',
+      ].join('\n'),
+      'hi': [
+        '${locEn.isNotEmpty ? '$locEn में ' : ''}किराए के लिए $propTypeHi।',
+        '${draft.areaSqm} वर्ग मीटर, ${draft.bedrooms} बेडरूम और ${draft.bathrooms} बाथरूम।',
+        furnishingHi,
+        if (hiAmenitiesLine.isNotEmpty) hiAmenitiesLine,
+        'मासिक किराया: ${draft.monthlyRent.toInt()} $currencyEn${draft.isNegotiable ? ' (परक्राम्य)' : ''}। देखने के लिए प्लेटफ़ॉर्म से संपर्क करें।',
+      ].join('\n'),
+    };
   }
 }

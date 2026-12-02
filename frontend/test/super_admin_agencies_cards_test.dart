@@ -33,12 +33,13 @@ void main() {
     );
   }
 
+  // TAQ-250: these cards are the sample agencies, which only demo builds (DEMO_DATA=true) show.
   group('Super Admin Agencies & Subscribers 8-Cards Architecture Tests', () {
     testWidgets('Renders all 4 Top Metric Cards with unified M3 tokens and values', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Verify the 4 Top Metric Cards
@@ -52,7 +53,9 @@ void main() {
       expect(find.text('100%'), findsWidgets);
 
       expect(find.text('99.4%'), findsOneWidget); // Compliance rate metric
-      expect(find.text('ISO 27001'), findsOneWidget);
+      // TAQ-275: no ISO claim; the card is labelled as sample data.
+      expect(find.text('ISO 27001'), findsNothing);
+      expect(find.byKey(const ValueKey('superAdminAgenciesSampleNotice')), findsOneWidget);
 
       // Verify TashilConnectedButtonGroup component
       expect(find.byType(TashilConnectedButtonGroup<String>), findsOneWidget);
@@ -71,7 +74,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap Egypt Connected Button Segment
@@ -103,7 +106,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap "إضافة وكالة جديدة"
@@ -135,7 +138,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap first "عرض السجل والتحقق"
@@ -146,7 +149,8 @@ void main() {
       // Verify registry dialog content
       expect(find.text('الجهة الرقابية المشرفة'), findsOneWidget);
       expect(find.text('مستوى الامتثال والرقابة'), findsOneWidget);
-      expect(find.text('ISO 27001 / AML Tier 1'), findsOneWidget);
+      expect(find.text('ISO 27001 / AML Tier 1'), findsNothing);
+      expect(find.text('شهادات الامتثال: غير معتمدة بعد'), findsOneWidget);
 
       // Close dialog
       final closeBtn = find.text('إغلاق');
@@ -159,7 +163,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1)));
+      await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 1, demoAgencies: true)));
       await tester.pumpAndSettle();
 
       // Tap first shield icon button

@@ -79,7 +79,7 @@ void main() {
   });
 
   group('Top 4 Real Estate Portals & Gemini Grounding Tests', () {
-    test('GeminiAiService fallback generates 4 comps representing top 4 portals in Egypt', () async {
+    test('TAQ-259: offline valuation fallback in Egypt is indicative, with no invented comps', () async {
       final service = GeminiAiService();
       final valuation = await service.estimateRentalValue(
         countryCode: 'EG',
@@ -94,24 +94,18 @@ void main() {
         langCode: 'ar',
       );
 
-      expect(valuation.isGrounded, isTrue);
+      // TAQ-259: the offline estimate is labelled indicative: no comps, sources or accuracy claim.
+      expect(valuation.isGrounded, isFalse);
       expect(valuation.verifiedAddress, contains('الجمرك'));
-      expect(valuation.groundingSources.length, equals(4));
-      expect(valuation.groundingSources, contains('عقار ماب (Aqarmap)'));
-      expect(valuation.groundingSources, contains('بروبرتي فايندر (Property Finder)'));
-      expect(valuation.groundingSources, contains('دوبيزل (Dubizzle)'));
-      expect(valuation.groundingSources, contains('بيوت (Bayut)'));
-
-      // 4 distinct comparable units
-      expect(valuation.comparableUnits.length, equals(4));
-      for (final comp in valuation.comparableUnits) {
-        expect(comp.isVerified, isTrue);
-        expect(comp.sourceUrl, isNotNull);
-        expect(comp.sourceUrl, contains('google.com/search'));
-      }
+      expect(valuation.groundingSources, isEmpty);
+      expect(valuation.comparableUnits, isEmpty);
+      expect(valuation.confidenceScore, 0);
+      expect(valuation.marketAnalysis, isNot(contains('92')));
+      expect(valuation.marketAnalysis, contains('تقدير تقريبي دون اتصال'));
+      expect(valuation.estimatedRent, greaterThan(0));
     });
 
-    test('GeminiAiService fallback generates 4 comps representing top 4 portals in UAE', () async {
+    test('TAQ-259: offline valuation fallback in UAE is indicative, with no invented comps', () async {
       final service = GeminiAiService();
       final valuation = await service.estimateRentalValue(
         countryCode: 'AE',
@@ -126,12 +120,10 @@ void main() {
         langCode: 'en',
       );
 
-      expect(valuation.isGrounded, isTrue);
-      expect(valuation.groundingSources.length, equals(4));
-      expect(valuation.groundingSources, contains('Bayut'));
-      expect(valuation.groundingSources, contains('Property Finder'));
-      expect(valuation.groundingSources, contains('Dubizzle'));
-      expect(valuation.comparableUnits.length, equals(4));
+      expect(valuation.isGrounded, isFalse);
+      expect(valuation.groundingSources, isEmpty);
+      expect(valuation.comparableUnits, isEmpty);
+      expect(valuation.marketAnalysis, contains('Rough offline estimate'));
     });
   });
 
@@ -197,15 +189,14 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
 
-      // Check for verified address badge
-      expect(find.text('العنوان المدقق والمطابق جغرافياً'), findsOneWidget);
+      // TAQ-259: the address card says it is the address as entered, not a verified one.
+      expect(find.text('العنوان كما أُدخل'), findsOneWidget);
+      expect(find.text('العنوان المدقق والمطابق جغرافياً'), findsNothing);
       expect(find.text('خرائط Google والأحياء'), findsOneWidget);
 
-      // Check for 4 portal sources
-      expect(find.text('عقار ماب (Aqarmap)'), findsWidgets);
-      expect(find.text('بروبرتي فايندر (Property Finder)'), findsWidgets);
-      expect(find.text('دوبيزل (Dubizzle)'), findsWidgets);
-      expect(find.text('بيوت (Bayut)'), findsWidgets);
+      // TAQ-259: an offline estimate shows the indicative notice and claims no portal comps.
+      expect(find.byKey(const ValueKey('valuationIndicativeNotice')), findsOneWidget);
+      expect(find.text(AppLocalizations(const Locale('ar')).tr('googleSearchGroundingTitle')), findsNothing);
     });
   });
 }

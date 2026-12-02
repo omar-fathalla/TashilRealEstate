@@ -1,27 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
 import 'package:tashil_real_estate/core/design_system/chips/tashil_chips.dart';
+import 'package:tashil_real_estate/core/design_system/dialogs/tashil_dialogs.dart';
 import 'package:tashil_real_estate/core/design_system/empty_state/tashil_empty_state.dart';
 import 'package:tashil_real_estate/core/design_system/loading/tashil_loading.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
+import 'package:tashil_real_estate/core/widgets/app_settings_dialog.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
+import 'package:tashil_real_estate/features/admin/admin_operations.dart';
+import 'package:tashil_real_estate/features/admin/admin_operations_firebase.dart';
+import 'package:tashil_real_estate/features/admin/admin_operations_views.dart';
 import 'package:tashil_real_estate/features/auth/widgets/second_factor_dialogs.dart';
 
-enum _AdminView { listings, users, agencies }
+enum _AdminView { listings, users, agencies, maintenance, contracts }
 
-/// Workspace for the platform Admin role (`/admin`): moderate listings, and read users and
-/// agencies. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
-/// settings or lease data. The server enforces the same limits (firestore.rules,
+/// Workspace for the platform Admin role (`/admin`): moderate listings, read users and agencies,
+/// and (TAQ-320/345) follow maintenance requests and read contracts. It is deliberately smaller than the SuperAdmin dashboard: no roles, payments,
+/// platform settings or lease data (TAQ-365: the personal Settings dialog is there). The server enforces the same limits (firestore.rules,
 /// `listUsersForAdmin`), so hiding a control here is never the only protection.
 class AdminDashboard extends StatefulWidget {
-  const AdminDashboard({super.key, this.dataSource, this.onSignOut});
+  const AdminDashboard({super.key, this.dataSource, this.operations, this.onSignOut, this.initialView});
 
   final AdminDataSource? dataSource;
+
+  /// TAQ-320: maintenance and contracts. Null with a test [dataSource] means no such tabs, unless
+  /// that data source implements [AdminOperationsSource] itself; the real app uses Firestore.
+  final AdminOperationsSource? operations;
+
+  /// `users` or `agencies` opens that view first (TAQ-275: SuperAdmin's "users & roles" link).
+  final String? initialView;
   final Future<void> Function()? onSignOut;
 
   @override
@@ -38,10 +51,29 @@ class _AdminDashboardState extends State<AdminDashboard> {
   bool _usersFailed = false;
   final Set<String> _busy = {};
   bool _canVerifyAgencies = false;
+  bool _canReadContracts = false;
+
+  late final AdminOperationsSource? _ops = widget.operations ??
+      (widget.dataSource is AdminOperationsSource
+          ? widget.dataSource as AdminOperationsSource
+          : (widget.dataSource == null ? FirebaseAdminOperationsSource() : null));
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialView == 'users') {
+      _view = _AdminView.users;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadUsers();
+      });
+    } else if (widget.initialView == 'agencies') {
+      _view = _AdminView.agencies;
+    } else if (widget.initialView == 'maintenance' && _ops != null) {
+      _view = _AdminView.maintenance;
+    }
+    _ops?.canReadContracts().then((value) {
+      if (mounted && value) setState(() => _canReadContracts = true);
+    }).catchError((Object _) {});
     _data.canVerifyAgencies().then((value) {
       if (mounted && value) setState(() => _canVerifyAgencies = true);
     }).catchError((Object _) {});
@@ -61,6 +93,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Future<void> _signOut() async {
+    if (!await confirmLogout(context)) return;
     await (widget.onSignOut ?? FirebaseAuthService().signOut)();
     if (mounted) context.go('/login');
   }
@@ -87,6 +120,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
               ],
             ),
             actions: [
+              // TAQ-365: language, country, theme and the legal pages. SuperAdmin-only tools stay
+              // hidden there (DeveloperToolsAccess), and staff cannot delete their account.
+              TashilIconButton.tonal(
+                key: const ValueKey('adminSettingsButton'),
+                icon: Icons.settings_outlined,
+                size: 38,
+                iconSize: 20,
+                tooltip: loc.tr('settings'),
+                onPressed: () => AppSettingsDialog.show(context),
+              ),
+              const SizedBox(width: 8),
               // TAQ-185: platform Admin can add an authenticator app as a second factor.
               TashilIconButton.tonal(
                 icon: Icons.verified_user_outlined,
@@ -114,8 +158,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TashilConnectedButtonGroup<_AdminView>(
-                      isFullWidth: true,
+                    _tabs(
+                      (narrow) => TashilConnectedButtonGroup<_AdminView>(
+                      isFullWidth: !narrow,
                       selectedValue: _view,
                       onSelectionChanged: (value) {
                         setState(() => _view = value);
@@ -137,9 +182,22 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           label: loc.tr('adminTabAgencies'),
                           icon: Icons.business_rounded,
                         ),
+                        if (_ops != null)
+                          TashilConnectedButtonSegment(
+                            value: _AdminView.maintenance,
+                            label: loc.tr('adminTabMaintenance'),
+                            icon: Icons.build_circle_outlined,
+                          ),
+                        if (_ops != null && _canReadContracts)
+                          TashilConnectedButtonSegment(
+                            value: _AdminView.contracts,
+                            label: loc.tr('adminTabContracts'),
+                            icon: Icons.description_outlined,
+                          ),
                       ],
                     ),
-                    if (_view != _AdminView.listings) ...[
+                    ),
+                    if (_view == _AdminView.users || _view == _AdminView.agencies || _view == _AdminView.contracts) ...[
                       const SizedBox(height: 8),
                       Text(
                         loc.tr('adminReadOnlyNote'),
@@ -159,6 +217,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
+  /// TAQ-320: on a phone the tabs keep their full labels and scroll sideways instead of truncating.
+  Widget _tabs(Widget Function(bool narrow) group) => LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 600;
+          return narrow
+              ? SingleChildScrollView(key: const Key('admin-tabs-scroll'), scrollDirection: Axis.horizontal, child: group(true))
+              : group(false);
+        },
+      );
+
   Widget _body(AppLocalizations loc, String lang) {
     switch (_view) {
       case _AdminView.listings:
@@ -167,6 +235,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
         return _usersList(loc);
       case _AdminView.agencies:
         return _agencies(loc, lang);
+      case _AdminView.maintenance:
+        final ops = _ops;
+        return ops == null ? _listings(loc, lang) : AdminMaintenancePanel(source: ops);
+      case _AdminView.contracts:
+        final ops = _ops;
+        return ops == null || !_canReadContracts ? _listings(loc, lang) : AdminContractsPanel(source: ops, langCode: lang);
     }
   }
 
@@ -193,6 +267,29 @@ class _AdminDashboardState extends State<AdminDashboard> {
         );
       },
     );
+  }
+
+  /// TAQ-274: hiding takes a live listing off the marketplace, so it needs a confirm and a reason.
+  Future<void> _confirmHide(AdminListing item, AppLocalizations loc) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => AdminHideReasonDialog(title: item.title),
+    );
+    if (reason == null || !mounted) return;
+    await _run(item.id, () => _data.hide(item, reason: reason), loc);
+  }
+
+  Future<void> _confirmRestore(AdminListing item, AppLocalizations loc) async {
+    final ok = await TashilAlertDialog.showConfirmation(
+      context: context,
+      title: loc.tr('adminRestoreConfirmTitle'),
+      message: loc.tr('adminRestoreConfirmBody').replaceAll('{title}', item.title),
+      confirmLabel: loc.tr('adminRestore'),
+      cancelLabel: loc.tr('cancel'),
+      icon: Icons.visibility_outlined,
+    );
+    if (!ok || !mounted) return;
+    await _run(item.id, () => _data.restore(item), loc);
   }
 
   Widget _listingCard(AdminListing item, AppLocalizations loc, String lang) {
@@ -247,14 +344,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   key: Key('admin-restore-${item.id}'),
                   label: loc.tr('adminRestore'),
                   icon: Icons.visibility_outlined,
-                  onPressed: busy || !item.canRestore ? null : () => _run(item.id, () => _data.restore(item), loc),
+                  onPressed: busy || !item.canRestore ? null : () => _confirmRestore(item, loc),
                 )
               else
                 TashilButton.outlined(
                   key: Key('admin-hide-${item.id}'),
                   label: loc.tr('adminHide'),
                   icon: Icons.visibility_off_outlined,
-                  onPressed: busy ? null : () => _run(item.id, () => _data.hide(item), loc),
+                  onPressed: busy ? null : () => _confirmHide(item, loc),
                 ),
             ],
           ),
@@ -462,5 +559,73 @@ class _AdminDashboardState extends State<AdminDashboard> {
       default:
         return role;
     }
+  }
+}
+
+
+/// Confirm + required reason before an admin hides a listing (TAQ-274). Pops the trimmed reason,
+/// or null when cancelled.
+class AdminHideReasonDialog extends StatefulWidget {
+  final String title;
+  const AdminHideReasonDialog({super.key, required this.title});
+
+  @override
+  State<AdminHideReasonDialog> createState() => _AdminHideReasonDialogState();
+}
+
+class _AdminHideReasonDialogState extends State<AdminHideReasonDialog> {
+  final _reason = TextEditingController();
+  bool _showError = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _reason.text.trim();
+    if (text.isEmpty) {
+      setState(() => _showError = true);
+      return;
+    }
+    Navigator.of(context).pop(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    return AlertDialog(
+      icon: const Icon(Icons.visibility_off_outlined),
+      title: Text(loc.tr('adminHideConfirmTitle')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(loc.tr('adminHideConfirmBody').replaceAll('{title}', widget.title)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('admin-hide-reason'),
+            controller: _reason,
+            maxLength: 300,
+            maxLines: 3,
+            minLines: 1,
+            autofocus: true,
+            onChanged: (_) {
+              if (_showError) setState(() => _showError = false);
+            },
+            decoration: InputDecoration(
+              labelText: loc.tr('adminHideReason'),
+              errorText: _showError ? loc.tr('adminHideReasonRequired') : null,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(loc.tr('cancel'))),
+        FilledButton(key: const Key('admin-hide-confirm'), onPressed: _submit, child: Text(loc.tr('adminHide'))),
+      ],
+    );
   }
 }

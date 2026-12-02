@@ -21,64 +21,8 @@ enum AiServiceType {
   virtualStaging,
 }
 
-/// Token consumption & computational footprint rating
-enum TokenConsumptionLevel {
-  /// Highly optimized, sub-cent pricing, ultra-low token footprint
-  ultraLow,
-
-  /// Standard balanced token usage for creative generation and analysis
-  balanced,
-
-  /// High reasoning, extensive multi-step token generation, deeper inference
-  high,
-}
-
-/// Definition of an AI model option available for switching
-class AiModelOption {
-  final String id;
-  final String name;
-  final String generationBadge;
-  final String provider;
-  final TokenConsumptionLevel tokenLevel;
-  final int typicalTokensPerCall;
-  final double inputCostPerMillion;
-  final double outputCostPerMillion;
-  final double averageLatencySeconds;
-  final String contextWindow;
-  final String badgeText;
-  final String descriptionAr;
-  final String descriptionEn;
-  final String descriptionHi;
-  final bool isRecommended;
-
-  const AiModelOption({
-    required this.id,
-    required this.name,
-    required this.generationBadge,
-    required this.provider,
-    required this.tokenLevel,
-    required this.typicalTokensPerCall,
-    required this.inputCostPerMillion,
-    required this.outputCostPerMillion,
-    required this.averageLatencySeconds,
-    required this.contextWindow,
-    required this.badgeText,
-    required this.descriptionAr,
-    required this.descriptionEn,
-    required this.descriptionHi,
-    this.isRecommended = false,
-  });
-
-  /// Approximate total cost for 1,000 standard requests
-  double get costPerThousandCalls {
-    final inputShare = typicalTokensPerCall * 0.4;
-    final outputShare = typicalTokensPerCall * 0.6;
-    final cost = ((inputShare * inputCostPerMillion) + (outputShare * outputCostPerMillion)) / 1000000.0;
-    return cost * 1000.0;
-  }
-}
-
-/// A specific AI service card definition containing its top 3 latest switchable models
+/// One AI service card in the read-only AI services hub (TAQ-326: no model catalog; the
+/// server picks the model).
 class AiServiceCategory {
   final AiServiceType serviceType;
   final String titleAr;
@@ -92,7 +36,6 @@ class AiServiceCategory {
   final String locationInAppEn;
   final String locationInAppHi;
   final String featureBadge;
-  final List<AiModelOption> top3Models;
 
   const AiServiceCategory({
     required this.serviceType,
@@ -107,6 +50,5 @@ class AiServiceCategory {
     required this.locationInAppEn,
     required this.locationInAppHi,
     required this.featureBadge,
-    required this.top3Models,
   });
 }

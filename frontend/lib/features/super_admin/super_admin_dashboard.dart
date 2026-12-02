@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:tashil_real_estate/features/agency_mandates/widgets/agency_application_widgets.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -29,6 +33,10 @@ import 'package:tashil_real_estate/features/investor_dashboard/views/investor_da
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/views/ai_engine_hub_view.dart';
 import 'package:tashil_real_estate/core/design_system/firebase_hub/firebase_enterprise_hub_dialog.dart';
+import 'package:tashil_real_estate/core/config/demo_data.dart';
+import 'package:tashil_real_estate/features/super_admin/widgets/sample_data_notice.dart';
+import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
+import 'package:tashil_real_estate/features/super_admin/widgets/super_admin_agencies_panel.dart';
 
 class SuperAdminDashboard extends StatefulWidget {
   final int initialIndex;
@@ -37,7 +45,25 @@ class SuperAdminDashboard extends StatefulWidget {
   /// dashboard reads the platform scope, which the rules allow to a SuperAdmin only.
   final PortfolioController? portfolio;
 
-  const SuperAdminDashboard({super.key, this.initialIndex = 0, this.portfolio});
+  /// The real `Agencies` collection for the agencies tab (TAQ-250). Tests pass a fake; by default
+  /// the tab reads Firestore.
+  final AdminDataSource? agencyData;
+
+  /// Shows the built-in sample agencies instead of real data. Only demo builds
+  /// (`--dart-define=DEMO_DATA=true`) do this by default.
+  final bool demoAgencies;
+
+  /// The Material 3 component showcase is a developer tool (TAQ-275): debug and demo builds only.
+  final bool showDesignSystem;
+
+  const SuperAdminDashboard({
+    super.key,
+    this.initialIndex = 0,
+    this.portfolio,
+    this.agencyData,
+    this.demoAgencies = DemoData.enabled,
+    this.showDesignSystem = kDebugMode || DemoData.enabled,
+  });
 
   @override
   State<SuperAdminDashboard> createState() => _SuperAdminDashboardState();
@@ -51,11 +77,26 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
 
   late final PortfolioController _portfolio;
 
+  // TAQ-250: outside demo builds the agencies badge (rail and drawer) counts the real `Agencies`
+  // documents. One subscription to [AdminDataSource.watchAgencies] (same query and 200 limit the
+  // panel shows) feeds both the badge and [SuperAdminAgenciesPanel], so they cannot disagree.
+  AdminDataSource? _agencyData;
+  StreamSubscription<List<AdminAgencyRow>>? _agencySub;
+  final StreamController<List<AdminAgencyRow>> _agencyEvents = StreamController<List<AdminAgencyRow>>.broadcast();
+  String? _agencyLang;
+  List<AdminAgencyRow>? _agencyRows;
+  Object? _agencyError;
+
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex;
-    _initSampleAgencies();
+    // TAQ-250: the sample agencies (and their made-up 48 / 1,420 counts) are demo-build only.
+    if (widget.demoAgencies) {
+      _initSampleAgencies();
+    } else {
+      _agencies = [];
+    }
     _portfolio = widget.portfolio ?? PortfolioController(platform: true, includeRequests: false);
     _portfolio.start();
   }
@@ -63,7 +104,63 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   @override
   void dispose() {
     if (widget.portfolio == null) _portfolio.dispose();
+    _agencySub?.cancel();
+    _agencyEvents.close();
     super.dispose();
+  }
+
+  /// Starts (or, after a language change, restarts) the one agencies subscription. Demo builds keep
+  /// the sample list and never read Firestore here.
+  void _watchAgencies(String lang) {
+    if (widget.demoAgencies || _agencyLang == lang) return;
+    _agencyLang = lang;
+    _agencySub?.cancel();
+    _agencyRows = null;
+    _agencyError = null;
+    _agencyData ??= widget.agencyData ?? FirebaseAdminDataSource();
+    Stream<List<AdminAgencyRow>> stream;
+    try {
+      stream = _agencyData!.watchAgencies(lang);
+    } catch (e) {
+      // No Firebase app (or no access): no badge, and the panel shows its error state.
+      stream = Stream<List<AdminAgencyRow>>.error(e);
+    }
+    _agencySub = stream.listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _agencyRows = rows;
+          _agencyError = null;
+        });
+        _agencyEvents.add(rows);
+      },
+      onError: (Object e, StackTrace st) {
+        if (!mounted) return;
+        setState(() {
+          _agencyRows = null;
+          _agencyError = e;
+        });
+        _agencyEvents.addError(e, st);
+      },
+    );
+  }
+
+  /// The panel's view of the shared subscription: the latest list (or error) first, then updates.
+  Stream<List<AdminAgencyRow>> _sharedAgencies(String lang) async* {
+    _watchAgencies(lang);
+    final error = _agencyError;
+    if (error != null) throw error;
+    final rows = _agencyRows;
+    if (rows != null) yield rows;
+    yield* _agencyEvents.stream;
+  }
+
+  /// Agencies badge for the rail and the drawer. Demo builds keep the sample 48. Otherwise the real
+  /// count, and no badge (null) while the list is loading or failed to load.
+  String? get _agenciesBadge {
+    if (widget.demoAgencies) return '48';
+    final rows = _agencyRows;
+    return rows == null ? null : '${rows.length}';
   }
 
   void _initSampleAgencies() {
@@ -172,6 +269,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           valueListenable: CountryController.currentCountry,
           builder: (context, countryCode, _) {
             final loc = AppLocalizations.of(context);
+            _watchAgencies(Localizations.localeOf(context).languageCode);
 
             return ResponsiveLayout(
               mobileBody: _buildMobileLayout(context, loc),
@@ -202,6 +300,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
       ),
     );
   }
+
+  void _openUsers() => context.push('/admin?view=users');
 
   List<Widget> _getViews(AppLocalizations loc, bool isMobile, ColorScheme colorScheme) => [
     FinancialKpiDashboardView(role: FinancialPortalRole.superAdmin, portfolio: _portfolio),
@@ -307,7 +407,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
               ),
               const SizedBox(width: 8),
               TashilIconButton.tonal(
-                icon: Icons.tune_rounded,
+                icon: Icons.settings_rounded,
                 size: 38,
                 iconSize: 20,
                 tooltip: loc.tr('settings'),
@@ -328,6 +428,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                 iconSize: 20,
                 tooltip: loc.tr('logout'),
                 onPressed: () async {
+                  if (!await confirmLogout(context)) return;
                   await FirebaseAuthService().signOut();
                   if (context.mounted) context.go('/login');
                 },
@@ -372,7 +473,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           icon: Icons.business_outlined,
           selectedIcon: Icons.business_rounded,
           label: loc.tr('agenciesCompact'),
-          badgeCount: '48',
+          badgeCount: _agenciesBadge,
           isSelected: _selectedIndex == 1,
           isExpanded: isExpanded,
           onTap: () => setState(() => _selectedIndex = 1),
@@ -385,14 +486,25 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           isExpanded: isExpanded,
           onTap: () => setState(() => _selectedIndex = 2),
         ),
+        // TAQ-275: read-only users & roles (the Admin workspace's users view, which SuperAdmin may open).
         TashilRailDestination(
-          icon: Icons.palette_outlined,
-          selectedIcon: Icons.palette_rounded,
-          label: loc.tr('standardsCompact'),
-          isSelected: _selectedIndex == 3,
+          key: const ValueKey('superAdminUsersLink'),
+          icon: Icons.manage_accounts_outlined,
+          selectedIcon: Icons.manage_accounts_rounded,
+          label: loc.tr('superAdminUsersRoles'),
+          isSelected: false,
           isExpanded: isExpanded,
-          onTap: () => setState(() => _selectedIndex = 3),
+          onTap: _openUsers,
         ),
+        if (widget.showDesignSystem)
+          TashilRailDestination(
+            icon: Icons.palette_outlined,
+            selectedIcon: Icons.palette_rounded,
+            label: loc.tr('standardsCompact'),
+            isSelected: _selectedIndex == 3,
+            isExpanded: isExpanded,
+            onTap: () => setState(() => _selectedIndex = 3),
+          ),
         TashilRailDestination(
           icon: Icons.payments_outlined,
           selectedIcon: Icons.payments_rounded,
@@ -450,8 +562,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           onTap: () => AiImageModeratorDialog.show(context),
         ),
         TashilRailDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           isExpanded: isExpanded,
@@ -599,34 +711,48 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
+                        // TAQ-275: the agencies count is the real one (the sample 48 only in demo builds).
                         _buildProfileStat(
                           label: loc.tr('activeAgenciesWord'),
-                          value: '48',
+                          value: _agenciesBadge ?? '—',
                           colorScheme: colorScheme,
                         ),
-                        Container(
-                          width: 1,
-                          height: 24,
-                          color: colorScheme.outlineVariant.withAlpha(100),
-                        ),
-                        _buildProfileStat(
-                          label: loc.tr('verifiedUnitsWord'),
-                          value: '1,420',
-                          colorScheme: colorScheme,
-                        ),
-                        Container(
-                          width: 1,
-                          height: 24,
-                          color: colorScheme.outlineVariant.withAlpha(100),
-                        ),
-                        _buildProfileStat(
-                          label: loc.tr('escrowCompact'),
-                          value: '100%',
-                          colorScheme: colorScheme,
-                        ),
+                        // The unit and escrow figures have no real source yet: demo builds only.
+                        if (widget.demoAgencies) ...[
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: colorScheme.outlineVariant.withAlpha(100),
+                          ),
+                          _buildProfileStat(
+                            label: loc.tr('verifiedUnitsWord'),
+                            value: '1,420',
+                            colorScheme: colorScheme,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: colorScheme.outlineVariant.withAlpha(100),
+                          ),
+                          _buildProfileStat(
+                            label: loc.tr('escrowCompact'),
+                            value: '100%',
+                            colorScheme: colorScheme,
+                          ),
+                        ],
                       ],
                     ),
                   ),
+                  if (widget.demoAgencies)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(top: 6),
+                      child: Text(
+                        loc.tr('sampleDataShortLabel'),
+                        key: const ValueKey('superAdminProfileSampleLabel'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                      ),
+                    ),
                   const SizedBox(height: 12),
 
                   const TashilDivider.middleInset(),
@@ -636,7 +762,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                   ListTile(
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: Icon(Icons.tune_rounded, size: 20, color: colorScheme.primary),
+                    leading: Icon(Icons.settings_rounded, size: 20, color: colorScheme.primary),
                     title: Text(
                       loc.tr('settings'),
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
@@ -676,6 +802,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                       variant: TashilButtonVariant.outlined,
                       onPressed: () async {
                         Navigator.of(dialogCtx).pop();
+                        if (!context.mounted || !await confirmLogout(context)) return;
                         await FirebaseAuthService().signOut();
                         if (context.mounted) context.go('/login');
                       },
@@ -772,7 +899,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           ),
           const SizedBox(width: 4),
           TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             size: 38,
             iconSize: 20,
             tooltip: loc.tr('settings'),
@@ -794,8 +921,13 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
       endDrawer: _buildMobileDrawer(context, loc, colorScheme),
       body: views[_selectedIndex],
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex < 4 ? _selectedIndex : 0,
+        selectedIndex: _selectedIndex < (widget.showDesignSystem ? 4 : 3) ? _selectedIndex : 0,
         onDestinationSelected: (index) {
+          // TAQ-275: without the dev-only showcase the fourth slot opens users & roles.
+          if (index == 3 && !widget.showDesignSystem) {
+            _openUsers();
+            return;
+          }
           setState(() {
             _selectedIndex = index;
           });
@@ -816,11 +948,19 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
             selectedIcon: const Icon(Icons.verified_user_rounded),
             label: loc.tr('escrowCompact'),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.palette_outlined),
-            selectedIcon: const Icon(Icons.palette_rounded),
-            label: loc.tr('m3Compact'),
-          ),
+          if (widget.showDesignSystem)
+            NavigationDestination(
+              icon: const Icon(Icons.palette_outlined),
+              selectedIcon: const Icon(Icons.palette_rounded),
+              label: loc.tr('m3Compact'),
+            )
+          else
+            NavigationDestination(
+              key: const ValueKey('superAdminUsersTab'),
+              icon: const Icon(Icons.manage_accounts_outlined),
+              selectedIcon: const Icon(Icons.manage_accounts_rounded),
+              label: loc.tr('adminTabUsers'),
+            ),
         ],
       ),
     );
@@ -895,7 +1035,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           icon: Icons.business_outlined,
           selectedIcon: Icons.business_rounded,
           label: loc.tr('agenciesCompact'),
-          badgeCount: '48',
+          badgeCount: _agenciesBadge,
           isSelected: _selectedIndex == 1,
           onTap: () {
             Navigator.pop(context);
@@ -913,15 +1053,27 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           },
         ),
         TashilDrawerDestination(
-          icon: Icons.palette_outlined,
-          selectedIcon: Icons.palette_rounded,
-          label: loc.tr('standardsCompact'),
-          isSelected: _selectedIndex == 3,
+          key: const ValueKey('superAdminUsersDrawerLink'),
+          icon: Icons.manage_accounts_outlined,
+          selectedIcon: Icons.manage_accounts_rounded,
+          label: loc.tr('superAdminUsersRoles'),
+          isSelected: false,
           onTap: () {
             Navigator.pop(context);
-            setState(() => _selectedIndex = 3);
+            _openUsers();
           },
         ),
+        if (widget.showDesignSystem)
+          TashilDrawerDestination(
+            icon: Icons.palette_outlined,
+            selectedIcon: Icons.palette_rounded,
+            label: loc.tr('standardsCompact'),
+            isSelected: _selectedIndex == 3,
+            onTap: () {
+              Navigator.pop(context);
+              setState(() => _selectedIndex = 3);
+            },
+          ),
         TashilDrawerDestination(
           icon: Icons.payments_outlined,
           selectedIcon: Icons.payments_rounded,
@@ -988,8 +1140,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           title: loc.tr('settings'),
         ),
         TashilDrawerDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           trailing: Icon(
@@ -1025,6 +1177,20 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   // VIEW 1: إدارة الوكالات والمشتركين (Agencies & Subscribers Management)
   // =========================================================================
   Widget _buildAgenciesAndTenantsView(AppLocalizations loc, bool isMobile, ColorScheme colorScheme) {
+    if (!widget.demoAgencies) {
+      // TAQ-275: release builds show the real agencies, so the note names the source instead of
+      // calling them sample data.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(isMobile ? 16 : 28, isMobile ? 12 : 20, isMobile ? 16 : 28, 0),
+            child: const SampleDataNotice(key: ValueKey('superAdminAgenciesSourceNote'), messageKey: 'superAdminAgenciesSourceNote'),
+          ),
+          Expanded(child: SuperAdminAgenciesPanel(data: _agencyData, agencies: _sharedAgencies, isMobile: isMobile)),
+        ],
+      );
+    }
     final filteredAgencies = _selectedCountryFilter == 'ALL'
         ? _agencies
         : _agencies.where((a) => a['country'] == _selectedCountryFilter).toList();
@@ -1070,6 +1236,10 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           ),
           const SizedBox(height: 20),
 
+          // TAQ-275: the demo agencies and their counts (48, 1,420...) are sample data.
+          const SampleDataNotice(key: ValueKey('superAdminAgenciesSampleNotice'), messageKey: 'superAdminAgenciesSampleNotice'),
+          const SizedBox(height: 16),
+
           // Agency registration requests waiting for review (TAQ-149).
           const AgencyApplicationsReviewPanel(),
 
@@ -1112,7 +1282,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                   _buildAgencyMetricCard(
                     title: '99.4%',
                     subtitle: loc.tr('complianceRate'),
-                    badgeText: 'ISO 27001',
+                    badgeText: loc.tr('demoDataLabel'),
                     badgeColor: Colors.teal,
                     icon: Icons.verified_user_rounded,
                     colorScheme: colorScheme,
@@ -1795,7 +1965,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                       _buildRegistryRow(
                         icon: Icons.verified_rounded,
                         label: loc.tr('auditComplianceLevel'),
-                        value: 'ISO 27001 / AML Tier 1',
+                        value: loc.tr('complianceNotCertified'),
                         colorScheme: colorScheme,
                       ),
                       const Divider(height: 16),
@@ -2341,35 +2511,31 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     final auditLogs = [
       {
         'action': 'إيداع دفعة إيجار في حساب الضمان',
-        'actor': 'نظام الدفع الإلكتروني (CBE)',
+        'actor': 'نظام الدفع الإلكتروني',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 45000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ 12 دقيقة',
+        'time': loc.tr('illustrativeExample'),
         'status': 'مؤمن ومشفر',
-        'signature': 'SHA256:7f8a9b...',
       },
       {
         'action': 'صرف مستحقات المالك بعد مصادقة العقد',
         'actor': 'إدارة المنصة المركزية',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 120000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ 45 دقيقة',
+        'time': loc.tr('illustrativeExample'),
         'status': 'تم التحويل',
-        'signature': 'SHA256:3c2e1f...',
       },
       {
         'action': 'تدقيق وتسوية إلكترونية آلية يومية',
         'actor': 'مراقب التدقيق الذكي',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 58450000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ ساعتين',
-        'status': 'مطابقة 100%',
-        'signature': 'SHA256:0d9e8c...',
+        'time': loc.tr('illustrativeExample'),
+        'status': 'تمت المطابقة',
       },
       {
         'action': 'تأمين الوديعة التأمينية لوحدة سكنية',
         'actor': 'محفظة المستأجر الذكية',
         'amount': CurrencyFormatter.formatPriceWithCurrency(amount: 15000, currencyCode: currency, langCode: langCode),
-        'time': 'منذ 3 ساعات',
+        'time': loc.tr('illustrativeExample'),
         'status': 'محتجز بالضمان',
-        'signature': 'SHA256:4a5b6c...',
       },
     ];
 
@@ -2402,6 +2568,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                   ],
                 ),
               ),
+              // TAQ-275: the "certified" export only fakes a success; demo builds only.
+              if (widget.demoAgencies)
               TashilButton(
                 label: loc.tr('exportOfficialAuditStatementBtn'),
                 icon: Icons.file_download_rounded,
@@ -2416,7 +2584,10 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          // TAQ-275: no real escrow exists yet, so every figure here is labelled as sample data.
+          const SampleDataNotice(key: ValueKey('superAdminEscrowSampleNotice'), messageKey: 'superAdminEscrowSampleNotice'),
+          const SizedBox(height: 16),
 
           // 2. 3 Escrow Hero Metric Cards
           LayoutBuilder(
@@ -2454,9 +2625,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                                   color: Colors.green.withAlpha(25),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Text(
-                                  'CBE / CBUAE',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.green),
+                                child: Text(
+                                  loc.tr('demoDataLabel'),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.green),
                                 ),
                               ),
                             ],
@@ -2502,9 +2673,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                                   color: colorScheme.primary.withAlpha(25),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Text(
-                                  '100% Secured',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  loc.tr('demoDataLabel'),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -2550,9 +2721,9 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                                   color: colorScheme.tertiary.withAlpha(25),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Text(
-                                  'SHA-256',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  loc.tr('demoDataLabel'),
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -2561,11 +2732,11 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'ISO/IEC 27001',
+                                '—',
                                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5),
                               ),
                               Text(
-                                loc.tr('complianceRate'),
+                                loc.tr('complianceNotCertified'),
                                 style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
                               ),
                             ],
@@ -2618,7 +2789,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${log['actor']} | ${log['signature']}',
+                              '${log['actor']}',
                               style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
                             ),
                           ],

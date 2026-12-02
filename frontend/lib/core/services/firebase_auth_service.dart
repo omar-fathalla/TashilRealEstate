@@ -1,3 +1,5 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
+import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -28,26 +30,14 @@ class FirebaseAuthService {
     }
   }
 
-  /// Sign In with Email and Password (with smart auto-registration fallback)
+  /// Sign In with Email and Password. TAQ-347: this never creates an account. It used to register
+  /// the address when the sign-in failed, which would silently bring back a deleted account (and
+  /// skipped the terms and privacy consent). A new account is made only by [signUpWithEmailAndPassword].
   Future<UserCredential?> signInWithEmailAndPassword(String email, String password) async {
     try {
       return await _auth.signInWithEmailAndPassword(email: email, password: password);
     } on FirebaseAuthException catch (e) {
       debugPrint('FirebaseAuthException during signIn: ${e.code} - ${e.message}');
-      if (e.code == 'user-not-found' || 
-          e.code == 'invalid-credential' || 
-          e.code == 'channel-error' || 
-          e.code == 'INVALID_LOGIN_CREDENTIALS') {
-        try {
-          return await _auth.createUserWithEmailAndPassword(email: email, password: password);
-        } on FirebaseAuthException catch (createErr) {
-          debugPrint('FirebaseAuthException during createUser fallback: ${createErr.code} - ${createErr.message}');
-          rethrow;
-        }
-      }
-      rethrow;
-    } catch (e) {
-      debugPrint('General error in signInWithEmailAndPassword: $e');
       rethrow;
     }
   }
@@ -294,7 +284,34 @@ class FirebaseAuthService {
     }
   }
 
+  static final List<Future<void> Function()> _beforeSignOut = [];
+
+  /// TAQ-287: lets long-lived services close their Firestore listeners while the user is still
+  /// signed in. Closing them after sign-out let the server reject the open query first, which
+  /// logged a permission-denied on every logout.
+  static void addBeforeSignOut(Future<void> Function() hook) => _beforeSignOut.add(hook);
+
+  /// Test hook standing in for `FirebaseAuth.signOut`.
+  @visibleForTesting
+  static Future<void> Function()? authSignOutOverride;
+
   Future<void> signOut() async {
+    // TAQ-336: every role's Firestore listeners stop while the user is still signed in.
+    await SignOutListeners.cancelAll();
+    for (final hook in List.of(_beforeSignOut)) {
+      try {
+        await hook();
+      } catch (e) {
+        debugPrint('before sign-out hook failed: $e');
+      }
+    }
+    // TAQ-322: the next account never sees this one's valuation count.
+    await ValuationQuota.clearCache();
+    final override = authSignOutOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
     await _auth.signOut();
   }
 }

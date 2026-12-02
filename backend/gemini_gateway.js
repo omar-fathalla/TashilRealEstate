@@ -21,6 +21,23 @@ const MAX_THINKING_BUDGET = 24576;
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 const RATE_LIMIT_COLLECTION = "AiRateLimits";
+// TAQ-334: a run's client idempotency key. A repeated key from the same caller within 10 minutes
+// gets the stored answer back without counting again. Server-only; clients can't read it (no rule
+// matches this collection). Only valuation answers are stored.
+const IDEMPOTENCY_COLLECTION = "AiIdempotency";
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+const IDEMPOTENT_FEATURES = new Set(["valuation"]);
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+// TAQ-342: a valuation counts only when Gemini's answer is usable: finished normally, the text is a
+// JSON object, its currency is the country's own and the monthly rent is in a sane range. Anything
+// else is refunded on the server and never stored under the run key.
+const VALUATION_MARKETS = {
+  EG: { currency: "EGP", minRent: 1000, maxRent: 2000000 },
+  AE: { currency: "AED", minRent: 1000, maxRent: 1000000 },
+};
+const FINISH_REASONS = new Set(["STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST",
+  "PROHIBITED_CONTENT", "SPII", "MALFORMED_FUNCTION_CALL", "OTHER", "FINISH_REASON_UNSPECIFIED"]);
 
 const DEFAULT_MODEL = "gemini-3.5-flash";
 const ALLOWED_MODELS = new Set([
@@ -30,9 +47,9 @@ const ALLOWED_MODELS = new Set([
   "gemini-flash-lite-latest",
 ]);
 
-// Model ids the app's AI Engine Hub and older services still send, including retired ones.
-// They all run on the configured default model; anything not listed here or in
-// ALLOWED_MODELS is rejected.
+// Model ids older app builds still send, including retired ones. TAQ-326: whatever the client
+// sends is ignored (every call runs on the configured model); this list only sorts a sent value
+// into a log bucket, so the raw string is never logged.
 const MODEL_ALIASES = {
   "gemini-1.5-flash": true,
   "gemini-2.0-flash": true,
@@ -78,6 +95,14 @@ const LIMITS = {
   visitorsPerDay: 3000,
 };
 
+// TAQ-322: AI valuations have their own daily allowance, per signed-in user and per visitor IP
+// bucket, checked in the same transaction as the limits above and reset at UTC midnight. A unit
+// is kept only when Gemini answers 200; anything else is handed back here on the server, once.
+// The client cannot refund or read anyone else's count.
+const FEATURE_DAILY_LIMITS = {
+  valuation: { user: 15, visitor: 3 },
+};
+
 const CAPS = {
   requestBytes: 6 * 1024 * 1024,
   textChars: 40000,
@@ -104,6 +129,9 @@ const UPSTREAM_TIMEOUT_MS = 45000;
 const deps = {
   fetch: (...args) => fetch(...args),
   now: () => Date.now(),
+  // TAQ-334: how a repeated key waits for the first call's answer (40 x 500 ms).
+  pollMs: 500,
+  pollTries: 40,
 };
 
 function invalid(message) {
@@ -127,13 +155,32 @@ function configuredModel() {
   return DEFAULT_MODEL;
 }
 
-function resolveModel(requested) {
-  if (requested === undefined || requested === null || requested === "") return configuredModel();
-  if (typeof requested !== "string") throw invalid("model must be a string.");
+/** TAQ-326: which list a client-sent model falls in; the value itself is never kept or logged. */
+function clientModelBucket(requested) {
+  if (typeof requested !== "string") return "not-a-string";
   const name = requested.trim();
-  if (ALLOWED_MODELS.has(name)) return name;
-  if (Object.prototype.hasOwnProperty.call(MODEL_ALIASES, name)) return configuredModel();
-  throw invalid("This model is not allowed.");
+  if (ALLOWED_MODELS.has(name)) return "allowlisted";
+  if (Object.prototype.hasOwnProperty.call(MODEL_ALIASES, name)) return "legacy-alias";
+  return "unknown";
+}
+
+const CLIENT_MODEL_LOG_INTERVAL_MS = 10 * 60 * 1000;
+const clientModelLogged = new Map();
+
+/**
+ * TAQ-326: the model is chosen on the server only. A model sent by an (older) app is ignored;
+ * that one was sent is logged with its bucket and feature, at most once per bucket and feature
+ * every 10 minutes per instance. Never the raw string, never any user content.
+ */
+function noteClientModel(requested, feature) {
+  if (requested === undefined || requested === null || requested === "") return;
+  const bucket = clientModelBucket(requested);
+  const key = `${feature}:${bucket}`;
+  const now = deps.now();
+  const last = clientModelLogged.get(key);
+  if (last !== undefined && now - last < CLIENT_MODEL_LOG_INTERVAL_MS) return;
+  clientModelLogged.set(key, now);
+  logger.info("geminiGenerate ignored a client-sent model", { feature, bucket });
 }
 
 /** The server-configured thinking budget; null means "send no thinkingConfig". */
@@ -155,6 +202,63 @@ function applyThinkingBudget(body) {
   const budget = configuredThinkingBudget();
   if (budget === null) return body;
   return { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: budget } } };
+}
+
+/** TAQ-342: the client's country for a valuation (only EG or AE); anything else is "unknown". */
+function valuationCountry(data) {
+  const context = isPlainObject(data.context) ? data.context : {};
+  return Object.prototype.hasOwnProperty.call(VALUATION_MARKETS, context.country) ? context.country : "unknown";
+}
+
+function stripFences(text) {
+  let t = text.trim();
+  if (t.startsWith("```json")) t = t.slice(7);
+  else if (t.startsWith("```")) t = t.slice(3);
+  if (t.endsWith("```")) t = t.slice(0, -3);
+  return t.trim();
+}
+
+/**
+ * TAQ-342: whether a valuation answer is usable, plus sizes and enums for the log. Never returns or
+ * logs any of the answer's text.
+ */
+function checkValuationAnswer(payload, country) {
+  const candidates = isPlainObject(payload) && Array.isArray(payload.candidates) ? payload.candidates : [];
+  const candidate = isPlainObject(candidates[0]) ? candidates[0] : null;
+  const rawReason = candidate && typeof candidate.finishReason === "string" ? candidate.finishReason : "NONE";
+  const finishReason = FINISH_REASONS.has(rawReason) ? rawReason : rawReason === "NONE" ? "NONE" : "OTHER";
+  const parts = candidate && isPlainObject(candidate.content) && Array.isArray(candidate.content.parts) ? candidate.content.parts : [];
+  const text = parts
+    .filter((part) => isPlainObject(part) && part.thought !== true && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("");
+  const usage = isPlainObject(payload && payload.usageMetadata) ? payload.usageMetadata : {};
+  const info = {
+    finishReason,
+    parts: parts.length,
+    answerChars: text.length,
+    outputTokens: Number.isInteger(usage.candidatesTokenCount) ? usage.candidatesTokenCount : null,
+    thoughtsTokens: Number.isInteger(usage.thoughtsTokenCount) ? usage.thoughtsTokenCount : null,
+    country,
+  };
+  const verdict = (reason) => ({ usable: reason === "ok", reason, info });
+  if (!candidate) return verdict("no_candidate");
+  if (finishReason !== "STOP") return verdict("finish_reason");
+  if (!text.trim()) return verdict("no_text");
+  let parsed;
+  try {
+    parsed = JSON.parse(stripFences(text));
+  } catch (error) {
+    return verdict("not_json");
+  }
+  if (!isPlainObject(parsed)) return verdict("not_json");
+  const market = VALUATION_MARKETS[country];
+  if (!market) return verdict("country");
+  if (parsed.currency !== market.currency) return verdict("currency");
+  const rent = parsed.estimatedRent;
+  if (typeof rent !== "number" || !Number.isFinite(rent) || rent <= 0) return verdict("no_rent");
+  if (rent < market.minRent || rent > market.maxRent) return verdict("rent_range");
+  return verdict("ok");
 }
 
 function isModelNotFound(result) {
@@ -356,19 +460,78 @@ function windowCount(data, windowField, countField, current) {
   return data && data[windowField] === current ? Number(data[countField] || 0) : 0;
 }
 
-async function consumeQuota({ uid, ip, secret }) {
+function utcDay(now) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+function nextUtcMidnight(now) {
+  const date = new Date(now);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1)).toISOString();
+}
+
+function quotaRef(db, uid, ip, secret) {
+  return db.collection(RATE_LIMIT_COLLECTION).doc(uid ? `uid_${uid}` : visitorBucket(ip, secret));
+}
+
+function featureLimit(feature, uid) {
+  const limits = Object.prototype.hasOwnProperty.call(FEATURE_DAILY_LIMITS, feature) ? FEATURE_DAILY_LIMITS[feature] : null;
+  if (!limits) return null;
+  return uid ? limits.user : limits.visitor;
+}
+
+/** The caller's own allowance for `feature` today, read from their rate-limit document. */
+function featureQuota(feature, uid, data, now) {
+  const limit = featureLimit(feature, uid);
+  const used = Math.min(windowCount(data, `${feature}Day`, `${feature}Count`, utcDay(now)), limit);
+  return { feature, limit, used, remaining: limit - used, day: utcDay(now), resetsAt: nextUtcMidnight(now) };
+}
+
+// Units held for calls still waiting on Gemini, keyed by a random id, valued by their UTC day.
+function openHolds(data, field, day) {
+  const holds = data && isPlainObject(data[field]) ? data[field] : {};
+  const kept = {};
+  for (const [id, holdDay] of Object.entries(holds)) if (holdDay === day) kept[id] = holdDay;
+  return kept;
+}
+
+/** TAQ-334: the caller-scoped store for a run key; the doc id never holds the raw key. */
+function idempotencyRef(db, quotaDocId, feature, requestId) {
+  if (!IDEMPOTENT_FEATURES.has(feature) || typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId)) return null;
+  const id = crypto.createHash("sha256").update(`${quotaDocId}|${feature}|${requestId}`).digest("hex");
+  return db.collection(IDEMPOTENCY_COLLECTION).doc(id);
+}
+
+async function consumeQuota({ uid, ip, secret, feature, requestId }) {
   const db = getFirestore();
   const now = deps.now();
   const minute = Math.floor(now / 60000);
-  const day = new Date(now).toISOString().slice(0, 10);
+  const day = utcDay(now);
   const limits = uid ? LIMITS.user : LIMITS.visitor;
-  const ref = db.collection(RATE_LIMIT_COLLECTION).doc(uid ? `uid_${uid}` : visitorBucket(ip, secret));
+  const ref = quotaRef(db, uid, ip, secret);
   const globalRef = uid ? null : db.collection(RATE_LIMIT_COLLECTION).doc("visitors_global");
   const expiresAt = Timestamp.fromMillis(now + 2 * 24 * 60 * 60 * 1000);
+  const featureMax = featureLimit(feature, uid);
+  const holdId = featureMax === null ? null : crypto.randomBytes(12).toString("hex");
+  const idemRef = idempotencyRef(db, ref.id, feature, requestId);
+  let quota = null;
+  let replay = null;
+  let pending = false;
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const globalSnap = globalRef ? await tx.get(globalRef) : null;
+    const idemSnap = idemRef ? await tx.get(idemRef) : null;
+    replay = null;
+    pending = false;
+    // TAQ-334: the same key again within 10 minutes: hand back the stored answer, count nothing.
+    if (idemSnap && idemSnap.exists) {
+      const stored = idemSnap.data();
+      if (now - Number(stored.createdAtMs || 0) < IDEMPOTENCY_TTL_MS) {
+        if (stored.state === "done" && typeof stored.responseJson === "string") replay = JSON.parse(stored.responseJson);
+        else pending = true;
+        return;
+      }
+    }
     const data = snap.exists ? snap.data() : null;
     const minuteCount = windowCount(data, "minute", "minuteCount", minute);
     const dayCount = windowCount(data, "day", "dayCount", day);
@@ -378,6 +541,26 @@ async function consumeQuota({ uid, ip, secret }) {
     if (dayCount >= limits.perDay) {
       throw new HttpsError("resource-exhausted", "The daily AI limit has been reached.", { retry: "day" });
     }
+    let featureFields = {};
+    quota = null;
+    if (featureMax !== null) {
+      const used = windowCount(data, `${feature}Day`, `${feature}Count`, day);
+      if (used >= featureMax) {
+        throw new HttpsError("resource-exhausted", "Today's AI allowance for this feature is used up.", {
+          retry: "day",
+          quota: feature,
+          limit: featureMax,
+          remaining: 0,
+          resetsAt: nextUtcMidnight(now),
+        });
+      }
+      featureFields = {
+        [`${feature}Day`]: day,
+        [`${feature}Count`]: used + 1,
+        [`${feature}Holds`]: { ...openHolds(data, `${feature}Holds`, day), [holdId]: day },
+      };
+      quota = { feature, limit: featureMax, used: used + 1, remaining: featureMax - used - 1, day, resetsAt: nextUtcMidnight(now) };
+    }
     if (globalRef) {
       const globalCount = windowCount(globalSnap.exists ? globalSnap.data() : null, "day", "dayCount", day);
       if (globalCount >= LIMITS.visitorsPerDay) {
@@ -386,15 +569,92 @@ async function consumeQuota({ uid, ip, secret }) {
       tx.set(globalRef, { day, dayCount: globalCount + 1, updatedAt: FieldValue.serverTimestamp(), expiresAt });
     }
     tx.set(ref, {
+      ...(data || {}),
       kind: uid ? "user" : "visitor",
       minute,
       minuteCount: minuteCount + 1,
       day,
       dayCount: dayCount + 1,
+      ...featureFields,
       updatedAt: FieldValue.serverTimestamp(),
       expiresAt,
     });
+    if (idemRef) {
+      tx.set(idemRef, { state: "pending", feature, createdAtMs: now, expiresAt: Timestamp.fromMillis(now + IDEMPOTENCY_TTL_MS) });
+    }
   });
+  if (replay || pending) return { ref, feature, holdId: null, quota: null, idemRef, replay, pending };
+  return { ref, feature, holdId, quota, idemRef, replay: null, pending: false };
+}
+
+/** TAQ-334: a repeated key while the first call is still running waits for its stored answer. */
+async function waitForStored(idemRef) {
+  for (let i = 0; i < deps.pollTries; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, deps.pollMs));
+    const snap = await idemRef.get();
+    if (!snap.exists) return null;
+    const stored = snap.data();
+    if (stored.state === "done" && typeof stored.responseJson === "string") return JSON.parse(stored.responseJson);
+  }
+  return null;
+}
+
+async function storeAnswer(hold, response) {
+  if (!hold || !hold.idemRef) return;
+  try {
+    await hold.idemRef.update({ state: "done", responseJson: JSON.stringify(response) });
+  } catch (error) {
+    logger.warn("geminiGenerate answer store failed", { feature: hold.feature });
+  }
+}
+
+async function forgetKey(hold) {
+  if (!hold || !hold.idemRef) return;
+  try {
+    await hold.idemRef.delete();
+  } catch (error) {
+    logger.warn("geminiGenerate key cleanup failed", { feature: hold.feature });
+  }
+}
+
+/**
+ * TAQ-322: Gemini did not answer 200, so the held unit goes back. Runs only here on the server
+ * and is idempotent: the hold id is removed in the same transaction, so a retry or a second
+ * call changes nothing. A hold from an earlier UTC day is dropped without touching today's count.
+ */
+async function releaseHold(hold) {
+  if (!hold || (!hold.holdId && !hold.idemRef)) return false;
+  const field = `${hold.feature}Holds`;
+  try {
+    return await getFirestore().runTransaction(async (tx) => {
+      const snap = await tx.get(hold.ref);
+      const data = snap.exists ? snap.data() : null;
+      // TAQ-334: a call without a 200 leaves no stored key, so the same key can run again.
+      if (hold.idemRef) tx.delete(hold.idemRef);
+      if (!hold.holdId) return false;
+      const holds = data && isPlainObject(data[field]) ? data[field] : {};
+      const holdDay = holds[hold.holdId];
+      if (!holdDay) return false;
+      const update = { [`${field}.${hold.holdId}`]: FieldValue.delete() };
+      const countField = `${hold.feature}Count`;
+      if (data[`${hold.feature}Day`] === holdDay) update[countField] = Math.max(Number(data[countField] || 0) - 1, 0);
+      tx.update(hold.ref, update);
+      return true;
+    });
+  } catch (error) {
+    logger.warn("geminiGenerate quota release failed", { feature: hold.feature });
+    return false;
+  }
+}
+
+/** Gemini answered 200: the unit stays used; only the hold marker is cleared. */
+async function settleHold(hold) {
+  if (!hold || !hold.holdId) return;
+  try {
+    await hold.ref.update({ [`${hold.feature}Holds.${hold.holdId}`]: FieldValue.delete() });
+  } catch (error) {
+    logger.warn("geminiGenerate quota settle failed", { feature: hold.feature });
+  }
 }
 
 function upstreamError(status) {
@@ -437,7 +697,8 @@ async function handleGeminiGenerate(request) {
   }
   if (FEATURES[feature].roles) await requireRole(request.auth, FEATURES[feature].roles);
 
-  const model = resolveModel(data.model);
+  noteClientModel(data.model, feature);
+  const model = configuredModel();
   const sanitized = sanitizeRequest(feature, data.request);
   const { totals } = sanitized;
   const body = applyThinkingBudget(sanitized.body);
@@ -446,10 +707,34 @@ async function handleGeminiGenerate(request) {
   if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
 
   const address = uid ? null : clientAddress(request.rawRequest);
-  await consumeQuota({ uid, ip: address ? address.ip : null, secret: key });
+  const hold = await consumeQuota({ uid, ip: address ? address.ip : null, secret: key, feature, requestId: data.requestId });
+  if (hold.replay) {
+    logger.info("geminiGenerate returned a stored answer for a repeated key", { feature });
+    return hold.replay;
+  }
+  if (hold.pending) {
+    const stored = await waitForStored(hold.idemRef);
+    if (stored) {
+      logger.info("geminiGenerate returned a stored answer for a repeated key", { feature });
+      return stored;
+    }
+    throw new HttpsError("unavailable", "The AI service is still answering this request. Try again shortly.", { retry: "pending" });
+  }
+  const country = feature === "valuation" ? valuationCountry(data) : null;
 
   const started = deps.now();
-  const result = await callGemini({ model, body, key });
+  let result;
+  try {
+    result = await callGemini({ model, body, key });
+  } catch (error) {
+    await releaseHold(hold);
+    throw error;
+  }
+  // TAQ-322: a 200 from Gemini is a used unit, even if the app has stopped waiting.
+  // TAQ-342: for a valuation only a usable 200 is: anything else is refunded here, once.
+  const check = result.status === 200 && country ? checkValuationAnswer(result.payload, country) : null;
+  if (result.status === 200 && (!check || check.usable)) await settleHold(hold);
+  else await releaseHold(hold);
   // Sizes and outcome only. Prompts, files and answers can hold personal data and are never logged.
   const logEntry = {
     feature,
@@ -468,12 +753,49 @@ async function handleGeminiGenerate(request) {
       throw new HttpsError("unavailable", "The AI service is unavailable.");
     }
     logger.warn("geminiGenerate upstream error", logEntry);
+    if (result.ok) await forgetKey(hold);
     throw upstreamError(result.ok ? 502 : result.status);
   }
   logger.info("geminiGenerate", logEntry);
+  if (check) {
+    // TAQ-342: sizes and enums only (no prompt, answer, address, uid or IP).
+    logger.info("geminiGenerate valuation answer", {
+      feature,
+      status: result.status,
+      ms: logEntry.ms,
+      usable: check.usable,
+      reason: check.reason,
+      refunded: !check.usable,
+      ...check.info,
+    });
+    if (!check.usable) {
+      throw new HttpsError("unavailable", "The AI answer could not be used. You were not charged.", { reason: "invalid_output" });
+    }
+  }
 
   const { candidates, promptFeedback, usageMetadata, modelVersion } = result.payload;
-  return { candidates: candidates || [], promptFeedback, usageMetadata, modelVersion };
+  const response = { candidates: candidates || [], promptFeedback, usageMetadata, modelVersion };
+  if (hold.quota) response.quota = hold.quota;
+  const plain = JSON.parse(JSON.stringify(response));
+  await storeAnswer(hold, plain);
+  return plain;
+}
+
+/**
+ * TAQ-322: the caller's own remaining allowance (signed in: their uid; signed out: their IP
+ * bucket, from the same trusted X-Forwarded-For hop as the gateway). It takes no uid or bucket
+ * from the request, writes nothing and never logs the address.
+ */
+async function handleAiQuotaStatus(request) {
+  const data = isPlainObject(request.data) ? request.data : {};
+  const feature = data.feature === undefined ? "valuation" : data.feature;
+  if (typeof feature !== "string" || featureLimit(feature, null) === null) throw invalid("Unknown AI quota.");
+  const uid = request.auth && request.auth.uid ? request.auth.uid : null;
+  const key = GEMINI_API_KEY.value();
+  if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
+  const address = uid ? null : clientAddress(request.rawRequest);
+  const snap = await quotaRef(getFirestore(), uid, address ? address.ip : null, key).get();
+  return featureQuota(feature, uid, snap.exists ? snap.data() : null, deps.now());
 }
 
 const geminiGenerate = onCall(
@@ -487,12 +809,32 @@ const geminiGenerate = onCall(
   handleGeminiGenerate,
 );
 
+const aiQuotaStatus = onCall(
+  {
+    secrets: [GEMINI_API_KEY],
+    enforceAppCheck: appCheckEnforced(),
+    maxInstances: 5,
+    timeoutSeconds: 10,
+    memory: "256MiB",
+  },
+  handleAiQuotaStatus,
+);
+
 module.exports = {
   geminiGenerate,
+  aiQuotaStatus,
   _internal: {
     deps,
     FEATURES,
     LIMITS,
+    FEATURE_DAILY_LIMITS,
+    releaseHold,
+    IDEMPOTENCY_COLLECTION,
+    IDEMPOTENCY_TTL_MS,
+    VALUATION_MARKETS,
+    checkValuationAnswer,
+    utcDay,
+    nextUtcMidnight,
     CAPS,
     ALLOWED_MODELS,
     MODEL_ALIASES,
@@ -501,7 +843,8 @@ module.exports = {
     configuredThinkingBudget,
     applyThinkingBudget,
     RATE_LIMIT_COLLECTION,
-    resolveModel,
+    clientModelBucket,
+    resetClientModelLogForTesting: () => clientModelLogged.clear(),
     sanitizeRequest,
     clientIp,
     clientAddress,

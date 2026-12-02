@@ -56,16 +56,32 @@ class GeminiGateway {
   @visibleForTesting
   static int get inFlightCount => _inFlight.length;
 
+  /// TAQ-291: the model id the server actually answered with (the response's
+  /// `modelVersion`). Only a plain model id is kept; nothing else from the
+  /// server config is exposed. Null until the first successful call.
+  static final ValueNotifier<String?> servedModel = ValueNotifier<String?>(null);
+  static final RegExp _modelId = RegExp(r'^[a-z0-9][a-z0-9.\-]{0,63}$');
+
+  @visibleForTesting
+  static void recordServedModel(Object? value) {
+    if (value is String && _modelId.hasMatch(value.trim())) servedModel.value = value.trim();
+  }
+
   static Future<http.Response> generate({
     required GeminiFeature feature,
     required Map<String, dynamic> request,
-    String? model,
     Duration timeout = const Duration(seconds: 55),
+    String? requestId,
+    Map<String, Object>? context,
   }) {
+    // TAQ-326: no model is sent; the server picks it.
     final payload = <String, dynamic>{
       'feature': feature.wireName,
-      if (model != null) 'model': model,
       'request': request,
+      // TAQ-334: a run's idempotency key; a retry with the same key is answered once.
+      if (requestId != null) 'requestId': requestId,
+      // TAQ-342: e.g. the valuation's country, so the server can check the answer's currency.
+      if (context != null) 'context': context,
     };
     final String key;
     try {
@@ -84,9 +100,10 @@ class GeminiGateway {
   static Future<http.Response> _send(GeminiFeature feature, Map<String, dynamic> payload, Duration timeout) async {
     try {
       final data = await _invoke(payload, timeout).timeout(timeout);
+      if (data is Map) recordServedModel(data['modelVersion']);
       return http.Response(jsonEncode(data), 200, headers: _jsonHeaders);
     } on FirebaseFunctionsException catch (error) {
-      return _failure(statusForCode(error.code), error.message ?? error.code);
+      return _failure(statusForCode(error.code), error.message ?? error.code, details: _plainDetails(error.details));
     } on TimeoutException {
       return _failure(504, 'deadline-exceeded');
     } catch (error) {
@@ -97,9 +114,19 @@ class GeminiGateway {
 
   static const Map<String, String> _jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
 
-  static http.Response _failure(int status, String message) => http.Response(
+  // TAQ-322: keeps the server's quota details (plain values only), e.g. which allowance ran out.
+  static Map<String, Object>? _plainDetails(Object? details) {
+    if (details is! Map) return null;
+    final plain = <String, Object>{};
+    details.forEach((key, value) {
+      if (key is String && (value is String || value is num || value is bool)) plain[key] = value;
+    });
+    return plain.isEmpty ? null : plain;
+  }
+
+  static http.Response _failure(int status, String message, {Map<String, Object>? details}) => http.Response(
         jsonEncode({
-          'error': {'code': status, 'message': message}
+          'error': {'code': status, 'message': message, if (details != null) 'details': details}
         }),
         status,
         headers: _jsonHeaders,

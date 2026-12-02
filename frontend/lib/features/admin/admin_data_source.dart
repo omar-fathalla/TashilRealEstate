@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -107,6 +108,7 @@ class AdminAgencyRow {
     this.orn = '',
     this.rera = '',
     this.licenceStatus = 'unverified',
+    this.countryCode = '',
   });
 
   final String id;
@@ -123,6 +125,9 @@ class AdminAgencyRow {
   final String licenceStatus;
 
   static const licenceStatuses = ['unverified', 'pending', 'verified', 'rejected'];
+
+  /// `EG`, `AE` or empty when the agency doc has none.
+  final String countryCode;
 }
 
 /// What the Admin dashboard reads and writes. Every write here is one firestore.rules allow
@@ -133,7 +138,8 @@ abstract class AdminDataSource {
 
   /// Hides [listing]: writes PropertyModeration and the public doc in one batch, recording whether
   /// the listing was live so a later restore cannot publish anything that was not.
-  Future<void> hide(AdminListing listing);
+  /// [reason] (TAQ-274) is kept on the moderation record; firestore.rules cap it at 300 chars.
+  Future<void> hide(AdminListing listing, {String reason = ''});
 
   /// Lifts the hold. The listing goes back online only if the server finds it was live before the
   /// hide and its owner's private listing is still published, valid and allowed to publish.
@@ -174,7 +180,7 @@ class FirebaseAdminDataSource implements AdminDataSource {
 
   @override
   Stream<List<AdminListing>> watchListings(String langCode) {
-    return _db.collection('Properties').limit(200).snapshots().map(
+    return _db.collection('Properties').limit(200).snapshots().untilSignOut().map(
           (snap) => snap.docs.map((d) => AdminListing.fromMap(d.id, d.data(), langCode)).toList(),
         );
   }
@@ -187,11 +193,13 @@ class FirebaseAdminDataSource implements AdminDataSource {
   DocumentReference<Map<String, dynamic>> _moderation(String id) => _db.collection('PropertyModeration').doc(id);
 
   @override
-  Future<void> hide(AdminListing listing) {
+  Future<void> hide(AdminListing listing, {String reason = ''}) {
     final batch = _db.batch();
+    final note = reason.trim();
     batch.set(_moderation(listing.id), {
       'hidden': true,
       'pre_hide_published': listing.isPublished,
+      if (note.isNotEmpty) 'reason': note.length > 300 ? note.substring(0, 300) : note,
       'updated_by': _uid,
       'updated_at': FieldValue.serverTimestamp(),
     });
@@ -239,7 +247,7 @@ class FirebaseAdminDataSource implements AdminDataSource {
 
   @override
   Stream<List<AdminAgencyRow>> watchAgencies(String langCode) {
-    return _db.collection('Agencies').limit(200).snapshots().map(
+    return _db.collection('Agencies').limit(200).snapshots().untilSignOut().map(
           (snap) => snap.docs.map((d) {
             final data = d.data();
             final names = data['names'];
@@ -256,6 +264,7 @@ class FirebaseAdminDataSource implements AdminDataSource {
               orn: data['orn'] is String ? data['orn'] as String : '',
               rera: data['rera'] is String ? data['rera'] as String : '',
               licenceStatus: AdminAgencyRow.licenceStatuses.contains(status) ? status as String : 'unverified',
+              countryCode: data['countryCode'] is String ? data['countryCode'] as String : '',
             );
           }).toList(),
         );

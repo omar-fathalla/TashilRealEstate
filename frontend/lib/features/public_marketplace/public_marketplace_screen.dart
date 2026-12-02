@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/features/public_marketplace/recent_searches.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/role_session.dart';
 import '../../core/localization/app_localizations.dart';
@@ -17,6 +18,7 @@ import '../semantic_search/widgets/visual_search_modal.dart';
 import 'models/property_item.dart';
 import 'repositories/property_repository.dart';
 import 'widgets/property_card.dart';
+import '../favorites/widgets/saved_listings_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/menus/tashil_menus.dart';
 import 'package:tashil_real_estate/core/design_system/sliders/tashil_sliders.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -189,11 +191,22 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            '${loc.tr('availableUnits')} (${filteredList.length})',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
+                          Flexible(
+                            child: Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${loc.tr('availableUnits')} (${filteredList.length})',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                                // TAQ-249: the saved listings and compare.
+                                const SavedListingsButton(),
+                              ],
                             ),
                           ),
                           if (_selectedCityCode != 'all' || _selectedTypeCode != 'all' || _searchController.text.isNotEmpty || _propertyQuickFilter != 'all')
@@ -398,6 +411,7 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
                 }
               },
               onSubmitted: (val) {
+                RecentSearches.record(currentCountry, val);
                 if (_isSemanticSearchActive) {
                   _semanticDebounce?.cancel();
                   _performSemanticSearch(val, currentCountry);
@@ -418,6 +432,7 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
                 VisualSearchModal.show(context, countryCode: currentCountry);
               },
               onSelectSuggestion: (suggestion) {
+                RecentSearches.record(currentCountry, suggestion);
                 _searchController.text = suggestion;
                 _semanticDebounce?.cancel();
                 if (_isSemanticSearchActive) {
@@ -481,25 +496,8 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
     );
   }
 
-  List<String> _getSearchSuggestions(String currentCountry) {
-    if (currentCountry == 'EG') {
-      return const [
-        'شقة للبيع في الشيخ زايد',
-        'شقق للإيجار في التجمع الخامس',
-        'فيلا مستقلة في المعادي',
-        'مكتب إداري في العاصمة الإدارية',
-        'شاليه بإطلالة بحرية في الساحل الشمالي',
-      ];
-    } else {
-      return const [
-        'Apartment for rent in Dubai Marina',
-        'Luxury Villa in Palm Jumeirah',
-        'Studio in Downtown Dubai',
-        'Commercial office in Business Bay',
-        'Townhouse in Sharjah Waterfront',
-      ];
-    }
-  }
+  /// TAQ-258: real recent searches only (none on a fresh install), never invented examples.
+  List<String> _getSearchSuggestions(String currentCountry) => RecentSearches.forCountry(currentCountry);
 
   Widget _buildHeroActions(
     BuildContext context,
@@ -566,7 +564,6 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
           value: code,
           label: loc.tr('city_$code'),
           icon: _getCityIcon(code),
-          supportingText: code == 'all' ? null : currentCountry,
         ),
       );
     }
@@ -827,6 +824,50 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
       );
     }
 
+    // TAQ-240: no fake listings fill an empty marketplace. While the published listings load,
+    // show progress; when none are published for this country, say so instead of "no matches".
+    final repository = PropertyRepository();
+    final marketplaceIsEmpty = properties.isEmpty &&
+        !_isSemanticSearchActive &&
+        repository.getPropertiesByCountry(CountryController.countryCode).isEmpty;
+    if (marketplaceIsEmpty && !repository.isLoaded.value) {
+      return Center(
+        key: const ValueKey('marketplaceLoading'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: TashilCircularProgressIndicator.standard(
+            shape: TashilProgressShape.wavy,
+            color: colorScheme.primary,
+          ),
+        ),
+      );
+    }
+    if (marketplaceIsEmpty) {
+      return Center(
+        key: const ValueKey('marketplaceEmpty'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: Column(
+            children: [
+              Icon(Icons.home_work_outlined, size: 64, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
+              const SizedBox(height: 16),
+              Text(
+                loc.tr('marketplaceEmptyTitle'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                loc.tr('marketplaceEmptySub'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (properties.isEmpty) {
       return Center(
         child: Padding(
@@ -1015,11 +1056,32 @@ class _PublicMarketplaceScreenState extends State<PublicMarketplaceScreen> {
       width: double.infinity,
       color: colorScheme.surfaceContainerLowest,
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
-      child: Center(
-        child: Text(
-          loc.tr('footerCopyright'),
-          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
-        ),
+      child: Column(
+        children: [
+          // TAQ-239: public legal pages.
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              TextButton(
+                key: const ValueKey('footerPrivacyLink'),
+                onPressed: () => context.push('/privacy'), // TAQ-255: Back returns here
+                child: Text(loc.tr('footerPrivacy'), style: const TextStyle(fontSize: 12)),
+              ),
+              TextButton(
+                key: const ValueKey('footerTermsLink'),
+                onPressed: () => context.push('/terms'),
+                child: Text(loc.tr('footerTerms'), style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            loc.tr('footerCopyright'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
+          ),
+        ],
       ),
     );
   }

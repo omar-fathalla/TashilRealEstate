@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/theme/theme_palette_controller.dart';
 
@@ -73,9 +74,8 @@ class ThemePaletteSwitcher extends StatelessWidget {
                       minWidth: kMinInteractiveDimension,
                       minHeight: kMinInteractiveDimension,
                     ),
-                    tooltip: isDark
-                        ? 'الوضع النهاري (Light)'
-                        : 'الوضع الليلي (Dark)',
+                    // TAQ-268: in the interface language, not always Arabic.
+                    tooltip: AppLocalizations.of(context).tr(isDark ? 'themeLightMode' : 'themeDarkMode'),
                     icon: Icon(
                       isDark
                           ? Icons.light_mode_rounded

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/config/public_site.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/collected_this_month.dart';
 import 'package:flutter/foundation.dart';
 import 'package:tashil_real_estate/core/services/callable_error.dart';
@@ -743,7 +744,7 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
                   _sendReminder(invoice);
                 } else if (action == 'link') {
                   Clipboard.setData(ClipboardData(
-                    text: 'https://tashil-realestate.web.app/#/rent-collection?invoice=${invoice.id}',
+                    text: invoicePaymentUrl(invoice.id),
                   ));
                   TashilSnackBar.showSuccess(
                     context: context,

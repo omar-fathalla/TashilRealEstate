@@ -61,6 +61,57 @@ cd backend
 DEV_FIREBASE_WEB_API_KEY=<dev web key> npm run check:client-keys:build
 ```
 
+## Build the Android app for dev (TAQ-252)
+
+Android has two product flavors. `prod` is today's app (`com.example.tashil_real_estate`,
+`frontend/android/app/google-services.json`, `tashil-proptech-os`) and stays the default
+(`default-flavor: prod` in `pubspec.yaml`), so `flutter build apk` / `flutter run` without
+`--flavor` behave as before. `dev` is a separate app:
+
+| | dev flavor |
+|---|---|
+| applicationId | `com.tashil.aqar.dev` |
+| Firebase project | `tashil-aqar-dev` only |
+| Firebase Android app id | `1:169661829655:android:03dad92a24d52b2a4c4252` |
+| Config file | `frontend/android/app/src/dev/google-services.json` (gitignored, fetched by the script) |
+| Dart options | `DevFirebaseOptions.android`, key from `--dart-define=DEV_FIREBASE_ANDROID_API_KEY` |
+
+Build (needs a Firebase CLI login with access to `tashil-aqar-dev`; gcloud config is not touched):
+
+```sh
+cd frontend
+tool/build_android_dev.sh            # build/app/outputs/flutter-apk/app-dev-debug.apk
+tool/build_android_dev.sh --release  # release-mode APK, signed with the debug key; never for Play
+```
+
+The script fetches the dev config with `firebase apps:sdkconfig ANDROID … --project tashil-aqar-dev`,
+refuses anything that is not `tashil-aqar-dev` / `com.tashil.aqar.dev`, builds
+`flutter build apk --flavor dev --dart-define=FIREBASE_ENV=dev --dart-define=DEV_FIREBASE_ANDROID_API_KEY=…`
+without printing the key, then runs `tool/verify_android_dev_apk.sh`, which checks the
+applicationId, the compiled Firebase resources (project `tashil-aqar-dev`, no prod project or
+sender id) and, in release/profile APKs, that the Dart code carries no prod project id. Gradle also
+stops a dev build if `src/dev/google-services.json` is missing or not the dev project, so a dev APK
+can never fall back to the prod config. A debug APK still contains the prod options class in its
+Dart kernel (debug builds are not tree-shaken); `FIREBASE_ENV=dev` selects the dev options at run time.
+
+App Check: debug builds use the Android debug provider. If App Check is enforced on
+`tashil-aqar-dev`, register the debug token the app logs on first start in the Firebase console
+(App Check → Apps → Manage debug tokens) before using the app.
+
+### Patrol smoke (TAQ-252)
+
+`patrol` is a dev dependency; device tests live in `frontend/patrol_test/` (not run by
+`flutter test`). Run them on an emulator against the dev app only:
+
+```sh
+dart pub global activate patrol_cli
+cd frontend
+tool/patrol_android_dev.sh -t patrol_test/firebase_dev_smoke_test.dart --device emulator-5554
+```
+
+The smoke test only initializes Firebase and asserts the project is `tashil-aqar-dev`; it does not
+sign in or read or write data.
+
 ## Deploy to dev
 
 Hosting serves `frontend/build/web`, so build first. Always pass `--project dev`:

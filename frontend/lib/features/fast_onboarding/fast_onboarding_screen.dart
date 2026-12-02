@@ -1,4 +1,6 @@
+import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import 'services/listing_content.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -18,6 +20,8 @@ import 'package:tashil_real_estate/core/services/location/gps_service.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
 import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
+import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
+import 'package:tashil_real_estate/core/widgets/form_focus.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/core/services/storage/property_draft_cache_service.dart';
@@ -29,6 +33,7 @@ import 'package:tashil_real_estate/features/owner_portal/models/managed_property
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
 
 class FastOnboardingScreen extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
@@ -79,6 +84,22 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   final PropertyMarketingTone _selectedTone = PropertyMarketingTone.luxuryExecutive;
   bool _isGeneratingDesc = false;
   bool _isSubmitting = false;
+
+  /// TAQ-292: a new listing keeps its id across retries, so a failed photo upload is retried on
+  /// the same hidden listing instead of leaving it behind.
+  String? _pendingPropertyId;
+
+  /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
+  String? _photoUploadError;
+
+  void _onPhotoProgress() {
+    if (mounted) setState(() {});
+  }
+
+  String _submittingLabel(AppLocalizations loc) {
+    final p = ListingPhotoUploader.progress.value;
+    return p == null ? loc.tr('savingListing') : '${loc.tr('uploadingPhotosProgress')} ${p.$1}/${p.$2}';
+  }
   bool _isLocatingGps = false;
   bool _isSearchingAddress = false;
   bool _hasRestoredDraft = false;
@@ -86,6 +107,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   @override
   void initState() {
     super.initState();
+    ListingPhotoUploader.progress.addListener(_onPhotoProgress);
     final isUAE = CountryController.isUAE;
     if (widget.initialDraft != null) {
       _draft = widget.initialDraft!;
@@ -154,6 +176,21 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     _descArCtrl = TextEditingController(text: _draft.descriptionAr);
     _descEnCtrl = TextEditingController(text: _draft.descriptionEn);
     _videoTourCtrl = TextEditingController(text: _draft.videoTourUrl ?? '');
+    // TAQ-362: which fields still hold what the AI wrote (any edit makes a field the user's).
+    _aiFilled = AiFilledFields({
+      AiFillField.rent: _rentCtrl,
+      AiFillField.deposit: _depositCtrl,
+      AiFillField.area: _areaCtrl,
+      AiFillField.bedrooms: _bedroomsCtrl,
+      AiFillField.bathrooms: _bathroomsCtrl,
+      AiFillField.floor: _floorCtrl,
+      AiFillField.city: _cityCtrl,
+      AiFillField.district: _districtCtrl,
+      AiFillField.titleAr: _titleArCtrl,
+      AiFillField.titleEn: _titleEnCtrl,
+      AiFillField.descriptionAr: _descArCtrl,
+      AiFillField.descriptionEn: _descEnCtrl,
+    });
     _addressSearchCtrl = TextEditingController(
       text: (_draft.streetAddress != null && _draft.streetAddress!.trim().isNotEmpty)
           ? _draft.streetAddress!.trim()
@@ -183,6 +220,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   @override
   void dispose() {
+    ListingPhotoUploader.progress.removeListener(_onPhotoProgress);
+    _aiFilled.dispose();
     _cityCtrl.dispose();
     _districtCtrl.dispose();
     _buildingNameCtrl.dispose();
@@ -263,6 +302,13 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   }
 
   void _applyDraft(FastPropertyDraft draft) {
+    // TAQ-338: an AI fill never blanks a value the user already entered.
+    if (draft.monthlyRent <= 0) draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text) ?? 0;
+    if (draft.areaSqm <= 0) draft.areaSqm = ListingNumbers.count(_areaCtrl.text) ?? 0;
+    if (draft.bedrooms <= 0 && draft.propertyType != 'studio') {
+      draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text) ?? 0;
+    }
+    if (draft.bathrooms <= 0) draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text) ?? 0;
     setState(() {
       _draft = draft;
       _cityCtrl.text = draft.city;
@@ -282,7 +328,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           : '';
 
       _areaCtrl.text = draft.areaSqm > 0 ? draft.areaSqm.toString() : '';
-      _bedroomsCtrl.text = draft.bedrooms > 0 ? draft.bedrooms.toString() : '';
+      _bedroomsCtrl.text = draft.bedrooms > 0 ? draft.bedrooms.toString() : (draft.propertyType == 'studio' ? '0' : '');
       _bathroomsCtrl.text = draft.bathrooms > 0 ? draft.bathrooms.toString() : '';
       _floorCtrl.text = (draft.floor != null && draft.floor! > 0) ? draft.floor!.toString() : '';
 
@@ -294,11 +340,16 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     });
 
     final loc = AppLocalizations.of(context);
-    if (_addressSearchCtrl.text.trim().isNotEmpty) {
+    // TAQ-288: editing never geocodes on open; that rewrote the stored location in the UI language.
+    if (!isEditing && _addressSearchCtrl.text.trim().isNotEmpty) {
       _handleSearchAddress(loc);
     }
 
-    if (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0) {
+    // TAQ-284: never replace a saved description. Suggest one only for a new listing that has none.
+    final hasDescription = draft.descriptionAr.trim().isNotEmpty ||
+        draft.descriptionEn.trim().isNotEmpty ||
+        draft.descriptionHi.trim().isNotEmpty;
+    if (!isEditing && !hasDescription && (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0)) {
       _triggerAiCopywriting();
     }
   }
@@ -405,12 +456,12 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     _draft.district = _districtCtrl.text.trim();
     _draft.buildingName = _buildingNameCtrl.text.trim();
     _draft.unitNumber = _unitNumberCtrl.text.trim();
-    _draft.monthlyRent = double.tryParse(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
-    _draft.securityDeposit = double.tryParse(_depositCtrl.text.trim());
-    _draft.areaSqm = int.tryParse(_areaCtrl.text.trim()) ?? _draft.areaSqm;
-    _draft.bedrooms = int.tryParse(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
-    _draft.bathrooms = int.tryParse(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
-    _draft.floor = int.tryParse(_floorCtrl.text.trim());
+    _draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
+    _draft.securityDeposit = ListingNumbers.amount(_depositCtrl.text.trim());
+    _draft.areaSqm = ListingNumbers.count(_areaCtrl.text.trim()) ?? _draft.areaSqm;
+    _draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
+    _draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
+    _draft.floor = ListingNumbers.count(_floorCtrl.text.trim());
     _draft.titleAr = _titleArCtrl.text.trim();
     _draft.titleEn = _titleEnCtrl.text.trim();
     _draft.videoTourUrl = _videoTourCtrl.text.trim();
@@ -425,24 +476,57 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         tone: _selectedTone,
       );
       if (mounted) {
-        setState(() {
+        // TAQ-362: AI copywriting counts as AI-filled until the user edits it.
+        _aiFilled.applyFromAi(() => setState(() {
           _descArCtrl.text = descriptions['ar'] ?? _draft.descriptionAr;
           _descEnCtrl.text = descriptions['en'] ?? _draft.descriptionEn;
           _draft.descriptionAr = _descArCtrl.text;
           _draft.descriptionEn = _descEnCtrl.text;
           _draft.descriptionHi = descriptions['hi'] ?? '';
           _isGeneratingDesc = false;
-        });
+        }), const [AiFillField.descriptionAr, AiFillField.descriptionEn]);
       }
     } catch (e) {
       if (mounted) setState(() => _isGeneratingDesc = false);
     }
   }
 
+  late final AiFilledFields _aiFilled;
+
+  // TAQ-349: what the form holds now, compared with an AI fill before anything is replaced.
+  AiFillFormValues _typedValues() => AiFillFormValues({
+        AiFillField.rent: _rentCtrl.text,
+        AiFillField.deposit: _depositCtrl.text,
+        AiFillField.area: _areaCtrl.text,
+        AiFillField.bedrooms: _bedroomsCtrl.text,
+        AiFillField.bathrooms: _bathroomsCtrl.text,
+        AiFillField.floor: _floorCtrl.text,
+        AiFillField.city: _cityCtrl.text,
+        AiFillField.district: _districtCtrl.text,
+        AiFillField.titleAr: _titleArCtrl.text,
+        AiFillField.titleEn: _titleEnCtrl.text,
+        AiFillField.descriptionAr: _descArCtrl.text,
+        AiFillField.descriptionEn: _descEnCtrl.text,
+      });
+
   Future<void> _handleVoiceAutofill() async {
-    final result = await VoicePropertyInputModal.show(context);
-    if (result != null) {
-      _applyDraft(result);
+    final typed = _typedValues();
+    final result = await VoicePropertyInputModal.show(context, formValues: typed);
+    if (result != null && mounted) {
+      // TAQ-349: the AI never replaces a value the user typed without their OK.
+      // TAQ-362: a value an earlier AI fill wrote (and the user left alone) is not "typed".
+      final previouslyAi = _aiFilled.fields;
+      final conflicts = mergeTypedValues(result, typed, aiFilled: previouslyAi);
+      var accepted = const <AiFillConflict>[];
+      if (conflicts.isNotEmpty && await confirmAiValues(context, conflicts)) {
+        useAiValues(result, conflicts);
+        accepted = conflicts;
+      }
+      if (!mounted) return;
+      _aiFilled.applyFromAi(
+        () => _applyDraft(result),
+        AiFilledFields.fromAiFill(ai: result, typed: typed, previouslyAi: previouslyAi, accepted: accepted),
+      );
       if (mounted) {
         final loc = AppLocalizations.of(context);
         TashilSnackBar.showSuccess(
@@ -508,45 +592,31 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _photoUploadError = null;
+    });
 
     try {
-      final propId = isEditing ? widget.existingPropertyId! : newPropertyId();
+      final propId = isEditing ? widget.existingPropertyId! : (_pendingPropertyId ??= newPropertyId());
       final cityCode = deriveCityCode(
         city: _draft.city,
         district: _draft.district,
         countryCode: _draft.countryCode,
       );
 
-      final titleAr = _draft.titleAr.trim().isNotEmpty
-          ? _draft.titleAr.trim()
-          : '${loc.tr('propTypeApartment')} ${_draft.district} ${_draft.city}';
-      final descAr = _draft.descriptionAr.trim().isNotEmpty
-          ? _draft.descriptionAr.trim()
-          : 'وحدة عقارية مميزة للإيجار في ${_draft.district}، ${_draft.city} بمساحة ${_draft.areaSqm}م² وتضم ${_draft.bedrooms} غرف نوم و${_draft.bathrooms} حمامات.';
-      final locationAr = '${_draft.district}، ${_draft.city}';
+      // TAQ-269: publish the owner's own text and selections (see ListingContent).
+      final content = ListingContent.fromDraft(_draft, loc);
 
       // 1. Add to Owner's Managed Properties (شاشة عقاراتي)
       final managedProp = ManagedPropertyModel(
         id: propId,
         countryCode: _draft.countryCode,
         currencyCode: _draft.currency,
-        titles: {
-          'ar': titleAr,
-          'en': _draft.titleEn.isNotEmpty ? _draft.titleEn : titleAr,
-          'hi': _draft.titleHi.isNotEmpty ? _draft.titleHi : titleAr,
-        },
-        descriptions: {
-          'ar': descAr,
-          'en': _draft.descriptionEn.isNotEmpty ? _draft.descriptionEn : descAr,
-          'hi': _draft.descriptionHi.isNotEmpty ? _draft.descriptionHi : descAr,
-        },
-        locations: {
-          'ar': locationAr,
-          'en': locationAr,
-          'hi': locationAr,
-        },
-        cityCode: cityCode,
+        titles: content.titles,
+        descriptions: content.descriptions,
+        locations: ListingContent.locationsFor(_draft),
+        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
         propertyTypeCode: _draft.propertyType,
         unitNumber: _draft.unitNumber ?? '',
         buildingName: _draft.buildingName ?? '',
@@ -559,6 +629,13 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         isPublished: true,
         rentalStatus: PropertyRentalStatus.available,
         installments: const [],
+        isFurnished: content.isFurnished,
+        amenitiesMap: content.amenities,
+        // TAQ-284: kept in the owner's private doc so editing shows exactly what was entered.
+        floor: _draft.floor,
+        buildingAge: _draft.buildingAge?.name,
+        securityDeposit: _draft.securityDeposit,
+        isNegotiable: _draft.isNegotiable,
       );
 
       // 2. Add to Public Marketplace (السوق العقاري العام)
@@ -566,71 +643,33 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         id: propId,
         countryCode: _draft.countryCode,
         currencyCode: _draft.currency,
-        titles: {
-          'ar': titleAr,
-          'en': _draft.titleEn.isNotEmpty ? _draft.titleEn : titleAr,
-          'hi': _draft.titleHi.isNotEmpty ? _draft.titleHi : titleAr,
-        },
-        descriptions: {
-          'ar': descAr,
-          'en': _draft.descriptionEn.isNotEmpty ? _draft.descriptionEn : descAr,
-          'hi': _draft.descriptionHi.isNotEmpty ? _draft.descriptionHi : descAr,
-        },
+        titles: content.titles,
+        descriptions: content.descriptions,
         propertyTypeCode: _draft.propertyType,
-        locations: {
-          'ar': locationAr,
-          'en': locationAr,
-          'hi': locationAr,
-        },
-        cityCode: cityCode,
+        locations: ListingContent.locationsFor(_draft),
+        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
         pricePerMonth: _draft.monthlyRent,
         bedrooms: _draft.bedrooms,
         bathrooms: _draft.bathrooms,
         areaSqM: _draft.areaSqm.toDouble(),
         imageUrls: List<String>.from(_draft.photoUrls),
-        amenitiesMap: {
-          'ar': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'مفروش بالكامل',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'نصف مفروش',
-            if (_draft.hasCentralAc) 'تكييف مركزي',
-            if (_draft.hasParking) 'موقف سيارات خاص',
-            if (_draft.hasSecurity) 'حراسة وأمن 24/7',
-            if (_draft.hasBalconyView) 'شرفة / إطلالة مميزة',
-            if (_draft.hasPoolGym) 'مسبح ونادٍ رياضي',
-            if (_draft.isPetFriendly) 'السماح بالحيوانات الأليفة',
-          ],
-          'en': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'Fully Furnished',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'Semi Furnished',
-            if (_draft.hasCentralAc) 'Central A/C',
-            if (_draft.hasParking) 'Private Parking',
-            if (_draft.hasSecurity) '24/7 Security',
-            if (_draft.hasBalconyView) 'Balcony View',
-            if (_draft.hasPoolGym) 'Pool & Gym',
-            if (_draft.isPetFriendly) 'Pet Friendly',
-          ],
-          'hi': [
-            if (_draft.furnishingStatus == FurnishingStatus.fullyFurnished) 'पूरी तरह सुसज्जित',
-            if (_draft.furnishingStatus == FurnishingStatus.semiFurnished) 'अर्ध-सुसज्जित',
-            if (_draft.hasCentralAc) 'केंद्रीय एसी',
-            if (_draft.hasParking) 'निजी पार्किंग',
-            if (_draft.hasSecurity) '24/7 सुरक्षा',
-            if (_draft.hasBalconyView) 'बालकनी दृश्य',
-            if (_draft.hasPoolGym) 'पूल और जिम',
-            if (_draft.isPetFriendly) 'पालतू जानवरों के अनुकूल',
-          ],
-        },
-        isFurnished: _draft.furnishingStatus != FurnishingStatus.unfurnished,
-        isFeatured: true,
+        amenitiesMap: content.amenities,
+        isFurnished: content.isFurnished,
+        // TAQ-282: only the server features a listing (a new one never is).
+        isFeatured: false,
         agencyNames: PropertyItem.platformAgencyNames,
-        rating: 5.0,
+        // TAQ-269: a new listing has no reviews, so it shows no rating.
+        rating: 0,
       );
 
       // 3. Persist to Owner's dedicated Firestore tree & Public Marketplace
       final ownerId = currentUser.uid;
+      // TAQ-293: save once; the local list gets the uploaded photo URLs without a second save.
+      var savedProp = managedProp;
       final savedSuccessfully = await FirestoreService().saveOwnerProperty(
         ownerId: ownerId,
         property: managedProp,
+        onPhotosUploaded: (urls) => savedProp = managedProp.copyWith(imageUrls: urls, image: urls.first),
       );
 
       if (!savedSuccessfully) {
@@ -639,10 +678,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
       // 4. Update in-memory state only upon verified cloud success
       if (isEditing) {
-        await PropertyLifecycleService().updateProperty(managedProp);
+        await PropertyLifecycleService().updateProperty(savedProp, persist: false);
         PropertyRepository().updateProperty(propertyItem);
       } else {
-        await PropertyLifecycleService().addProperty(managedProp);
+        await PropertyLifecycleService().addProperty(savedProp, persist: false);
         PropertyRepository().addProperty(propertyItem);
       }
 
@@ -655,31 +694,42 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
-      TashilAlertDialog.show(
+      // TAQ-270: the form is done once it is saved. The dialog cannot be dismissed back into a
+      // filled form (which invited a second publish); it leaves for the marketplace or «عقاراتي».
+      final router = GoRouter.maybeOf(context);
+      final goTo = await TashilAlertDialog.show<String>(
         context: context,
+        barrierDismissible: false,
         iconData: Icons.verified_rounded,
         title: isEditing
             ? loc.tr('listingUpdatedSuccessSnackbar')
             : loc.tr('propertyPublishedSuccessNotice'),
         contentText: loc.tr('propertyPublishedSuccessDesc'),
         actions: [
-          TashilButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/owner');
-              }
-            },
+          TashilButton.text(
+            key: const ValueKey('publishDoneMyProperties'),
+            onPressed: () => Navigator.of(context).pop('/owner'),
             icon: Icons.dashboard_rounded,
-            label: loc.tr('exploreUnits'),
+            label: loc.tr('myProperties'),
+          ),
+          TashilButton(
+            key: const ValueKey('publishDoneMarketplace'),
+            onPressed: () => Navigator.of(context).pop('/'),
+            icon: Icons.storefront_rounded,
+            label: loc.tr('openMarketplace'),
           ),
         ],
       );
+      router?.go(goTo ?? '/owner');
     } catch (e) {
       if (mounted) {
-        setState(() => _isSubmitting = false);
+        if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
+        setState(() {
+          _isSubmitting = false;
+          if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
+            _photoUploadError = loc.tr(propertySaveErrorKey(e, creating: !isEditing));
+          }
+        });
         TashilSnackBar.showError(
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
@@ -701,7 +751,13 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           builder: (context, countryCode, _) {
             final loc = AppLocalizations.of(context);
 
-            return Scaffold(
+            // TAQ-270: system Back leaves the form even when it was opened with go() (no stack).
+            return PopScope(
+              canPop: Navigator.of(context).canPop(),
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) GoRouter.maybeOf(context)?.go('/owner');
+              },
+              child: Scaffold(
               backgroundColor: theme.colorScheme.surface,
               appBar: const PublicHeaderNavbar(isSubPage: true, currentRoute: '/fast-onboarding'),
               body: SingleChildScrollView(
@@ -782,13 +838,29 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                           const SizedBox(height: 28),
 
                           // SUBMIT BUTTON
+                          if (_photoUploadError != null) ...[
+                            Container(
+                              key: const ValueKey('photoUploadErrorBanner'),
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              margin: const EdgeInsets.only(bottom: 12),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.errorContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                _photoUploadError!,
+                                style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                              ),
+                            ),
+                          ],
                           SizedBox(
                             height: 52,
                             child: TashilButton(
                               onPressed: _isSubmitting ? null : () => _handleSubmit(loc),
                               icon: isEditing ? Icons.save_rounded : Icons.publish_rounded,
                               label: _isSubmitting
-                                  ? loc.tr('savingListing')
+                                  ? _submittingLabel(loc)
                                   : (isEditing ? loc.tr('saveChangesAction') : loc.tr('publishPropertyDirectBtn')),
                             ),
                           ),
@@ -799,6 +871,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   ),
                 ),
               ),
+            ),
             );
           },
         );
@@ -1112,7 +1185,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   },
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
+                RepaintBoundary(child: TextFormField(
+                  onTapOutside: unfocusOnTapOutside,
                   controller: _addressSearchCtrl,
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
@@ -1136,7 +1210,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                           ),
                   ),
                   onFieldSubmitted: (_) => _handleSearchAddress(loc),
-                ),
+                )),
                 if (_draft.latitude != 0.0 && _draft.longitude != 0.0) ...[
                   const SizedBox(height: 8),
                   Row(
@@ -1167,7 +1241,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('cityLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _cityCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('cityHint'),
@@ -1177,7 +1252,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.city = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1186,7 +1261,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('districtLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _districtCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('districtHint'),
@@ -1196,7 +1272,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
                     onChanged: (v) => _draft.district = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1230,7 +1306,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: false, label: loc.tr('buildingCompoundLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _buildingNameCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('buildingCompoundHint'),
@@ -1239,7 +1316,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     onChanged: (v) => _draft.buildingName = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1248,7 +1325,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: false, label: loc.tr('unitNumberFieldLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _unitNumberCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('unitNumberFieldHint'),
@@ -1257,7 +1335,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     onChanged: (v) => _draft.unitNumber = v,
-                  ),
+                  )),
                 ],
               );
 
@@ -1304,7 +1382,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('rentPriceFieldLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _rentCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1313,8 +1392,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                    onChanged: (v) => _draft.monthlyRent = double.tryParse(v) ?? _draft.monthlyRent,
-                  ),
+                    onChanged: (v) => _draft.monthlyRent = ListingNumbers.amount(v) ?? _draft.monthlyRent,
+                  )),
                 ],
               );
 
@@ -1398,7 +1477,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             children: [
               _buildFieldBadge(isMandatory: false, label: loc.tr('securityDepositLabel'), loc: loc, theme: theme),
               const SizedBox(height: 6),
-              TextFormField(
+              RepaintBoundary(child: TextFormField(
+                onTapOutside: unfocusOnTapOutside,
                 controller: _depositCtrl,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
@@ -1407,8 +1487,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
-                onChanged: (v) => _draft.securityDeposit = double.tryParse(v),
-              ),
+                onChanged: (v) => _draft.securityDeposit = ListingNumbers.amount(v),
+              )),
             ],
           ),
           const SizedBox(height: 14),
@@ -1547,7 +1627,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('areaSqmFieldLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _areaCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1557,8 +1638,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                    onChanged: (v) => _draft.areaSqm = int.tryParse(v) ?? _draft.areaSqm,
-                  ),
+                    onChanged: (v) => _draft.areaSqm = ListingNumbers.count(v) ?? _draft.areaSqm,
+                  )),
                 ],
               );
 
@@ -1592,7 +1673,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('bedroomsLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _bedroomsCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1601,8 +1683,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                    onChanged: (v) => _draft.bedrooms = int.tryParse(v) ?? _draft.bedrooms,
-                  ),
+                    onChanged: (v) => _draft.bedrooms = ListingNumbers.count(v) ?? _draft.bedrooms,
+                  )),
                 ],
               );
 
@@ -1611,7 +1693,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: true, label: loc.tr('bathroomsLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _bathroomsCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1620,8 +1703,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                     validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                    onChanged: (v) => _draft.bathrooms = int.tryParse(v) ?? _draft.bathrooms,
-                  ),
+                    onChanged: (v) => _draft.bathrooms = ListingNumbers.count(v) ?? _draft.bathrooms,
+                  )),
                 ],
               );
 
@@ -1655,7 +1738,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 children: [
                   _buildFieldBadge(isMandatory: false, label: loc.tr('floorNumberLabel'), loc: loc, theme: theme),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  RepaintBoundary(child: TextFormField(
+                    onTapOutside: unfocusOnTapOutside,
                     controller: _floorCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -1664,8 +1748,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
-                    onChanged: (v) => _draft.floor = int.tryParse(v),
-                  ),
+                    onChanged: (v) => _draft.floor = ListingNumbers.count(v),
+                  )),
                 ],
               );
 
@@ -1677,7 +1761,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   TashilConnectedButtonGroup<BuildingAge>(
                     isFullWidth: true,
                     height: 42,
-                    selectedValue: _draft.buildingAge ?? BuildingAge.brandNew,
+                    selectedValue: _draft.buildingAge,
                     onSelectionChanged: (age) => setState(() => _draft.buildingAge = age),
                     segments: [
                       TashilConnectedButtonSegment(
@@ -1842,7 +1926,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           // Mandatory Listing Title
           _buildFieldBadge(isMandatory: true, label: loc.tr('propertyTitleField'), loc: loc, theme: theme),
           const SizedBox(height: 6),
-          TextFormField(
+          RepaintBoundary(child: TextFormField(
+            onTapOutside: unfocusOnTapOutside,
             controller: _titleArCtrl,
             decoration: InputDecoration(
               hintText: loc.tr('propertyTitleHint'),
@@ -1852,7 +1937,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             ),
             validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
             onChanged: (v) => _draft.titleAr = v,
-          ),
+          )),
           const SizedBox(height: 18),
 
           // Mandatory AI-Assisted Detailed Description
@@ -1871,7 +1956,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          TextFormField(
+          RepaintBoundary(child: TextFormField(
+            onTapOutside: unfocusOnTapOutside,
             controller: _descArCtrl,
             maxLines: 4,
             decoration: InputDecoration(
@@ -1882,8 +1968,14 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
               contentPadding: const EdgeInsets.all(12),
             ),
             validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-            onChanged: (v) => _draft.descriptionAr = v,
-          ),
+            // TAQ-269: once the owner edits the text, that text is what every language publishes;
+            // a hidden AI copy in another language no longer goes out under the owner's name.
+            onChanged: (v) {
+              _draft.descriptionAr = v;
+              _draft.descriptionEn = '';
+              _draft.descriptionHi = '';
+            },
+          )),
           const SizedBox(height: 18),
 
           // Optional Video Tour
@@ -1892,7 +1984,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             children: [
               _buildFieldBadge(isMandatory: false, label: loc.tr('videoTourUrlLabel'), loc: loc, theme: theme),
               const SizedBox(height: 6),
-              TextFormField(
+              RepaintBoundary(child: TextFormField(
+                onTapOutside: unfocusOnTapOutside,
                 controller: _videoTourCtrl,
                 decoration: InputDecoration(
                   hintText: loc.tr('videoTourUrlHint'),
@@ -1901,7 +1994,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 onChanged: (v) => _draft.videoTourUrl = v,
-              ),
+              )),
             ],
           ),
         ],

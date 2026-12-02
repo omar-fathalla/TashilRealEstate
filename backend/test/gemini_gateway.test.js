@@ -36,8 +36,10 @@ test.after(() => {
   if (ambientEmulatorFlag !== undefined) process.env.FUNCTIONS_EMULATOR = ambientEmulatorFlag;
 });
 
+// TAQ-342: a usable Egypt valuation answer (finished, JSON, EGP, sane rent).
+const OK_TEXT = JSON.stringify({ currency: "EGP", estimatedRent: 32500, minRent: 29250, maxRent: 36500 });
 const OK_PAYLOAD = {
-  candidates: [{ content: { parts: [{ text: "{\"ok\":true}" }] } }],
+  candidates: [{ content: { parts: [{ text: OK_TEXT }] }, finishReason: "STOP" }],
   usageMetadata: { totalTokenCount: 12 },
   modelVersion: "gemini-3.5-flash",
 };
@@ -46,13 +48,22 @@ function textRequest(text = "Estimate the rent for a 2 bedroom flat.") {
   return { contents: [{ parts: [{ text }] }] };
 }
 
-function call({ feature = "valuation", model, request = textRequest(), uid = null, role, ip = "203.0.113.7", rawRequest } = {}) {
+function call({ feature = "semantic_search", model, request = textRequest(), uid = null, role, ip = "203.0.113.7", rawRequest, context } = {}) {
+  const ctx = context !== undefined ? context : feature === "valuation" ? { country: "EG" } : undefined;
   return fns.geminiGenerate.run({
-    data: { feature, model, request },
+    data: { feature, model, request, ...(ctx ? { context: ctx } : {}) },
     auth: uid ? { uid, token: role ? { uid, role } : { uid } } : undefined,
     // The visitor's address is both the trusted X-Forwarded-For entry and the TCP peer, so each
     // `ip` is its own bucket whether or not the header is trusted (FUNCTIONS_EMULATOR).
     rawRequest: rawRequest || { headers: { "x-forwarded-for": `198.51.100.99, ${ip}` }, ip: "198.51.100.99", socket: { remoteAddress: ip } },
+  });
+}
+
+function status({ uid = null, ip = "203.0.113.7", data = {} } = {}) {
+  return fns.aiQuotaStatus.run({
+    data,
+    auth: uid ? { uid, token: { uid } } : undefined,
+    rawRequest: { headers: { "x-forwarded-for": `198.51.100.99, ${ip}` }, ip: "198.51.100.99", socket: { remoteAddress: ip } },
   });
 }
 
@@ -105,7 +116,7 @@ test("TAQ-19: every visitor feature works signed out; sign-in-only features work
   ]);
   for (const feature of visitorFeatures) {
     const result = await call({ feature, ip: `192.0.2.${visitorFeatures.indexOf(feature) + 1}` });
-    assert.equal(result.candidates[0].content.parts[0].text, "{\"ok\":true}");
+    assert.equal(result.candidates[0].content.parts[0].text, OK_TEXT);
   }
   for (const feature of ["onboarding", "document_ocr"]) {
     await call({ feature, uid: "owner-1", role: "Owner" });
@@ -184,30 +195,43 @@ test("TAQ-19: a missing secret fails closed without calling Gemini", async () =>
 
 const modelsCalled = () => calls.map((c) => c.url.match(/models\/([^:]+):/)[1]);
 
-test("TAQ-19/TAQ-89: allowlisted models run as asked; retired and legacy app ids map to the default", async () => {
-  for (const model of ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]) {
-    await call({ uid: "u1", model });
+test("TAQ-326: a model sent by the app is ignored; every call runs on the configured model", async () => {
+  const sent = [
+    "gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest",
+    "gemini-2.5-flash", "gemini-3.8-pro", "gemini-2.5-pro", "gemini-ultra", "../../v1/files", 42, undefined,
+  ];
+  for (const model of sent) await call({ uid: "u1", model });
+  assert.deepEqual(modelsCalled(), sent.map(() => "gemini-3.5-flash"));
+  assert.equal(gw.clientModelBucket("gemini-3.8-flash"), "allowlisted");
+  assert.equal(gw.clientModelBucket("gemini-2.5-flash"), "legacy-alias");
+  assert.equal(gw.clientModelBucket("anything-else"), "unknown");
+  assert.equal(gw.clientModelBucket(42), "not-a-string");
+});
+
+test("TAQ-326: a sent model is logged only as its bucket, rate-limited, never the raw string or user content", async () => {
+  gw.resetClientModelLogForTesting();
+  const lines = [];
+  const original = { info: logger.info, warn: logger.warn, error: logger.error };
+  for (const level of Object.keys(original)) logger[level] = (...args) => lines.push(JSON.stringify(args));
+  try {
+    gw.deps.now = () => Date.UTC(2026, 11, 1, 10, 0, 0);
+    const prompt = "Tenant Fatima Ali, passport A1234567";
+    for (let i = 0; i < 3; i += 1) await call({ uid: "u1", model: "secret-model-xyz", request: textRequest(prompt) });
+    await call({ uid: "u1", model: "gemini-2.5-flash" });
+    await call({ uid: "u1" });
+    gw.deps.now = () => Date.UTC(2026, 11, 1, 10, 11, 0);
+    await call({ uid: "u1", model: "secret-model-xyz" });
+  } finally {
+    Object.assign(logger, original);
   }
-  await call({ uid: "u1", model: "gemini-2.5-flash" });
-  await call({ uid: "u1", model: "gemini-2.5-flash-lite" });
-  await call({ uid: "u1", model: "gemini-3.8-pro" });
-  await call({ uid: "u1", model: "gemini-1.5-flash" });
-  await call({ uid: "u1" });
-  assert.deepEqual(modelsCalled(), [
-    "gemini-3.5-flash",
-    "gemini-3.8-flash",
-    "gemini-flash-latest",
-    "gemini-flash-lite-latest",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash",
-  ]);
-  for (const model of ["gemini-2.5-pro", "gemini-ultra", "../../v1/files", 42]) {
-    await expectCode(call({ uid: "u1", model }), "invalid-argument");
+  const notes = lines.filter((line) => line.includes("ignored a client-sent model"));
+  assert.equal(notes.length, 3, "unknown once, legacy-alias once, unknown again after 10 minutes");
+  assert.match(notes[0], /"bucket":"unknown"/);
+  assert.match(notes[1], /"bucket":"legacy-alias"/);
+  const logged = lines.join("\n");
+  for (const needle of ["secret-model-xyz", "gemini-2.5-flash", "Fatima", "A1234567"]) {
+    assert.ok(!logged.includes(needle), `log leaked ${needle}`);
   }
-  assert.equal(calls.length, 9);
 });
 
 test("TAQ-89: GEMINI_MODEL sets the server-side default; an unknown value falls back safely", async () => {
@@ -618,4 +642,402 @@ test("TAQ-19: logs carry sizes and outcome, never the prompt or the key", async 
   for (const needle of ["Fatima", "A1234567", "971501234567", TEST_KEY]) {
     assert.ok(!logged.includes(needle), `log leaked ${needle}`);
   }
+});
+
+// --- TAQ-322: valuation allowance (15 a day signed in, 3 per visitor IP), server-enforced ---
+
+const VALUATION = "valuation";
+
+test("TAQ-322: valuations are limited to 15 a day signed in and 3 per visitor IP", () => {
+  assert.deepEqual(gw.FEATURE_DAILY_LIMITS, { valuation: { user: 15, visitor: 3 } });
+});
+
+test("TAQ-322: the 16th valuation of the day is refused with the quota details; other AI features still run", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 8, 0, 0);
+  for (let i = 0; i < 15; i += 1) {
+    const result = await call({ feature: VALUATION, uid: "owner-1" });
+    assert.equal(result.quota.remaining, 14 - i);
+    assert.equal(result.quota.limit, 15);
+  }
+  await assert.rejects(call({ feature: VALUATION, uid: "owner-1" }), (err) => {
+    assert.equal(err.code, "resource-exhausted");
+    assert.equal(err.details.quota, VALUATION);
+    assert.equal(err.details.remaining, 0);
+    assert.equal(err.details.limit, 15);
+    assert.equal(err.details.resetsAt, "2026-12-02T00:00:00.000Z");
+    return true;
+  });
+  assert.equal(calls.length, 15, "the refused call never reached Gemini");
+  await call({ feature: "semantic_search", uid: "owner-1" });
+  await call({ feature: VALUATION, uid: "owner-2" });
+  const st = await status({ uid: "owner-1" });
+  assert.deepEqual([st.used, st.remaining, st.limit, st.day], [15, 0, 15, "2026-12-01"]);
+});
+
+test("TAQ-322: a call Gemini does not answer with 200 is refunded by the server, exactly once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 9, 0, 0);
+  reply = geminiReply(500, { error: { message: "boom" } });
+  await expectCode(call({ feature: VALUATION, uid: "owner-1" }), "unavailable");
+  reply = geminiReply(429, { error: { message: "busy" } });
+  await expectCode(call({ feature: VALUATION, uid: "owner-1" }), "resource-exhausted");
+  reply = async () => {
+    const err = new Error("aborted");
+    err.name = "AbortError";
+    throw err;
+  };
+  await expectCode(call({ feature: VALUATION, uid: "owner-1" }), "deadline-exceeded");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 15);
+  reply = geminiReply(200, OK_PAYLOAD);
+  await call({ feature: VALUATION, uid: "owner-1" });
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-1").get()).data();
+  assert.deepEqual(doc.valuationHolds, {}, "no hold is left open");
+  // A replayed refund for a settled or already refunded hold changes nothing.
+  const ref = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-1");
+  await ref.update({ "valuationHolds.h1": "2026-12-01", valuationCount: 2 });
+  const hold = { ref, feature: VALUATION, holdId: "h1" };
+  assert.equal(await gw.releaseHold(hold), true);
+  assert.equal(await gw.releaseHold(hold), false);
+  assert.equal((await ref.get()).data().valuationCount, 1);
+});
+
+test("TAQ-322: a 200 from Gemini is counted even if the app has stopped waiting", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 9, 30, 0);
+  let finish;
+  reply = (url, init) => new Promise((resolve) => {
+    finish = () => resolve(geminiReply(200, OK_PAYLOAD)(url, init));
+  });
+  const pending = call({ feature: VALUATION, uid: "owner-1" });
+  await new Promise((r) => setTimeout(r, 50));
+  // The app's own timeout fires here; the server still finishes the call.
+  finish();
+  await pending;
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+});
+
+test("TAQ-322: visitors get 3 valuations per IP bucket; another IP has its own 3", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 10, 0, 0);
+  for (let i = 0; i < 3; i += 1) await call({ feature: VALUATION, ip: "203.0.113.20" });
+  await assert.rejects(call({ feature: VALUATION, ip: "203.0.113.20" }), (err) => {
+    assert.equal(err.code, "resource-exhausted");
+    assert.equal(err.details.quota, VALUATION);
+    assert.equal(err.details.limit, 3);
+    return true;
+  });
+  assert.equal((await status({ ip: "203.0.113.20" })).remaining, 0);
+  assert.equal((await status({ ip: "203.0.113.21" })).remaining, 3);
+  await call({ feature: VALUATION, ip: "203.0.113.21" });
+  assert.equal((await status({ ip: "203.0.113.21" })).remaining, 2);
+  for (const id of (await db.collection(gw.RATE_LIMIT_COLLECTION).get()).docs.map((d) => d.id)) {
+    assert.doesNotMatch(id, /203\.0\.113/);
+  }
+});
+
+test("TAQ-322: the allowance rolls over at UTC midnight (02:00 Cairo)", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 23, 59, 0);
+  await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-1").set({ valuationDay: "2026-12-01", valuationCount: 15 });
+  await expectCode(call({ feature: VALUATION, uid: "owner-1" }), "resource-exhausted");
+  assert.equal((await status({ uid: "owner-1" })).resetsAt, "2026-12-02T00:00:00.000Z");
+  gw.deps.now = () => Date.UTC(2026, 11, 2, 0, 0, 0);
+  const st = await status({ uid: "owner-1" });
+  assert.deepEqual([st.day, st.remaining], ["2026-12-02", 15]);
+  const result = await call({ feature: VALUATION, uid: "owner-1" });
+  assert.equal(result.quota.remaining, 14);
+  assert.equal(gw.utcDay(Date.UTC(2026, 11, 1, 21, 59, 0)), "2026-12-01", "23:59 Cairo is still Dec 1 UTC");
+});
+
+test("TAQ-322: 20 parallel valuations by one user use exactly 15 units", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 11, 0, 0);
+  const results = await Promise.allSettled(
+    Array.from({ length: 20 }, (_, i) => call({ feature: VALUATION, uid: "owner-1", request: textRequest(`parallel ${i}`) })),
+  );
+  const ok = results.filter((r) => r.status === "fulfilled");
+  const refused = results.filter((r) => r.status === "rejected");
+  assert.equal(ok.length, 15);
+  assert.equal(refused.length, 5);
+  for (const r of refused) assert.equal(r.reason.code, "resource-exhausted");
+  assert.equal(calls.length, 15);
+  const st = await status({ uid: "owner-1" });
+  assert.deepEqual([st.used, st.remaining], [15, 0]);
+});
+
+test("TAQ-322: aiQuotaStatus reports only the caller's own count and writes nothing", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 12, 0, 0);
+  await call({ feature: VALUATION, uid: "owner-1" });
+  await call({ feature: VALUATION, uid: "owner-1" });
+  // A uid or bucket in the request is ignored: the caller always gets their own count.
+  const other = await status({ uid: "owner-2", data: { feature: VALUATION, uid: "owner-1", bucket: "uid_owner-1" } });
+  assert.equal(other.remaining, 15);
+  assert.equal((await status({ uid: "owner-1" })).remaining, 13);
+  const visitor = await status({ data: { uid: "owner-1" } });
+  assert.deepEqual([visitor.limit, visitor.remaining], [3, 3]);
+  await expectCode(status({ uid: "owner-1", data: { feature: "semantic_search" } }), "invalid-argument");
+  const ids = (await db.collection(gw.RATE_LIMIT_COLLECTION).get()).docs.map((d) => d.id);
+  assert.deepEqual(ids.sort(), ["uid_owner-1"], "status reads never create documents");
+});
+
+test("TAQ-328: an owner's used-up uid count never reaches a visitor on the same IP", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 12, 30, 0);
+  for (let i = 0; i < 15; i += 1) await call({ feature: VALUATION, uid: "owner-1", ip: "203.0.113.40" });
+  await expectCode(call({ feature: VALUATION, uid: "owner-1", ip: "203.0.113.40" }), "resource-exhausted");
+  assert.equal((await status({ uid: "owner-1", ip: "203.0.113.40" })).remaining, 0);
+  // Same phone, signed out: the visitor's own IP bucket is fresh.
+  const visitor = await status({ ip: "203.0.113.40" });
+  assert.deepEqual([visitor.limit, visitor.used, visitor.remaining], [3, 0, 3]);
+  const result = await call({ feature: VALUATION, ip: "203.0.113.40" });
+  assert.equal(result.quota.remaining, 2);
+  // A tenant signing in on the same phone has their own count too.
+  assert.equal((await status({ uid: "tenant-1", ip: "203.0.113.40" })).remaining, 15);
+});
+
+test("TAQ-322: aiQuotaStatus is a callable gated like the gateway (App Check, secret, no public HTTP)", () => {
+  const status = fns.aiQuotaStatus.__endpoint;
+  const gateway = fns.geminiGenerate.__endpoint;
+  assert.ok(status.callableTrigger);
+  assert.equal(status.httpsTrigger, undefined);
+  assert.deepEqual(status.secretEnvironmentVariables.map((s) => s.key), ["GEMINI_API_KEY"]);
+  const src = require("fs").readFileSync(require.resolve("../gemini_gateway"), "utf8");
+  const block = src.slice(src.indexOf("const aiQuotaStatus = onCall("));
+  assert.match(block.slice(0, 300), /enforceAppCheck: appCheckEnforced\(\)/);
+  assert.equal(gateway.callableTrigger !== undefined, true);
+});
+
+test("TAQ-322: quota logs never carry the visitor IP", async () => {
+  const lines = [];
+  const original = { info: logger.info, warn: logger.warn, error: logger.error };
+  for (const level of Object.keys(original)) logger[level] = (...args) => lines.push(JSON.stringify(args));
+  try {
+    gw.deps.now = () => Date.UTC(2026, 11, 1, 13, 0, 0);
+    for (let i = 0; i < 4; i += 1) await call({ feature: VALUATION, ip: "203.0.113.77" }).catch(() => {});
+    reply = geminiReply(500, {});
+    await call({ feature: VALUATION, ip: "203.0.113.78" }).catch(() => {});
+    await status({ ip: "203.0.113.77" });
+  } finally {
+    Object.assign(logger, original);
+  }
+  assert.ok(!lines.join("\n").includes("203.0.113.7"));
+});
+
+// --- TAQ-334: client idempotency key ---
+
+const RUN_KEY = "run-0123456789abcdef";
+
+function runKey(requestId, { uid = "owner-1", ip = "203.0.113.50", feature = VALUATION, request = textRequest(), country = "EG" } = {}) {
+  return fns.geminiGenerate.run({
+    data: { feature, request, requestId, ...(feature === VALUATION ? { context: { country } } : {}) },
+    auth: uid ? { uid, token: { uid } } : undefined,
+    rawRequest: { headers: { "x-forwarded-for": `198.51.100.99, ${ip}` }, ip: "198.51.100.99", socket: { remoteAddress: ip } },
+  });
+}
+
+test("TAQ-334: a repeated key within 10 minutes gets the stored answer and is counted once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 0, 0);
+  const first = await runKey(RUN_KEY);
+  const again = await runKey(RUN_KEY);
+  assert.deepEqual(again, first);
+  assert.equal(calls.length, 1, "Gemini answered once");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  await runKey("run-fedcba9876543210");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 13, "a new key is a new valuation");
+  await runKey(RUN_KEY, { uid: "tenant-1" });
+  assert.equal((await status({ uid: "tenant-1" })).remaining, 14, "the key is scoped to the caller");
+  assert.equal(calls.length, 3);
+});
+
+test("TAQ-334: a call without a 200 is refunded and leaves no stored key; the retry counts once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 5, 0);
+  reply = geminiReply(500, { error: { message: "boom" } });
+  await expectCode(runKey(RUN_KEY), "unavailable");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 15, "refunded on the server");
+  assert.equal((await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).size, 0);
+  reply = geminiReply(200, OK_PAYLOAD);
+  await runKey(RUN_KEY);
+  await runKey(RUN_KEY);
+  assert.equal(calls.length, 2, "the failed call and one answered retry");
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-1").get()).data();
+  assert.deepEqual(doc.valuationHolds, {}, "no hold is left open");
+});
+
+test("TAQ-334: two calls with one key at the same time reach Gemini once", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 10, 0);
+  const pollMs = gw.deps.pollMs;
+  gw.deps.pollMs = 20;
+  try {
+    const inner = geminiReply(200, OK_PAYLOAD);
+    reply = (url, init) => new Promise((resolve) => setTimeout(() => resolve(inner(url, init)), 300));
+    const [a, b] = await Promise.all([runKey(RUN_KEY), runKey(RUN_KEY)]);
+    assert.deepEqual(a, b);
+    assert.equal(calls.length, 1);
+    assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  } finally {
+    gw.deps.pollMs = pollMs;
+  }
+});
+
+test("TAQ-334: after 10 minutes the same key is a new valuation", async () => {
+  const t0 = Date.UTC(2026, 11, 1, 15, 20, 0);
+  gw.deps.now = () => t0;
+  await runKey(RUN_KEY);
+  gw.deps.now = () => t0 + gw.IDEMPOTENCY_TTL_MS + 1000;
+  await runKey(RUN_KEY);
+  assert.equal(calls.length, 2);
+  assert.equal((await status({ uid: "owner-1" })).remaining, 13);
+});
+
+test("TAQ-334: stored keys are hashed per caller; other features and bad keys are not deduplicated", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 15, 30, 0);
+  await runKey(RUN_KEY, { uid: null, ip: "203.0.113.51" });
+  for (const d of (await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).docs) {
+    assert.doesNotMatch(d.id, /run-0123|203\.0\.113/);
+    assert.deepEqual(Object.keys(d.data()).sort(), ["createdAtMs", "expiresAt", "feature", "responseJson", "state"]);
+  }
+  await runKey(RUN_KEY, { feature: "semantic_search" });
+  await runKey(RUN_KEY, { feature: "semantic_search" });
+  await runKey("short", { uid: "owner-9" });
+  await runKey("short", { uid: "owner-9" });
+  assert.equal(calls.length, 5);
+  assert.equal((await status({ uid: "owner-9" })).remaining, 13);
+});
+
+// --- TAQ-342: a valuation counts only with a usable answer ---
+
+function answer(text, { finishReason = "STOP", parts } = {}) {
+  return { candidates: [{ content: { parts: parts || [{ text }] }, finishReason }], usageMetadata: { candidatesTokenCount: 900, thoughtsTokenCount: 0 } };
+}
+const EG_OK = JSON.stringify({ currency: "EGP", estimatedRent: 32500 });
+const AE_OK = JSON.stringify({ currency: "AED", estimatedRent: 12500 });
+
+const UNUSABLE = {
+  "cut off (MAX_TOKENS)": answer(EG_OK.slice(0, 20), { finishReason: "MAX_TOKENS" }),
+  "prose, no JSON": answer("The rent in New Cairo is about 32,500 EGP."),
+  "empty candidates": { candidates: [] },
+  "zero rent": answer(JSON.stringify({ currency: "EGP", estimatedRent: 0 })),
+  "wrong currency": answer(JSON.stringify({ currency: "AED", estimatedRent: 32500 })),
+  "no currency": answer(JSON.stringify({ estimatedRent: 32500 })),
+  "rent out of range": answer(JSON.stringify({ currency: "EGP", estimatedRent: 90000000 })),
+  "blocked (SAFETY)": answer(EG_OK, { finishReason: "SAFETY" }),
+};
+
+for (const [name, payload] of Object.entries(UNUSABLE)) {
+  test(`TAQ-342: Egypt valuation with an unusable 200 (${name}) is refunded, not stored, invalid_output`, async () => {
+    gw.deps.now = () => Date.UTC(2026, 11, 1, 17, 0, 0);
+    reply = geminiReply(200, payload);
+    await assert.rejects(runKey(RUN_KEY, { uid: "tenant-1" }), (err) => {
+      assert.equal(err.code, "unavailable");
+      assert.equal(err.details && err.details.reason, "invalid_output");
+      return true;
+    });
+    assert.equal((await status({ uid: "tenant-1" })).remaining, 15, "refunded on the server");
+    assert.equal((await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).size, 0, "nothing stored under the key");
+    const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_tenant-1").get()).data();
+    assert.deepEqual(doc.valuationHolds, {});
+  });
+}
+
+test("TAQ-342: a same-key retry after invalid_output calls Gemini again and counts only a usable answer", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 17, 5, 0);
+  reply = geminiReply(200, UNUSABLE["cut off (MAX_TOKENS)"]);
+  await expectCode(runKey(RUN_KEY, { uid: "tenant-1" }), "unavailable");
+  await expectCode(runKey(RUN_KEY, { uid: "tenant-1" }), "unavailable");
+  assert.equal(calls.length, 2, "an invalid answer is never replayed");
+  assert.equal((await status({ uid: "tenant-1" })).remaining, 15);
+  reply = geminiReply(200, answer(EG_OK));
+  const ok = await runKey(RUN_KEY, { uid: "tenant-1" });
+  assert.equal(ok.quota.remaining, 14);
+  const again = await runKey(RUN_KEY, { uid: "tenant-1" });
+  assert.deepEqual(again, ok, "the usable answer is replayed");
+  assert.equal(calls.length, 3);
+  assert.equal((await status({ uid: "tenant-1" })).remaining, 14, "counted once");
+});
+
+test("TAQ-342: JSON split across parts (thought parts skipped) and fenced JSON are usable", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 17, 10, 0);
+  reply = geminiReply(200, answer(null, { parts: [{ text: "thinking", thought: true }, { text: EG_OK.slice(0, 10) }, { text: EG_OK.slice(10) }] }));
+  await runKey(RUN_KEY, { uid: "tenant-1" });
+  reply = geminiReply(200, answer("```json\n" + EG_OK + "\n```"));
+  await runKey("run-fenced-0123456789", { uid: "tenant-1" });
+  assert.equal((await status({ uid: "tenant-1" })).remaining, 13);
+});
+
+test("TAQ-342: the currency must be the country's own (UAE needs AED)", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 17, 15, 0);
+  reply = geminiReply(200, answer(EG_OK));
+  await expectCode(runKey(RUN_KEY, { uid: "tenant-1", country: "AE" }), "unavailable");
+  reply = geminiReply(200, answer(AE_OK));
+  await runKey("run-uae-0123456789ab", { uid: "tenant-1", country: "AE" });
+  await expectCode(runKey("run-nocountry-01234567", { uid: "tenant-1", country: "XX" }), "unavailable");
+  assert.equal((await status({ uid: "tenant-1" })).remaining, 14);
+});
+
+test("TAQ-342: refunds are idempotent and never go below the day's start or above the limit", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 17, 20, 0);
+  const pollMs = gw.deps.pollMs;
+  gw.deps.pollMs = 20;
+  try {
+    // Two same-key calls at once with an unusable answer: one Gemini call, one hold, one refund.
+    const inner = geminiReply(200, UNUSABLE["prose, no JSON"]);
+    reply = (url, init) => new Promise((resolve) => setTimeout(() => resolve(inner(url, init)), 300));
+    const first = runKey(RUN_KEY, { uid: "tenant-1" });
+    // The second call starts once the first one holds the key, so it is truly in flight.
+    while ((await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).size === 0) await new Promise((r) => setTimeout(r, 10));
+    const results = await Promise.allSettled([first, runKey(RUN_KEY, { uid: "tenant-1" })]);
+    assert.deepEqual(results.map((r) => r.status), ["rejected", "rejected"]);
+    assert.equal(calls.length, 1);
+    assert.equal((await status({ uid: "tenant-1" })).remaining, 15, "refunded once, not twice");
+
+    // Refund then a usable retry: 14. Releasing the same hold again changes nothing.
+    reply = geminiReply(200, answer(EG_OK));
+    await runKey(RUN_KEY, { uid: "tenant-1" });
+    assert.equal((await status({ uid: "tenant-1" })).remaining, 14);
+    const ref = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_tenant-1");
+    const fake = { ref, feature: VALUATION, holdId: "not-a-real-hold", idemRef: null };
+    assert.equal(await gw.releaseHold(fake), false);
+    assert.equal((await status({ uid: "tenant-1" })).remaining, 14, "an unknown or used hold refunds nothing");
+
+    // A hold from yesterday never lowers today's count; the count never goes negative.
+    await ref.set({ valuationDay: "2026-12-01", valuationCount: 1, valuationHolds: { old: "2026-11-30", h0: "2026-12-01" } }, { merge: true });
+    await gw.releaseHold({ ref, feature: VALUATION, holdId: "old" });
+    assert.equal((await ref.get()).data().valuationCount, 1, "yesterday's hold leaves today's count");
+    assert.equal(await gw.releaseHold({ ref, feature: VALUATION, holdId: "h0" }), true);
+    assert.equal(await gw.releaseHold({ ref, feature: VALUATION, holdId: "h0" }), false);
+    assert.equal((await ref.get()).data().valuationCount, 0, "floored at the day's start");
+
+    // At the limit, concurrent new keys cannot go past it.
+    await ref.set({ valuationDay: "2026-12-01", valuationCount: 14, valuationHolds: {} }, { merge: true });
+    const burst = await Promise.allSettled([1, 2, 3].map((i) => runKey(`run-burst-${i}-0123456789`, { uid: "tenant-1" })));
+    assert.equal(burst.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal((await status({ uid: "tenant-1" })).remaining, 0);
+    assert.equal((await ref.get()).data().valuationCount, 15);
+  } finally {
+    gw.deps.pollMs = pollMs;
+  }
+});
+
+test("TAQ-342: the valuation log line has sizes and enums only", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 17, 30, 0);
+  const logger = require("firebase-functions/logger");
+  const seen = [];
+  const original = logger.info;
+  logger.info = (message, entry) => { seen.push({ message, entry }); };
+  try {
+    reply = geminiReply(200, UNUSABLE["prose, no JSON"]);
+    await expectCode(runKey(RUN_KEY, { uid: "tenant-secret-uid", ip: "203.0.113.99" }), "unavailable");
+  } finally {
+    logger.info = original;
+  }
+  const line = seen.find((s) => s.message === "geminiGenerate valuation answer");
+  assert.ok(line, "logged");
+  assert.deepEqual(Object.keys(line.entry).sort(),
+    ["answerChars", "country", "feature", "finishReason", "ms", "outputTokens", "parts", "reason", "refunded", "status", "thoughtsTokens", "usable"]);
+  for (const value of Object.values(line.entry)) {
+    assert.ok(value === null || ["number", "boolean"].includes(typeof value) || /^[A-Za-z_]{1,32}$/.test(value), String(value));
+  }
+  const all = JSON.stringify(seen);
+  for (const secret of ["tenant-secret-uid", "203.0.113.99", "New Cairo", "Estimate the rent", RUN_KEY]) {
+    assert.ok(!all.includes(secret), `log must not hold ${secret}`);
+  }
+  assert.equal(line.entry.usable, false);
+  assert.equal(line.entry.reason, "not_json");
+  assert.equal(line.entry.country, "EG");
 });

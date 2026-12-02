@@ -33,13 +33,26 @@ dependencies:
   firebase_performance: ^0.11.6
   cloud_functions: ^6.5.0
   firebase_storage: ^13.6.0
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  patrol: ^4.12.0
+
+# TAQ-252: Patrol device tests (patrol_test/) run against the dev Android app only, through
+# tool/patrol_android_dev.sh. They never target the prod flavor.
+patrol:
+  app_name: Tashil Aqar Dev
+  flavor: dev
+  test_directory: patrol_test
+  android:
+    package_name: com.tashil.aqar.dev
 
 flutter:
+  # TAQ-252: Android has prod and dev product flavors; builds without --flavor stay prod.
+  default-flavor: prod
   uses-material-design: true
   assets:
     - assets/images/properties/

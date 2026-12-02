@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tashil_real_estate/core/widgets/active_ai_model_text.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -159,7 +160,7 @@ void main() {
 
       expect(find.text('المستشار القانوني العقاري الذكي'), findsOneWidget);
       expect(find.text('Google Search Grounded'), findsOneWidget);
-      expect(find.text('Gemini 3.8 Flash Legal'), findsOneWidget);
+      expect(find.byType(ActiveAiModelText), findsOneWidget);
       expect(find.byIcon(Icons.close_rounded), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
     });

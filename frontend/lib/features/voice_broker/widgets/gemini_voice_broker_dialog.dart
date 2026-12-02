@@ -62,26 +62,14 @@ class _GeminiVoiceBrokerDialogState extends State<GeminiVoiceBrokerDialog> {
     super.dispose();
   }
 
+  // TAQ-329: the greeting is a static line built from the listing; opening the dialog makes no AI call.
   void _sendInitialGreeting() {
-    final greetingMsg = _service.processUserSpeech(
-      userSpeechText: 'مرحباً',
-      property: widget.property,
-      dialect: _selectedDialect,
-      conversationHistory: [],
-    );
-
-    greetingMsg.then((msg) {
-      if (mounted) {
-        setState(() {
-          _messages.add(msg);
-        });
-        if (!_isMuted) {
-          _service.speakResponseText(msg.text, onComplete: () {
-            if (mounted) setState(() {});
-          });
-        }
-        _scrollToBottom();
-      }
+    _messages.add(_service.greeting(property: widget.property, dialect: _selectedDialect));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isMuted || _messages.isEmpty) return;
+      _service.speakResponseText(_messages.first.text, onComplete: () {
+        if (mounted) setState(() {});
+      });
     });
   }
 
@@ -903,7 +891,7 @@ class _GeminiVoiceBrokerDialogState extends State<GeminiVoiceBrokerDialog> {
               return TashilFloatingActionButton(
                 onPressed: _toggleMicListening,
                 icon: isListening ? Icons.stop_rounded : Icons.mic_rounded,
-                tooltip: loc.tr('talkToVoiceBroker'),
+                tooltip: '${loc.tr('talkToVoiceBroker')} · ${loc.tr('demoSimulated')}',
                 size: TashilFabSize.small,
               );
             },

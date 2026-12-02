@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/cards/tashil_cards.dart';
 import '../../../core/design_system/carousel/tashil_carousels.dart';
@@ -12,6 +13,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../virtual_staging/widgets/ai_virtual_staging_dialog.dart';
 import '../../voice_broker/widgets/gemini_voice_broker_dialog.dart';
 import '../../requests/widgets/request_listing_sheet.dart';
+import '../../owner_portal/widgets/property_share_dialog.dart' show propertyShareUrl;
 import '../models/property_item.dart';
 
 class PropertyDetailsDialog extends StatefulWidget {
@@ -241,7 +243,8 @@ class _PropertyDetailsDialogState extends State<PropertyDetailsDialog> {
                                 showIndicator: widget.property.imageUrls.length > 1,
                                 showArrows: widget.property.imageUrls.length > 1,
                               ),
-                              PositionedDirectional(
+                              // TAQ-269: no stars on a listing that has no rating yet.
+                            if (widget.property.rating > 0) PositionedDirectional(
                                 top: 16.0,
                                 start: 16.0,
                                 child: Container(
@@ -634,7 +637,8 @@ class _PropertyDetailsDialogState extends State<PropertyDetailsDialog> {
                     size: 40.0,
                     iconSize: 20.0,
                     icon: Icons.mic_none_rounded,
-                    tooltip: loc.tr('talkToVoiceBroker'),
+                    // TAQ-305: the voice broker is simulated.
+                    tooltip: '${loc.tr('talkToVoiceBroker')} · ${loc.tr('demoSimulated')}',
                     onPressed: () => GeminiVoiceBrokerDialog.show(context, widget.property),
                   ),
                   TashilIconButton.tonal(
@@ -642,7 +646,10 @@ class _PropertyDetailsDialogState extends State<PropertyDetailsDialog> {
                     iconSize: 20.0,
                     icon: Icons.share_outlined,
                     tooltip: loc.tr('share'),
-                    onPressed: () {
+                    // TAQ-281: copy the listing's link for real before saying it was copied.
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: propertyShareUrl(widget.property.id)));
+                      if (!context.mounted) return;
                       TashilSnackBar.showSuccess(
                         context: context,
                         message: loc.tr('shareCopied'),

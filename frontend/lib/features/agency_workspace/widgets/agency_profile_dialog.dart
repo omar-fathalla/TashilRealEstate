@@ -79,6 +79,27 @@ class AgencyProfileDialog extends StatelessWidget {
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: scheme.onSurfaceVariant),
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (identity.licenceStatusKey != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  identity.licenceStatus == 'verified' ? Icons.verified_outlined : Icons.schedule_outlined,
+                                  size: 14,
+                                  color: identity.licenceStatus == 'rejected' ? scheme.error : scheme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    loc.tr(identity.licenceStatusKey!),
+                                    key: const ValueKey('agency-profile-licence'),
+                                    style: TextStyle(fontSize: 12, color: identity.licenceStatus == 'rejected' ? scheme.error : scheme.onSurfaceVariant),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -92,7 +113,7 @@ class AgencyProfileDialog extends StatelessWidget {
               const TashilDivider.middleInset(),
               const SizedBox(height: 8),
               _MenuItem(icon: Icons.dashboard_outlined, title: loc.tr('dashboard'), onTap: onDashboard),
-              _MenuItem(icon: Icons.tune_rounded, title: loc.tr('settings'), onTap: onSettings),
+              _MenuItem(icon: Icons.settings_rounded, title: loc.tr('settings'), onTap: onSettings),
               _MenuItem(icon: Icons.travel_explore_rounded, title: loc.tr('browseAsVisitor'), onTap: onBrowse),
               if (identity.email.isNotEmpty)
                 _MenuItem(icon: Icons.security_rounded, title: loc.tr('accountSecurity'), onTap: onSecurity),

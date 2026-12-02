@@ -28,7 +28,8 @@ class FinancialKpiSummaryGrid extends StatelessWidget {
       _buildCard(
         title: loc.tr('netCollectedProfitsKpi'),
         value: '${CurrencyFormatter.formatAmount(summary.totalCollectedNet, langCode: lang)} $currency',
-        subtitle: '${loc.tr('netMarginRatio')}: ${summary.netProfitMargin.toStringAsFixed(1)}%',
+        // TAQ-285: expenses are not recorded, so a margin figure would always read 100%.
+        subtitle: loc.tr('netMarginExpensesNote'),
         icon: Icons.account_balance_wallet_rounded,
         color: colorScheme.secondary,
         bgColor: colorScheme.secondaryContainer.withValues(alpha: 0.5),

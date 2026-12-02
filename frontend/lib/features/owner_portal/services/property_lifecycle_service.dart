@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
 import 'package:tashil_real_estate/core/services/firestore_service.dart';
 import 'package:tashil_real_estate/core/services/storage/local_storage_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
@@ -18,6 +19,9 @@ class PropertyLifecycleService {
       return null;
     }
   }
+  @visibleForTesting
+  set firestoreServiceForTesting(FirestoreService? service) => _firestoreServiceInstance = service;
+
   StreamSubscription<List<ManagedPropertyModel>>? _cloudSubscription;
   String? _activeOwnerId;
 
@@ -121,6 +125,12 @@ class PropertyLifecycleService {
 
   void _initCloudSync() {
     try {
+      // TAQ-287: close the owner-properties listener before sign-out, not after it.
+      FirebaseAuthService.addBeforeSignOut(() async {
+        await _cloudSubscription?.cancel();
+        _cloudSubscription = null;
+        _activeOwnerId = null;
+      });
       FirebaseAuth.instance.authStateChanges().listen((user) {
         if (user != null && user.uid.isNotEmpty) {
           LocalStorageService().setString(_lastOwnerKey, user.uid);
@@ -674,11 +684,14 @@ class PropertyLifecycleService {
   // --- ACTIONS ---
 
   /// Add a newly onboarded property to the owner's managed list (تظهر فوراً في عقاراتي وتُحفظ بالسحابة)
-  Future<void> addProperty(ManagedPropertyModel property) async {
+  /// [persist] false only updates this device's list: the caller already saved the property
+  /// (TAQ-293, the publish form saves once and must not upload its photos a second time).
+  Future<void> addProperty(ManagedPropertyModel property, {bool persist = true}) async {
     final list = List<ManagedPropertyModel>.from(propertiesNotifier.value);
     list.removeWhere((p) => p.id == property.id);
     list.insert(0, property);
     propertiesNotifier.value = list;
+    if (!persist) return;
 
     // Persist to Owner's dedicated Firestore tree & Marketplace (safely caught in test/offline environments)
     try {
@@ -692,7 +705,7 @@ class PropertyLifecycleService {
   }
 
   /// Update an existing property's details
-  Future<void> updateProperty(ManagedPropertyModel property) async {
+  Future<void> updateProperty(ManagedPropertyModel property, {bool persist = true}) async {
     final list = List<ManagedPropertyModel>.from(propertiesNotifier.value);
     final idx = list.indexWhere((p) => p.id == property.id);
     if (idx != -1) {
@@ -703,6 +716,7 @@ class PropertyLifecycleService {
       list.insert(0, property);
     }
     propertiesNotifier.value = list;
+    if (!persist) return;
 
     // Persist to Owner's dedicated Firestore tree & Marketplace
     try {
@@ -713,6 +727,19 @@ class PropertyLifecycleService {
     } catch (e) {
       debugPrint('Firestore update note (safe in test/offline): $e');
     }
+  }
+
+  /// Deletes a property from the owner's tree (TAQ-245). The backend sync trigger
+  /// then removes its public marketplace copy. Throws when the delete fails, and
+  /// only removes the property locally after the delete succeeded. Callers must
+  /// check first that the property is not rented and has no live lease.
+  Future<void> deleteProperty(String propertyId) async {
+    if (!isMockPropertyId(propertyId)) {
+      final service = _firestoreService;
+      if (service == null) throw StateError('Firestore is not available');
+      await service.deleteOwnerProperty(ownerId: currentOwnerId, propertyId: propertyId);
+    }
+    propertiesNotifier.value = propertiesNotifier.value.where((p) => p.id != propertyId).toList();
   }
 
   /// Sets (or, with null, clears) what the owner says a property is worth (TAQ-164).

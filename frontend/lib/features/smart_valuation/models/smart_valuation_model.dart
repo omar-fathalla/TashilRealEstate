@@ -11,6 +11,9 @@ class SmartValuationModel {
   final String currency;
   final String countryCode;
   final bool isGrounded;
+
+  /// TAQ-295: true for the app's built-in fixed-rate estimate (no network). It is never market data.
+  final bool isOfflineEstimate;
   final List<String> groundingSources;
   final List<String> searchQueries;
   final String? verifiedAddress;
@@ -28,10 +31,41 @@ class SmartValuationModel {
     required this.currency,
     required this.countryCode,
     this.isGrounded = true,
+    this.isOfflineEstimate = false,
     this.groundingSources = const ['Aqarmap', 'Property Finder'],
     this.searchQueries = const [],
     this.verifiedAddress,
   });
+
+  /// TAQ-277: rents in Dubai (and often Egypt) are listed per year, and the model sometimes
+  /// returns those yearly figures while the screen shows them per month. Every rent figure is
+  /// turned into a monthly one when the model says the period is yearly, or, in the UAE, when the
+  /// price per m² is far above any monthly rent (over 600 AED/m²/month, i.e. clearly a yearly one).
+  static Map<String, dynamic> toMonthly(Map<String, dynamic> json, {required String countryCode, required int areaSqm}) {
+    final period = (json['rentPeriod'] ?? '').toString().toLowerCase();
+    final est = (json['estimatedRent'] as num?)?.toDouble() ?? 0;
+    final perSqm = areaSqm > 0 ? est / areaSqm : 0;
+    final yearly = period.startsWith('year') || period.startsWith('annual') || (countryCode == 'AE' && perSqm > 600);
+    if (!yearly) return json;
+    double? m(Object? v) => v is num ? (v / 12).roundToDouble() : null;
+    final out = Map<String, dynamic>.from(json);
+    for (final k in const ['estimatedRent', 'minRent', 'maxRent', 'pricePerSqm']) {
+      final v = m(out[k]);
+      if (v != null) out[k] = v;
+    }
+    final comps = out['comparableUnits'];
+    if (comps is List) {
+      out['comparableUnits'] = comps.map((c) {
+        if (c is! Map) return c;
+        final cc = Map<String, dynamic>.from(c);
+        final v = m(cc['rentPrice']);
+        if (v != null) cc['rentPrice'] = v;
+        return cc;
+      }).toList();
+    }
+    out['rentPeriod'] = 'monthly';
+    return out;
+  }
 
   factory SmartValuationModel.fromJson(Map<String, dynamic> json, String currency, String countryCode) {
     final sourcesList = (json['groundingSources'] as List?)?.map((s) => s.toString()).toList() ??
@@ -45,7 +79,7 @@ class SmartValuationModel {
       minRent: (json['minRent'] as num?)?.toDouble() ?? 0.0,
       maxRent: (json['maxRent'] as num?)?.toDouble() ?? 0.0,
       pricePerSqm: (json['pricePerSqm'] as num?)?.toDouble() ?? 0.0,
-      confidenceScore: (json['confidenceScore'] as num?)?.toInt() ?? 92,
+      confidenceScore: (json['confidenceScore'] as num?)?.toInt() ?? 0,
       marketDemand: json['marketDemand']?.toString() ?? 'high',
       marketAnalysis: json['marketAnalysis']?.toString() ?? '',
       comparableUnits: (json['comparableUnits'] as List?)

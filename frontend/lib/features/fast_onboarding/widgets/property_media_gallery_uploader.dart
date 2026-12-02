@@ -8,6 +8,13 @@ import 'package:tashil_real_estate/core/services/media/media_picker_service.dart
 import 'package:tashil_real_estate/core/utils/image_utils.dart';
 
 class PropertyMediaGalleryUploader extends StatefulWidget {
+  /// TAQ-325: each tile is decoded at the size it is shown, not at the photo's full size.
+  static const double tileWidth = 170;
+
+  @visibleForTesting
+  static int? thumbnailDecodeWidth(String url, double devicePixelRatio) =>
+      url.startsWith('data:') ? null : (tileWidth * devicePixelRatio).round();
+
   final List<String> photoUrls;
   final ValueChanged<List<String>> onPhotosChanged;
   final int maxPhotos;
@@ -48,40 +55,36 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
     }
   }
 
-  void _showAddUrlDialog(AppLocalizations loc) {
+  Future<void> _showAddUrlDialog(AppLocalizations loc) async {
     if (widget.photoUrls.length >= widget.maxPhotos) return;
-    final controller = TextEditingController();
-    TashilAlertDialog.show(
+    // TAQ-246: the dialog lives on the root navigator. Pop it through that
+    // navigator and add the photo only after it has closed, so the actions
+    // never depend on this State's context still being mounted.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    var typed = '';
+    final url = await TashilAlertDialog.show<String>(
       context: context,
       iconData: Icons.add_link_rounded,
       title: loc.tr('enterImageUrlDialogTitle'),
-      content: TextField(
-        controller: controller,
-        decoration: InputDecoration(
-          hintText: loc.tr('imageUrlInputHint'),
-          prefixIcon: const Icon(Icons.link_rounded),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        keyboardType: TextInputType.url,
+      content: _ImageUrlField(
+        hintText: loc.tr('imageUrlInputHint'),
+        onChanged: (value) => typed = value,
+        onSubmitted: (value) => navigator.pop(value.trim()),
       ),
       actions: [
         TashilButton.text(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => navigator.pop(),
           label: loc.tr('cancelBtn'),
         ),
         TashilButton(
-          onPressed: () {
-            final text = controller.text.trim();
-            if (text.isNotEmpty && !widget.photoUrls.contains(text) && widget.photoUrls.length < widget.maxPhotos) {
-              final updated = List<String>.from(widget.photoUrls)..add(text);
-              widget.onPhotosChanged(updated);
-            }
-            Navigator.of(context).pop();
-          },
+          onPressed: () => navigator.pop(typed.trim()),
           label: loc.tr('confirmAddBtn'),
         ),
       ],
     );
+    if (!mounted || url == null) return;
+    final updated = addPhotoUrl(widget.photoUrls, url, maxPhotos: widget.maxPhotos);
+    if (updated != null) widget.onPhotosChanged(updated);
   }
 
   void _removePhoto(int index) {
@@ -309,8 +312,12 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
     required AppLocalizations loc,
     required ThemeData theme,
   }) {
-    return Container(
-      width: 170,
+    final decodeWidth = PropertyMediaGalleryUploader.thumbnailDecodeWidth(url, MediaQuery.devicePixelRatioOf(context));
+    // TAQ-325: one repaint boundary per tile, so one tile changing never repaints the others.
+    return RepaintBoundary(
+      key: ValueKey('galleryTile$index'),
+      child: Container(
+      width: PropertyMediaGalleryUploader.tileWidth,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
@@ -337,8 +344,8 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
               child: ImageUtils.cachedImage(
                 imageUrl: url,
                 fit: BoxFit.cover,
-                cacheWidth: url.startsWith('data:') ? null : 400,
-                cacheHeight: url.startsWith('data:') ? null : 300,
+                cacheWidth: decodeWidth,
+                cacheHeight: null,
               ),
             ),
 
@@ -403,8 +410,8 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
                         ],
                       ),
                     )
-                      .animate(onPlay: (c) => c.repeat(reverse: true))
-                      .shimmer(duration: 2200.ms, color: Colors.white38)
+                  // TAQ-325: a static badge. The old endless shimmer redrew the gallery every
+                  // frame while the form sat idle (high CPU on an emulator after an offline save).
                   : Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
@@ -478,6 +485,60 @@ class _PropertyMediaGalleryUploaderState extends State<PropertyMediaGalleryUploa
           begin: const Offset(0.88, 0.88),
           end: const Offset(1, 1),
           curve: Curves.easeOutBack,
-        );
+        ),
+    );
+  }
+}
+
+/// Returns [current] with [url] appended, or null when [url] is empty, already
+/// in the list, or the list is full (TAQ-246).
+@visibleForTesting
+List<String>? addPhotoUrl(List<String> current, String url, {required int maxPhotos}) {
+  final text = url.trim();
+  if (text.isEmpty || current.contains(text) || current.length >= maxPhotos) return null;
+  return List<String>.from(current)..add(text);
+}
+
+/// URL input that owns and disposes its controller, so the controller lives
+/// exactly as long as the dialog's text field, including its exit animation.
+class _ImageUrlField extends StatefulWidget {
+  const _ImageUrlField({
+    required this.hintText,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final String hintText;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  State<_ImageUrlField> createState() => _ImageUrlFieldState();
+}
+
+class _ImageUrlFieldState extends State<_ImageUrlField> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: const ValueKey('imageUrlField'),
+      controller: _controller,
+      autofocus: true,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      decoration: InputDecoration(
+        hintText: widget.hintText,
+        prefixIcon: const Icon(Icons.link_rounded),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      keyboardType: TextInputType.url,
+    );
   }
 }

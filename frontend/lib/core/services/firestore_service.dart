@@ -1,6 +1,8 @@
+import 'package:tashil_real_estate/core/services/signout_listeners.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 
@@ -92,6 +94,8 @@ class FirestoreService {
   Future<bool> saveOwnerProperty({
     required String ownerId,
     required ManagedPropertyModel property,
+    /// TAQ-293: called with the listing's photo refs once device photos are uploaded.
+    void Function(List<String> imageUrls)? onPhotosUploaded,
   }) async {
     try {
       final currentUser = FirebaseAuth.instance.currentUser;
@@ -111,19 +115,35 @@ class FirestoreService {
         }
       }
 
-      // Ensure owner user doc exists
-      await _db.collection('Users').doc(ownerId).set({
+
+      // TAQ-292: a listing whose photos are still files on this device stays hidden from the
+      // marketplace until every photo is uploaded, so it is never public with missing photos.
+      final uploadsPhotos =
+          currentUser.uid == ownerId && _photoRefs(property).any(ListingPhotoUploader.isLocalFile);
+      if (uploadsPhotos) propData['isPublished'] = false;
+
+      // 1. Save to Owner's Dedicated Private Tree
+      final propertyRef = _db.collection('Users').doc(ownerId).collection('properties').doc(property.id);
+      // TAQ-299: offline, these writes stay queued; the owner hears about it within
+      // [OfflineSafeListingWrites.offlineTimeout] and the listing stays hidden until a later save.
+      final wasPublic = await _cachedIsPublished(propertyRef);
+      final userWrite = _db.collection('Users').doc(ownerId).set({
         'user_id': ownerId,
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+      final propWrite = propertyRef.set(propData, SetOptions(merge: true));
+      await OfflineSafeListingWrites.writeOrHide(
+        write: Future.wait([userWrite, propWrite]).then((_) {}),
+        wasPublic: wasPublic,
+        hide: () => propertyRef.update({'isPublished': false}),
+      );
 
-      // 1. Save to Owner's Dedicated Private Tree
-      await _db
-          .collection('Users')
-          .doc(ownerId)
-          .collection('properties')
-          .doc(property.id)
-          .set(propData, SetOptions(merge: true));
+      // 2. TAQ-283: upload photos that are still files on this device. storage.rules need the
+      // private doc above to exist first. The sync trigger then publishes the download URLs.
+      if (uploadsPhotos) {
+        final urls = await _uploadLocalPhotos(propertyRef, ownerId, property);
+        onPhotosUploaded?.call(urls);
+      }
 
       // The public marketplace copy (Properties/{propertyId}) is written only by the
       // syncOwnerPropertyToMarketplace trigger; clients cannot create or edit it.
@@ -132,6 +152,44 @@ class FirestoreService {
     } catch (e) {
       debugPrint('❌ Error saving owner property to Firestore: $e');
       rethrow;
+    }
+  }
+
+  static List<String> _photoRefs(ManagedPropertyModel property) =>
+      property.imageUrls.isNotEmpty ? property.imageUrls : [property.image];
+
+  /// Uploads the device photos, then publishes the download URLs. Any failure keeps the listing
+  /// hidden and throws [ListingPhotoUploadException]; saving again retries the upload.
+  Future<List<String>> _uploadLocalPhotos(
+    DocumentReference<Map<String, dynamic>> propertyRef,
+    String ownerId,
+    ManagedPropertyModel property,
+  ) async {
+    final refs = _photoRefs(property);
+    final total = refs.where(ListingPhotoUploader.isLocalFile).length;
+    final uploaded = await ListingPhotoUploader().uploadLocal(
+      ownerId: ownerId,
+      propertyId: property.id,
+      refs: refs,
+    );
+    await OfflineSafeListingWrites.finishPhotos(
+      update: (data) => propertyRef.update(data),
+      uploaded: uploaded,
+      total: total,
+      publish: property.isPublished,
+      serverTimestamp: FieldValue.serverTimestamp(),
+    );
+    return uploaded;
+  }
+
+  /// TAQ-299: whether this listing was already public before this save, from the local cache
+  /// only (no network wait). Unknown counts as not public, so an offline save keeps it hidden.
+  static Future<bool> _cachedIsPublished(DocumentReference<Map<String, dynamic>> ref) async {
+    try {
+      final snap = await ref.get(const GetOptions(source: Source.cache));
+      return snap.data()?['isPublished'] == true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -169,7 +227,7 @@ class FirestoreService {
         .collection('Users')
         .doc(ownerId)
         .collection('properties')
-        .snapshots()
+        .snapshots().untilSignOut()
         .map((snapshot) {
       return snapshot.docs.map((doc) {
         return ManagedPropertyModel.fromMap(doc.data(), docId: doc.id);
@@ -233,7 +291,8 @@ class FirestoreService {
     });
   }
 
-  /// Deletes a property from owner tree and marketplace
+  /// Deletes a property from owner tree and marketplace.
+  /// Throws when the delete fails, so the caller can tell the owner (TAQ-245).
   Future<void> deleteOwnerProperty({
     required String ownerId,
     required String propertyId,
@@ -248,10 +307,21 @@ class FirestoreService {
       // The sync trigger removes the public listing once the private doc is gone.
     } catch (e) {
       debugPrint('Error deleting property from Firestore: $e');
+      rethrow;
     }
   }
 
   // --- 4. Public Marketplace Retrieval ---
+
+  /// TAQ-278: the published listings as they change, so hiding or showing a listing reaches the
+  /// marketplace without restarting the app.
+  Stream<List<PropertyItem>> watchMarketplaceProperties() {
+    return _db
+        .collection('Properties')
+        .where('is_published', isEqualTo: true)
+        .snapshots().untilSignOut()
+        .map((s) => s.docs.map((d) => PropertyItem.fromMap(d.data(), docId: d.id)).toList());
+  }
 
   /// Fetches public marketplace properties from Firestore
   Future<List<PropertyItem>> getMarketplaceProperties({String? countryCode}) async {

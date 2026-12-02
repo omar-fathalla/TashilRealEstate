@@ -108,12 +108,10 @@ void main() {
         langCode: 'ar',
       );
 
-      expect(valuation.isGrounded, isTrue);
-      expect(valuation.groundingSources, isNotEmpty);
-      expect(valuation.comparableUnits, isNotEmpty);
-      expect(valuation.comparableUnits.first.sourcePortal, isNotEmpty);
-      expect(valuation.comparableUnits.first.isVerified, isTrue);
-      expect(valuation.comparableUnits.first.sourceUrl, isNotNull);
+      // TAQ-259: without a live grounded answer the estimate is indicative only.
+      expect(valuation.isGrounded, isFalse);
+      expect(valuation.comparableUnits, isEmpty);
+      expect(valuation.confidenceScore, 0);
       expect(valuation.searchQueries, isNotEmpty);
     });
   });
@@ -213,7 +211,7 @@ void main() {
       expect(cityField.controller?.text, equals('الشيخ زايد'));
     });
 
-    testWidgets('Completes valuation and displays Google Search Grounding badge with verified portal comps', (tester) async {
+    testWidgets('TAQ-259: offline valuation shows the indicative notice, no grounding badge or invented comps', (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -237,17 +235,13 @@ void main() {
       // Verify Result view headline and fair rent
       expect(find.text('السعر العادل المقترح شهرياً'), findsOneWidget);
 
-      // Verify Google Search Grounding & Real Portals Verification Banner
-      expect(find.text('تقييم مدعوم بالبحث المباشر في Google وبوابات العقارات'), findsOneWidget);
-      expect(
-        find.text('تمت مطابقة مواصفات شقتك مع إعلانات حقيقية معروضة حالياً في السوق الفعلي'),
-        findsOneWidget,
-      );
-
-      // Verify neighbor comps with real portal tags (Aqarmap or Property Finder)
-      expect(find.text('عقارات مقارنة في نفس الحي والمحيط'), findsOneWidget);
-      expect(find.text('عقار ماب (Aqarmap)'), findsWidgets);
-      expect(find.text('عرض الإعلان في المصدر'), findsWidgets);
+      // TAQ-259: without a live grounded answer there is no 'real listings' claim and no invented comps.
+      final ar = AppLocalizations(const Locale('ar'));
+      expect(find.byKey(const ValueKey('valuationIndicativeNotice')), findsOneWidget);
+      expect(find.text(ar.tr('googleSearchGroundingTitle')), findsNothing);
+      expect(find.text(ar.tr('googleSearchGroundingSubtitle')), findsNothing);
+      expect(find.text(ar.tr('neighborCompsTitle')), findsNothing);
+      expect(find.text(ar.tr('viewOriginalListing')), findsNothing);
     });
 
     testWidgets('Trilingual parity: English and Hindi display verified grounding titles', (tester) async {
@@ -261,7 +255,7 @@ void main() {
       // Hindi
       LocaleController.currentLocale.value = const Locale('hi');
       final hiLoc = AppLocalizations(const Locale('hi'));
-      expect(hiLoc.tr('googleSearchGroundingTitle'), contains('गूगल खोज'));
+      expect(hiLoc.tr('googleSearchGroundingTitle'), contains('Google खोज'));
       expect(hiLoc.tr('useCurrentGpsLocation'), contains('जीपीएस'));
       expect(hiLoc.tr('pickDistrictOrCompound'), contains('कंपाउंड'));
     });

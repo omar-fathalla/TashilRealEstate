@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -245,7 +246,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
               const LanguageSwitcher(isCompact: true),
               const SizedBox(width: 8),
               TashilIconButton.tonal(
-                icon: Icons.tune_rounded,
+                icon: Icons.settings_rounded,
                 size: 38,
                 iconSize: 20,
                 tooltip: loc.tr('settings'),
@@ -372,8 +373,8 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
             onTap: () => setState(() => _selectedIndex = _teamTab),
           ),
         TashilRailDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           isExpanded: isExpanded,
@@ -442,7 +443,11 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
           displayName: identity.personName.isEmpty ? loc.tr('agencyWorkspace') : identity.personName,
           roleSubtitle: identity.isAgent
               ? (agencyName.isEmpty ? loc.tr('roleAgencyAgent') : '$agencyName · ${loc.tr('roleAgencyAgent')}')
-              : (agencyName.isEmpty ? loc.tr('roleAgency') : agencyName),
+              : [
+                  agencyName.isEmpty ? loc.tr('roleAgency') : agencyName,
+                  // TAQ-272: the admin sees where the licence review stands.
+                  if (identity.licenceStatusKey != null) loc.tr(identity.licenceStatusKey!),
+                ].join(' · '),
           isCollapsed: false,
           onTap: onTap,
         );
@@ -482,6 +487,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
         },
         onLogout: () async {
           Navigator.of(dialogCtx).pop();
+          if (!context.mounted || !await confirmLogout(context)) return;
           await FirebaseAuthService().signOut();
           if (context.mounted) context.go('/login');
         },
@@ -528,7 +534,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
         ),
         actions: [
           TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             size: 38,
             iconSize: 18,
             tooltip: loc.tr('settings'),
@@ -758,8 +764,8 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
           ),
         const TashilDivider.middleInset(height: 16.0),
         TashilDrawerDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           onTap: () {
@@ -784,6 +790,7 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
           isSelected: false,
           onTap: () async {
             Navigator.pop(context);
+            if (!context.mounted || !await confirmLogout(context)) return;
             await FirebaseAuthService().signOut();
             if (context.mounted) context.go('/login');
           },

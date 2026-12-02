@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:tashil_real_estate/features/auth/auth_error_messages.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
 import 'package:tashil_real_estate/core/config/demo_data.dart';
@@ -41,6 +44,12 @@ String postLoginDestination({required String role, String? redirect, bool hasDra
   return RouteAccess.homeFor(role);
 }
 
+/// TAQ-242: the role to write for an account that has no role claim and no profile role: the
+/// self-service role the person explicitly picked, or null to write none. Never a default, and
+/// never AgencyAdmin, Admin or SuperAdmin (those come only from setUserRole custom claims).
+String? selfServiceRoleToAssign(String? pickedRole) =>
+    pickedRole != null && TrustedRole.selfServiceRoles.contains(pickedRole) ? pickedRole : null;
+
 enum AuthMethod {
   google,
   apple,
@@ -68,8 +77,15 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   static const selfServiceRoles = TrustedRole.selfServiceRoles;
 
   AuthMethod _selectedAuthMethod = AuthMethod.email;
-  String _selectedRole = 'Owner';
+
+  /// The self-service role the person picked for a new account. Null until they tap one: no role
+  /// is ever pre-selected or written on their behalf (TAQ-242).
+  String? _selectedRole;
   bool _isSignUpMode = false;
+
+  /// TAQ-260: the user ticked «أوافق على الشروط والأحكام وسياسة الخصوصية». Required wherever an
+  /// account can be created (email sign-up, Google, Apple, phone).
+  bool _acceptedLegal = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
 
@@ -150,14 +166,22 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   /// [fullName] is the name typed at email sign-up: the [user]'s displayName is not reloaded
   /// after updateDisplayName, so it would still be empty here (TAQ-172).
-  Future<void> _handlePostAuthNavigation(User user, String role, {String? fullName}) async {
+  ///
+  /// [pickedRole] is the self-service role the person explicitly chose for a new account, or null.
+  /// TAQ-242: an account with no role claim and no profile role gets a role only from that explicit
+  /// choice. Without one it stays role-less (public marketplace and public AI tools only) instead
+  /// of silently becoming an Owner, which the mirrorSelfServiceRole trigger would then make a claim.
+  Future<void> _handlePostAuthNavigation(User user, String? pickedRole, {String? fullName}) async {
     final uid = user.uid;
     final photoUrl = UserAvatarUtils.getPhotoUrl(user);
     final claimRole = await TrustedRole.claimRole(user);
     String? profileRole = claimRole == null ? await _firestoreService.getUserRole(uid) : null;
+    final roleToWrite = (claimRole == null && (profileRole == null || profileRole.isEmpty))
+        ? selfServiceRoleToAssign(pickedRole)
+        : null;
 
-    if (claimRole == null && (profileRole == null || profileRole.isEmpty)) {
-      profileRole = selfServiceRoles.contains(role) ? role : 'Owner';
+    if (roleToWrite != null) {
+      profileRole = roleToWrite;
       await _firestoreService.setUserRole(
         uid: uid,
         email: user.email ?? 'user@tashil.com',
@@ -177,6 +201,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     await UserProfileService().loadProfile();
 
     if (!mounted) return;
+    _releaseCredentialFields();
 
     String? redirect;
     try {
@@ -189,9 +214,24 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     ));
   }
 
+  /// TAQ-247: on the web the engine keeps hidden copies of autofill fields in
+  /// the DOM until the autofill context finishes. Finish it (so the browser
+  /// can still offer to save the login) and clear the password before leaving
+  /// the login screen, so no copy of the password outlives sign-in.
+  void _releaseCredentialFields() {
+    TextInput.finishAutofillContext();
+    _passwordController.clear();
+  }
+
   // TAQ-25: an account with an authenticator app finishes sign-in with its 6-digit code.
   Future<UserCredential?> _withSecondFactor(Future<UserCredential?> Function() signIn) {
     return SecondFactor.signInWithSecondFactor(signIn, () => askSecondFactorCode(context));
+  }
+
+  bool _requireLegalConsent(AppLocalizations loc) {
+    if (_acceptedLegal) return true;
+    TashilSnackBar.showWarning(context: context, message: loc.tr('legalConsentRequired'));
+    return false;
   }
 
   Future<void> _handleEmailAuth(AppLocalizations loc) async {
@@ -206,6 +246,15 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       );
       return;
     }
+    // TAQ-242: a new account needs an explicit role choice; nothing is pre-selected.
+    if (_isSignUpMode && selfServiceRoleToAssign(_selectedRole) == null) {
+      TashilSnackBar.showWarning(
+        context: context,
+        message: loc.tr('selectRoleToSignUp'),
+      );
+      return;
+    }
+    if (_isSignUpMode && !_requireLegalConsent(loc)) return;
 
     setState(() => _isLoading = true);
     try {
@@ -220,13 +269,18 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       }
 
       if (creds?.user != null) {
-        await _handlePostAuthNavigation(creds!.user!, _selectedRole, fullName: _isSignUpMode ? name : null);
+        // Signing in to an existing account never assigns a role, whatever chip was last tapped.
+        await _handlePostAuthNavigation(
+          creds!.user!,
+          _isSignUpMode ? _selectedRole : null,
+          fullName: _isSignUpMode ? name : null,
+        );
       }
     } catch (e) {
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('authFailedError')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -234,6 +288,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Future<void> _handleGoogleAuth(AppLocalizations loc) async {
+    // TAQ-260: no account is created without accepting the terms and privacy policy.
+    if (!_requireLegalConsent(loc)) return;
     setState(() => _isLoading = true);
     try {
       final creds = await _withSecondFactor(_authService.signInWithGoogle);
@@ -244,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('authFailedError')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -252,6 +308,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Future<void> _handleAppleAuth(AppLocalizations loc) async {
+    // TAQ-260: no account is created without accepting the terms and privacy policy.
+    if (!_requireLegalConsent(loc)) return;
     setState(() => _isLoading = true);
     try {
       final creds = await _withSecondFactor(_authService.signInWithApple);
@@ -262,7 +320,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('authFailedError')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -270,6 +328,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   }
 
   Future<void> _handleSendOtp(AppLocalizations loc) async {
+    // TAQ-260: no account is created without accepting the terms and privacy policy.
+    if (!_requireLegalConsent(loc)) return;
     final rawPhone = _phoneController.text.trim();
     if (rawPhone.isEmpty) {
       TashilSnackBar.showWarning(
@@ -300,7 +360,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           setState(() => _isLoading = false);
           TashilSnackBar.showError(
             context: context,
-            message: '${loc.tr('smsVerificationFailed')}: ${e.message}',
+            message: authErrorMessage(loc, e), // TAQ-364
           );
         },
         codeSent: (String verificationId, int? resendToken) {
@@ -350,7 +410,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (!mounted) return;
       TashilSnackBar.showError(
         context: context,
-        message: '${loc.tr('otpVerifyFailed')}: ${e.toString()}',
+        message: authErrorMessage(loc, e), // TAQ-364
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -419,7 +479,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                   actions: [
                     // Single Unified Settings Icon Button (conforming to M3 standard)
                     TashilIconButton.tonal(
-                      icon: Icons.tune_rounded,
+                      icon: Icons.settings_outlined, // TAQ-261
                       size: 38,
                       iconSize: 20,
                       tooltip: loc.tr('settings'),
@@ -500,18 +560,31 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                               ),
                               const SizedBox(height: 22),
 
-                              // 2. Role Selector (Official TashilConnectedButtonGroup)
-                              Text(
-                                loc.tr('selectAccountRoleTitle'),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.onSurface,
+                              // 2. Role Selector (Official TashilConnectedButtonGroup).
+                              // TAQ-242: only where it can create an account. Email sign-in never
+                              // assigns a role, so the picker is hidden there.
+                              if (_showsRolePicker) ...[
+                                Text(
+                                  loc.tr('selectAccountRoleTitle'),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              _buildRoleConnectedGroup(loc, colorScheme),
-                              const SizedBox(height: 18),
+                                const SizedBox(height: 8),
+                                _buildRoleConnectedGroup(loc, colorScheme),
+                                if (_selectedAuthMethod != AuthMethod.email) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    loc.tr('roleChoiceNewAccountsHint'),
+                                    style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                _buildLegalConsent(loc, colorScheme),
+                                const SizedBox(height: 18),
+                              ],
 
                               // 3. Auth Method Selector (Official TashilConnectedButtonGroup)
                               _buildAuthMethodConnectedGroup(loc, colorScheme),
@@ -577,6 +650,56 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 
+  /// The role picker shows for email sign-up and for Google, Apple and phone (which create the
+  /// account on first use). It is hidden for email sign-in.
+  bool get _showsRolePicker => _isSignUpMode || _selectedAuthMethod != AuthMethod.email;
+
+  /// TAQ-260: consent before creating an account, with links to both legal pages. The pages
+  /// are pushed so Back returns here. (The approved legal text is still pending.)
+  Widget _buildLegalConsent(AppLocalizations loc, ColorScheme colorScheme) {
+    final linkStyle = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: colorScheme.primary,
+      decoration: TextDecoration.underline,
+    );
+    void open(String route) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) router.push(route);
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Checkbox(
+          key: const ValueKey('signupLegalConsent'),
+          value: _acceptedLegal,
+          onChanged: (v) => setState(() => _acceptedLegal = v ?? false),
+        ),
+        Expanded(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: () => setState(() => _acceptedLegal = !_acceptedLegal),
+                child: Text(loc.tr('legalConsentPrefix'), style: TextStyle(fontSize: 12.5, color: colorScheme.onSurface)),
+              ),
+              InkWell(
+                onTap: () => open('/terms'),
+                child: Text(loc.tr('footerTerms'), style: linkStyle),
+              ),
+              Text(' ${loc.tr('legalConsentAnd')} ', style: TextStyle(fontSize: 12.5, color: colorScheme.onSurface)),
+              InkWell(
+                onTap: () => open('/privacy'),
+                child: Text(loc.tr('footerPrivacy'), style: linkStyle),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   // --- CONNECTED BUTTON GROUPS ---
 
   Widget _buildRoleConnectedGroup(AppLocalizations loc, ColorScheme colorScheme) {
@@ -627,6 +750,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           label: 'Google',
           icon: Icons.g_mobiledata_rounded,
         ),
+        // TAQ-261: Sign in with Apple is offered on Apple platforms and the web, not on Android.
+        if (showsAppleSignIn())
         const TashilConnectedButtonSegment(
           value: AuthMethod.apple,
           label: 'Apple',
@@ -875,14 +1000,37 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   // --- EMAIL & PASSWORD FORM ---
   Widget _buildEmailPasswordForm(AppLocalizations loc, ColorScheme colorScheme) {
-    return Column(
-      children: [
-        if (_isSignUpMode) ...[
+    // TAQ-247: one autofill group with real hints, so the password's hidden
+    // autofill input is type=password and the group is finished on dispose.
+    return AutofillGroup(
+      child: Column(
+        children: [
+          if (_isSignUpMode) ...[
+            TextField(
+              controller: _nameController,
+              autofillHints: const [AutofillHints.name],
+              decoration: InputDecoration(
+                labelText: loc.tr('fullNameLabel'),
+                prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                filled: true,
+                fillColor: colorScheme.surfaceContainerLow,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           TextField(
-            controller: _nameController,
+            key: const ValueKey('loginEmailField'),
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email, AutofillHints.username],
             decoration: InputDecoration(
-              labelText: loc.tr('fullNameLabel'),
-              prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+              labelText: loc.tr('email'),
+              prefixIcon: const Icon(Icons.email_outlined, size: 18),
               filled: true,
               fillColor: colorScheme.surfaceContainerLow,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -893,70 +1041,56 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             ),
           ),
           const SizedBox(height: 12),
-        ],
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(
-            labelText: loc.tr('email'),
-            prefixIcon: const Icon(Icons.email_outlined, size: 18),
-            filled: true,
-            fillColor: colorScheme.surfaceContainerLow,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.primary, width: 2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          decoration: InputDecoration(
-            labelText: loc.tr('password'),
-            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                size: 18,
-                color: colorScheme.onSurfaceVariant,
+          TextField(
+            key: const ValueKey('loginPasswordField'),
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            autofillHints: [_isSignUpMode ? AutofillHints.newPassword : AutofillHints.password],
+            decoration: InputDecoration(
+              labelText: loc.tr('password'),
+              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
               ),
-              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-            ),
-            filled: true,
-            fillColor: colorScheme.surfaceContainerLow,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.primary, width: 2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 18),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: TashilButton(
-            onPressed: _isLoading ? null : () => _handleEmailAuth(loc),
-            icon: _isSignUpMode ? Icons.person_add_rounded : Icons.login_rounded,
-            label: _isSignUpMode ? loc.tr('createAccountBtn') : loc.tr('signIn'),
-            isLoading: _isLoading,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextButton(
-          onPressed: () => setState(() => _isSignUpMode = !_isSignUpMode),
-          child: Text(
-            _isSignUpMode ? loc.tr('alreadyHaveAccountSignIn') : loc.tr('dontHaveAccountSignUp'),
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.primary,
+              filled: true,
+              fillColor: colorScheme.surfaceContainerLow,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colorScheme.primary, width: 2),
+              ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: TashilButton(
+              onPressed: _isLoading ? null : () => _handleEmailAuth(loc),
+              icon: _isSignUpMode ? Icons.person_add_rounded : Icons.login_rounded,
+              label: _isSignUpMode ? loc.tr('createAccountBtn') : loc.tr('signIn'),
+              isLoading: _isLoading,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () => setState(() => _isSignUpMode = !_isSignUpMode),
+            child: Text(
+              _isSignUpMode ? loc.tr('alreadyHaveAccountSignIn') : loc.tr('dontHaveAccountSignUp'),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -996,3 +1130,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 }
+
+/// TAQ-261: Apple sign-in is not offered in the Android app.
+bool showsAppleSignIn({bool isWeb = kIsWeb, TargetPlatform? platform}) =>
+    isWeb || (platform ?? defaultTargetPlatform) != TargetPlatform.android;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/buttons/tashil_buttons.dart';
+import '../../../core/design_system/dialogs/tashil_dialogs.dart';
 import '../../../core/design_system/snackbars/tashil_snackbars.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_controller.dart';
@@ -39,13 +40,24 @@ class _EmptyState extends StatelessWidget {
 }
 
 /// The tenant's maintenance requests, with a "+" button to send a new one.
-class TenantMaintenanceView extends StatelessWidget {
+class TenantMaintenanceView extends StatefulWidget {
   final MaintenanceService? service;
   const TenantMaintenanceView({super.key, this.service});
 
   @override
+  State<TenantMaintenanceView> createState() => _TenantMaintenanceViewState();
+}
+
+class _TenantMaintenanceViewState extends State<TenantMaintenanceView> {
+  late final MaintenanceService svc = widget.service ?? MaintenanceService.instance;
+
+  // TAQ-286: one query for the life of the view. Building it in build() restarted the query on
+  // every rebuild (e.g. when the new-request dialog closed), so the list went back to its waiting
+  // state until the server answered. Kept open, the new request shows at once from the local write.
+  late final Stream<List<MaintenanceTicket>> _mine = svc.streamMine();
+
+  @override
   Widget build(BuildContext context) {
-    final svc = service ?? MaintenanceService.instance;
     return ValueListenableBuilder<Locale>(
       valueListenable: LocaleController.currentLocale,
       builder: (context, locale, _) {
@@ -72,14 +84,21 @@ class TenantMaintenanceView extends StatelessWidget {
                 const SizedBox(height: 24),
                 Expanded(
                   child: StreamBuilder<List<MaintenanceTicket>>(
-                    stream: svc.streamMine(),
+                    stream: _mine,
                     builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
+                      if (!snapshot.hasData && !snapshot.hasError) {
                         return const Center(child: CircularProgressIndicator());
                       }
                       final tickets = _newestFirst(snapshot.data);
                       if (tickets.isEmpty) return _EmptyState(loc.tr('mtEmptyTenant'));
-                      return ListView(children: [for (final t in tickets) MaintenanceTicketCard(key: ValueKey(t.id), ticket: t)]);
+                      return ListView(children: [
+                        for (final t in tickets)
+                          MaintenanceTicketCard(
+                            key: ValueKey(t.id),
+                            ticket: t,
+                            onTap: () => MaintenanceTicketDetailsSheet.show(context, ticket: t, service: svc),
+                          ),
+                      ]);
                     },
                   ),
                 ),
@@ -88,6 +107,94 @@ class TenantMaintenanceView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// TAQ-264: a tenant's request opened from the list: its full card, and a cancel action while pending.
+class MaintenanceTicketDetailsSheet extends StatefulWidget {
+  final MaintenanceTicket ticket;
+  final MaintenanceService service;
+
+  const MaintenanceTicketDetailsSheet({super.key, required this.ticket, required this.service});
+
+  /// The success notice is shown here, from the caller's [context], once the sheet has closed:
+  /// a context inside the sheet (or a ScaffoldMessenger's own context) has no messenger scope above it.
+  static Future<void> show(BuildContext context, {required MaintenanceTicket ticket, required MaintenanceService service}) async {
+    final cancelled = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MaintenanceTicketDetailsSheet(ticket: ticket, service: service),
+    );
+    if (cancelled == true && context.mounted) {
+      TashilSnackBar.showSuccess(context: context, message: AppLocalizations.of(context).tr('mtCancelledDone'));
+    }
+  }
+
+  @override
+  State<MaintenanceTicketDetailsSheet> createState() => _MaintenanceTicketDetailsSheetState();
+}
+
+class _MaintenanceTicketDetailsSheetState extends State<MaintenanceTicketDetailsSheet> {
+  bool _busy = false;
+
+  Future<void> _cancel() async {
+    final loc = AppLocalizations.of(context);
+    final ok = await TashilAlertDialog.showConfirmation(
+      context: context,
+      title: loc.tr('mtCancelRequest'),
+      message: loc.tr('mtCancelConfirm'),
+      confirmLabel: loc.tr('mtCancelRequest'),
+      cancelLabel: loc.tr('close'),
+      icon: Icons.cancel_outlined,
+      isDestructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    // TAQ-264: only the write is guarded. The old code showed the success notice from
+    // `messenger.context` inside this try; ScaffoldMessenger.of() throws there (no scope above the
+    // messenger's own element), so a cancel that had succeeded fell into the catch and showed the error.
+    try {
+      await widget.service.cancel(widget.ticket.id);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        TashilSnackBar.showError(context: context, message: loc.tr('mtCancelFailed'));
+      }
+      return;
+    }
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final t = widget.ticket;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(loc.tr('mtDetailsTitle'), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            MaintenanceTicketCard(ticket: t),
+            if (t.tenantCanCancel)
+              TashilButton(
+                key: const ValueKey('mtCancelButton'),
+                label: loc.tr('mtCancelRequest'),
+                icon: Icons.cancel_outlined,
+                variant: TashilButtonVariant.outlined,
+                isLoading: _busy,
+                onPressed: _busy ? null : _cancel,
+              )
+            else if (t.status != 'cancelled')
+              Text(loc.tr('mtCancelOnlyPending'), style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -111,6 +218,24 @@ class _MaintenanceManagerViewState extends State<MaintenanceManagerView> {
 
   Future<void> _setStatus(MaintenanceTicket ticket, String status) async {
     final loc = AppLocalizations.of(context);
+    // TAQ-272: the tenant sees these changes, so they are confirmed first.
+    final confirmKey = switch (status) {
+      'in_progress' => 'mtConfirmStartBody',
+      'resolved' => 'mtConfirmResolvedBody',
+      _ => null,
+    };
+    if (confirmKey != null) {
+      final label = loc.tr(status == 'resolved' ? 'mtMarkResolved' : 'mtMarkInProgress');
+      final ok = await TashilAlertDialog.showConfirmation(
+        context: context,
+        title: label,
+        message: loc.tr(confirmKey),
+        confirmLabel: label,
+        cancelLabel: loc.tr('close'),
+        icon: status == 'resolved' ? Icons.check_circle_outline : Icons.build_outlined,
+      );
+      if (!ok || !mounted) return;
+    }
     setState(() => _busy.add(ticket.id));
     try {
       await _service.setStatus(ticket.id, status);
@@ -123,7 +248,7 @@ class _MaintenanceManagerViewState extends State<MaintenanceManagerView> {
   }
 
   Widget? _actions(MaintenanceTicket t, AppLocalizations loc) {
-    if (t.status == 'escalated') return null;
+    if (t.status == 'escalated' || t.status == 'cancelled') return null;
     final busy = _busy.contains(t.id);
     return Wrap(
       spacing: 8,

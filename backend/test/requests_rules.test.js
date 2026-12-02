@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const test = require("node:test");
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs } = require("firebase/firestore");
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, serverTimestamp } = require("firebase/firestore");
 
 let env;
 const ctx = {};
@@ -66,7 +66,7 @@ test("TAQ-112: inbox queries work for each party and cannot reach someone else's
   await assertFails(getDocs(query(col(ctx.ag2, "ViewingRequests"), where("agency_id", "==", "ag1"))));
 });
 
-test("TAQ-112: nobody writes these collections from the client, not even the parties or SuperAdmin", async () => {
+test("TAQ-112, TAQ-319: no client creates, deletes or answers these records, not even the parties or SuperAdmin", async () => {
   const fresh = { requester_id: "visitorA", owner_id: "ownerA", listing_id: "p1", status: "pending" };
   for (const who of ["visitorA", "ownerA", "ag1", "admin", "sa", "unauth"]) {
     await assertFails(setDoc(doc(ctx[who], "ViewingRequests/new"), fresh), `create viewing ${who}`);
@@ -82,4 +82,34 @@ test("TAQ-184: the platform Admin cannot list viewing requests or applications e
   await assertFails(getDocs(collection(ctx.admin, "ViewingRequests")));
   await assertFails(getDocs(collection(ctx.admin, "RentalApplications")));
   await assertSucceeds(getDocs(collection(ctx.sa, "ViewingRequests")));
+});
+
+const withdraw = () => ({ status: "withdrawn", updated_at: serverTimestamp() });
+
+test("TAQ-319: the requester withdraws their own pending viewing request and application", async () => {
+  await assertSucceeds(updateDoc(V(ctx.visitorA), withdraw()));
+  await assertSucceeds(updateDoc(A(ctx.visitorA), withdraw()));
+});
+
+test("TAQ-319: nobody else can withdraw, not the owner, the agency, staff, another visitor or a signed-out user", async () => {
+  for (const who of ["visitorB", "ownerA", "ag1", "admin", "sa", "unauth"]) {
+    await assertFails(updateDoc(V(ctx[who]), withdraw()), `viewing ${who}`);
+    await assertFails(updateDoc(A(ctx[who]), withdraw()), `application ${who}`);
+  }
+});
+
+test("TAQ-319: a withdraw changes only status and updated_at, only to withdrawn, and only while pending", async () => {
+  await assertFails(updateDoc(V(ctx.visitorA), { status: "confirmed", updated_at: serverTimestamp() }), "other status");
+  await assertFails(updateDoc(A(ctx.visitorA), { status: "approved", updated_at: serverTimestamp() }), "approve own");
+  await assertFails(updateDoc(V(ctx.visitorA), { ...withdraw(), owner_id: "visitorA" }), "extra field");
+  await assertFails(updateDoc(V(ctx.visitorA), { status: "withdrawn" }), "no updated_at");
+  await assertFails(updateDoc(V(ctx.visitorA), { status: "withdrawn", updated_at: new Date(2020, 0, 1) }), "client time");
+  await assertFails(updateDoc(A(ctx.visitorA), { ...withdraw(), message: "changed" }), "edit message");
+  await env.withSecurityRulesDisabled(async (c) => {
+    await updateDoc(doc(c.firestore(), "ViewingRequests/v1"), { status: "confirmed" });
+    await updateDoc(doc(c.firestore(), "RentalApplications/p1_visitorA"), { status: "withdrawn" });
+  });
+  await assertFails(updateDoc(V(ctx.visitorA), withdraw()), "already answered");
+  await assertFails(updateDoc(A(ctx.visitorA), withdraw()), "already withdrawn");
+  await assertFails(updateDoc(A(ctx.visitorA), { status: "pending", updated_at: serverTimestamp() }), "reopen");
 });

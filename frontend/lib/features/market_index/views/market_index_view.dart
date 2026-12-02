@@ -177,8 +177,9 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                       color: colorScheme.onPrimary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
+                    // TAQ-281: translated, not the Arabic seed name, in every language.
                     child: Text(
-                      summary.indexName,
+                      loc.tr(summary.countryCode == 'AE' ? 'marketIndexNameAE' : 'marketIndexNameEG'),
                       style: TextStyle(color: colorScheme.onPrimary, fontWeight: FontWeight.bold, fontSize: 11),
                     ),
                   ),
@@ -196,7 +197,8 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                 ],
               ),
               Text(
-                '${loc.tr('lastUpdated')}: ${summary.lastUpdatedTimestamp}',
+                // TAQ-259: no date that reads as "updated today" for the built-in snapshot.
+                summary.isLiveGrounded ? '${loc.tr('lastUpdated')}: ${summary.lastUpdatedTimestamp}' : loc.tr('marketDataIndicative'),
                 style: TextStyle(color: colorScheme.onPrimary.withValues(alpha: 0.7), fontSize: 11),
               ),
             ],
@@ -539,17 +541,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                               title,
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: colorScheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                driver.metricBadge,
-                                style: TextStyle(color: colorScheme.onSecondaryContainer, fontWeight: FontWeight.bold, fontSize: 11),
-                              ),
-                            ),
+                            // TAQ-281: unsourced, Arabic-only metric badges are no longer shown.
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -761,7 +753,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       child: Text(
-                        '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/م²',
+                        '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/${AppLocalizations.of(context).tr('sqm')}',
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                       ),
                     ),
@@ -995,7 +987,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                 child: _buildMetricTile(
                   icon: Icons.payments_outlined,
                   label: loc.tr('avgRentPerSqm'),
-                  value: '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/م²',
+                  value: '${CurrencyFormatter.formatAmount(d.averageRentPerSqm, langCode: lang)} $currency/${AppLocalizations.of(context).tr('sqm')}',
                   colorScheme: colorScheme,
                 ),
               ),
@@ -1147,14 +1139,15 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Container(
+                    Flexible(
+                      child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFF10B981).withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        loc.tr('dailyUpdateAtNine'),
+                        loc.tr(summary.isLiveGrounded ? 'dailyUpdateAtNine' : 'marketDataIndicative'),
                         style: const TextStyle(
                           color: Color(0xFF047857),
                           fontWeight: FontWeight.bold,
@@ -1162,9 +1155,11 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                         ),
                       ),
                     ),
+                    ),
                   ],
                 ),
-                TashilButton.tonal(
+                if (summary.isLiveGrounded)
+                  TashilButton.tonal(
                   onPressed: () async {
                     await AiMarketIndexService().refreshDailyMarketData(countryCode: summary.countryCode);
                     if (context.mounted) {
@@ -1205,14 +1200,15 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
+                      Flexible(
+                      child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: const Color(0xFF10B981).withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          loc.tr('dailyUpdateAtNine'),
+                          loc.tr(summary.isLiveGrounded ? 'dailyUpdateAtNine' : 'marketDataIndicative'),
                           style: const TextStyle(
                             color: Color(0xFF047857),
                             fontWeight: FontWeight.bold,
@@ -1220,6 +1216,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                           ),
                         ),
                       ),
+                    ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -1236,7 +1233,8 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                TashilButton.tonal(
+                if (summary.isLiveGrounded)
+                  TashilButton.tonal(
                   onPressed: () async {
                     await AiMarketIndexService().refreshDailyMarketData(countryCode: summary.countryCode);
                     if (context.mounted) {
@@ -1260,7 +1258,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                 children: summary.dailySignals.map((sig) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: _buildSignalCard(sig, lang, colorScheme),
+                    child: _buildSignalCard(sig, lang, colorScheme, live: summary.isLiveGrounded),
                   );
                 }).toList(),
               )
@@ -1271,7 +1269,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
                   return Expanded(
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(end: 10),
-                      child: _buildSignalCard(sig, lang, colorScheme),
+                      child: _buildSignalCard(sig, lang, colorScheme, live: summary.isLiveGrounded),
                     ),
                   );
                 }).toList(),
@@ -1282,7 +1280,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
     );
   }
 
-  Widget _buildSignalCard(DailyMarketSignal signal, String lang, ColorScheme colorScheme) {
+  Widget _buildSignalCard(DailyMarketSignal signal, String lang, ColorScheme colorScheme, {required bool live}) {
     final headline = AiTranslationService.getLocalizedText(signal.headline, lang);
     final timeStr = AiTranslationService.getLocalizedText(signal.timeAgo, lang);
 
@@ -1319,8 +1317,9 @@ class _MarketIndexViewState extends State<MarketIndexView> {
               Icon(catIcon, size: 14, color: colorScheme.primary),
               const SizedBox(width: 6),
               Expanded(
+                // TAQ-259 / TAQ-281: the built-in snapshot names no agency or feed as its source.
                 child: Text(
-                  signal.sourceName,
+                  live ? signal.sourceName : AppLocalizations.of(context).tr('marketIllustrativeSource'),
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
@@ -1385,7 +1384,7 @@ class _MarketIndexViewState extends State<MarketIndexView> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  loc.tr('verifiedSourcesLabel'),
+                  loc.tr(summary.isLiveGrounded ? 'verifiedSourcesLabel' : 'marketSourcesLabelIndicative'),
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -1397,14 +1396,17 @@ class _MarketIndexViewState extends State<MarketIndexView> {
           ),
           const SizedBox(height: 10),
           Text(
-            '${loc.tr('officialBaselineSource')} • ${loc.tr('googleGroundingNotice')}',
+            summary.isLiveGrounded
+                ? '${loc.tr('officialBaselineSource')} • ${loc.tr('googleGroundingNotice')}'
+                : loc.tr('marketSourcesIndicativeNote'),
             style: TextStyle(
               fontSize: 12,
               color: colorScheme.onSurfaceVariant,
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 12),
+          if (summary.isLiveGrounded) const SizedBox(height: 12),
+          if (summary.isLiveGrounded)
           LayoutBuilder(
             builder: (context, constraints) {
               return Wrap(

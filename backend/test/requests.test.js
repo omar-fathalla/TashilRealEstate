@@ -270,6 +270,20 @@ test("TAQ-112: one application per listing; a rejected applicant may apply again
   await assert.rejects(apply(), (e) => e.code === "already-exists" && e.details.status === "approved");
 });
 
+test("TAQ-319: a withdrawn application may be sent again, and the owner can no longer answer it", async () => {
+  await apply();
+  await db.doc("RentalApplications/p1_visitor").update({ status: "withdrawn" });
+  await assert.rejects(
+    fns.decideRentalApplication.run({ data: { applicationId: "p1_visitor", decision: "approved" }, auth: caller("owner") }),
+    (e) => e.details.reason === "not_pending"
+  );
+  clock += 61 * 1000;
+  await apply({ message: "back again" });
+  const doc = (await db.doc("RentalApplications/p1_visitor").get()).data();
+  assert.equal(doc.status, "pending");
+  assert.equal(doc.attempt, 2);
+});
+
 test("TAQ-112: applications are rate limited", async () => {
   for (const id of ["a1", "a2", "a3"]) await db.doc(`Properties/${id}`).set(listing());
   await apply({ listingId: "a1" });

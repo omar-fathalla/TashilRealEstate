@@ -12,6 +12,9 @@ class AgencyIdentity {
   /// True for an AgencyAgent (TAQ-169), false for the AgencyAdmin.
   final bool isAgent;
 
+  /// `Agencies/{id}.licence_status` (TAQ-272): unverified, pending, verified or rejected.
+  final String licenceStatus;
+
   const AgencyIdentity({
     this.displayName = '',
     this.email = '',
@@ -19,7 +22,22 @@ class AgencyIdentity {
     this.agencyName = '',
     this.agencyNames = const {},
     this.isAgent = false,
+    this.licenceStatus = '',
   });
+
+  /// The l10n key for the licence line, or null when the agency doc did not load.
+  String? get licenceStatusKey {
+    switch (licenceStatus) {
+      case 'verified':
+      case 'pending':
+      case 'rejected':
+        return 'agencyLicence_$licenceStatus';
+      case 'unverified':
+        return 'agencyLicence_unverified';
+      default:
+        return null;
+    }
+  }
 
   static const empty = AgencyIdentity();
 
@@ -66,11 +84,14 @@ class FirebaseAgencyIdentitySource implements AgencyIdentitySource {
     final agencyId = claimed is String ? claimed : '';
     var agencyName = '';
     var agencyNames = <String, String>{};
+    var licenceStatus = '';
     if (agencyId.isNotEmpty) {
       try {
         final data = (await FirebaseFirestore.instance.collection('Agencies').doc(agencyId).get()).data();
         if (data != null) {
           agencyName = data['name'] is String ? data['name'] as String : '';
+          final status = data['licence_status'];
+          licenceStatus = status is String && status.isNotEmpty ? status : 'unverified';
           final names = data['names'];
           if (names is Map) {
             agencyNames = {
@@ -90,6 +111,7 @@ class FirebaseAgencyIdentitySource implements AgencyIdentitySource {
       agencyName: agencyName,
       agencyNames: agencyNames,
       isAgent: claims['role'] == 'AgencyAgent',
+      licenceStatus: licenceStatus,
     );
   }
 

@@ -51,15 +51,16 @@ class PropertiesView extends StatelessWidget {
         builder: (context, country, __) => ListenableBuilder(
           listenable: Listenable.merge([source, busy]),
           builder: (context, ___) {
-            final units = source.value.where((p) => !PropertyLifecycleService.isMockPropertyId(p.id) && p.countryCode == country).toList();
-            return _scaffold(context, units, busy.value);
+            final real = source.value.where((p) => !PropertyLifecycleService.isMockPropertyId(p.id)).toList();
+            final units = real.where((p) => p.countryCode == country).toList();
+            return _scaffold(context, units, busy.value, otherCountry: units.isEmpty && real.isNotEmpty);
           },
         ),
       ),
     );
   }
 
-  Widget _scaffold(BuildContext context, List<ManagedPropertyModel> units, bool loading) {
+  Widget _scaffold(BuildContext context, List<ManagedPropertyModel> units, bool loading, {bool otherCountry = false}) {
     final isMobile = ResponsiveLayout.isMobile(context);
     final loc = AppLocalizations.of(context);
     final theme = Theme.of(context);
@@ -73,7 +74,8 @@ class PropertiesView extends StatelessWidget {
       body = TashilEmptyState(
         icon: Icons.apartment_rounded,
         title: loc.tr('agPropsEmptyTitle'),
-        message: loc.tr('agPropsEmptyMessage'),
+        // TAQ-272: say so when the agency's units are saved under the other country.
+        message: loc.tr(otherCountry ? 'agPropsOtherCountry' : 'agPropsEmptyMessage'),
         primaryActionLabel: isAgent ? null : loc.tr('addProperty'),
         primaryActionIcon: isAgent ? null : Icons.add,
         onPrimaryAction: isAgent ? null : () => _add(context),
@@ -106,7 +108,7 @@ class PropertiesView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              loc.tr('navProperties'),
+              loc.tr('properties'),
               style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
             ),
             SizedBox(height: isMobile ? 16 : 24),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/widgets/confirm_logout.dart';
+import 'package:tashil_real_estate/core/auth/developer_tools_access.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -53,6 +55,16 @@ class OwnerDashboard extends StatefulWidget {
 
   @override
   State<OwnerDashboard> createState() => _OwnerDashboardState();
+}
+
+/// TAQ-262: view index shown by each bottom-bar slot (overview, properties, collection,
+/// contracts, financials, maintenance).
+const List<int> ownerBottomBarViews = [0, 1, 2, 3, 4, 6];
+
+/// The bottom-bar slot to highlight for [viewIndex]; views without a slot keep overview.
+int ownerBottomBarSlotFor(int viewIndex) {
+  final slot = ownerBottomBarViews.indexOf(viewIndex);
+  return slot < 0 ? 0 : slot;
 }
 
 class _OwnerDashboardState extends State<OwnerDashboard> {
@@ -211,7 +223,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // M3 Motion & Transitions Mode Selector Pill
+              // M3 Motion & Transitions Mode Selector Pill. TAQ-253: developer tool, SuperAdmin only.
+              if (DeveloperToolsAccess.visible) ...[
               ValueListenableBuilder<TashilPageTransitionType>(
                 valueListenable: MotionPreferenceController.currentTransition,
                 builder: (context, activeMotion, _) {
@@ -225,8 +238,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 },
               ),
               const SizedBox(width: 8),
+              ],
               TashilIconButton.tonal(
-                icon: Icons.tune_rounded,
+                icon: Icons.settings_rounded,
                 size: 38,
                 iconSize: 20,
                 tooltip: loc.tr('settings'),
@@ -388,8 +402,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                       onTap: () => _selectView(8),
                     ),
                     TashilRailDestination(
-                      icon: Icons.tune_outlined,
-                      selectedIcon: Icons.tune_rounded,
+                      icon: Icons.settings_outlined,
+                      selectedIcon: Icons.settings_rounded,
                       label: loc.tr('settings'),
                       isSelected: false,
                       isExpanded: isExpanded,
@@ -452,6 +466,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     AppLocalizations loc,
     ColorScheme colorScheme,
   ) {
+    // TAQ-263: the menu can be opened from the mobile drawer, whose context is gone once the
+    // drawer closes. Actions run on the dashboard's own context so they still open.
+    final host = mounted ? this.context : context;
     final currentUser = UserAvatarUtils.safeCurrentUser;
     final profile = UserProfileService().profileNotifier.value;
     final displayName = profile.hasFullName
@@ -588,17 +605,17 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     colorScheme: colorScheme,
                     onTap: () {
                       Navigator.of(dialogCtx).pop();
-                      showProfileDetailsModal(context, loc, colorScheme);
+                      showProfileDetailsModal(host, loc, colorScheme);
                     },
                   ),
                   // 3. Settings Action
                   _buildProfileMenuItem(
-                    icon: Icons.tune_rounded,
+                    icon: Icons.settings_rounded,
                     title: loc.tr('settings'),
                     colorScheme: colorScheme,
                     onTap: () {
                       Navigator.of(dialogCtx).pop();
-                      AppSettingsDialog.show(context);
+                      AppSettingsDialog.show(host);
                     },
                   ),
                   // 4. Security Action
@@ -608,7 +625,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     colorScheme: colorScheme,
                     onTap: () {
                       Navigator.of(dialogCtx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      ScaffoldMessenger.of(host).showSnackBar(
                         SnackBar(
                           content: Text(loc.tr('verifiedOwner')),
                           behavior: SnackBarBehavior.floating,
@@ -628,8 +645,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     isDestructive: true,
                     onTap: () async {
                       Navigator.of(dialogCtx).pop();
+                      if (!host.mounted || !await confirmLogout(host)) return;
                       await FirebaseAuthService().signOut();
-                      if (context.mounted) context.go('/login');
+                      if (host.mounted) host.go('/login');
                     },
                   ),
                 ],
@@ -1214,8 +1232,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                         icon: Icons.edit_note_rounded,
                         height: 46,
                         onPressed: () {
+                          // TAQ-263: open the editor from the root navigator, not the closing sheet.
+                          final host = Navigator.of(ctx, rootNavigator: true).context;
                           Navigator.pop(ctx);
-                          EditProfileDialog.show(context);
+                          EditProfileDialog.show(host);
                         },
                       ),
                       const SizedBox(height: 6),
@@ -1411,6 +1431,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ],
         ),
         actions: [
+          // TAQ-253: developer tool, SuperAdmin only.
+          if (DeveloperToolsAccess.visible)
           ValueListenableBuilder<TashilPageTransitionType>(
             valueListenable: MotionPreferenceController.currentTransition,
             builder: (context, activeMotion, _) {
@@ -1425,7 +1447,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ),
           const SizedBox(width: 4),
           TashilIconButton.tonal(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             size: 38,
             iconSize: 18,
             tooltip: loc.tr('settings'),
@@ -1462,8 +1484,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         },
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex < 6 ? _selectedIndex : 0,
-        onDestinationSelected: _selectView,
+        // TAQ-262: the bar shows 6 of the 9 views; map bar slots to view indexes so
+        // «الصيانة» opens maintenance (view 6), not the investor dashboard (view 5).
+        selectedIndex: ownerBottomBarSlotFor(_selectedIndex),
+        onDestinationSelected: (slot) => _selectView(ownerBottomBarViews[slot]),
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.dashboard_outlined),
@@ -1694,8 +1718,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           title: loc.tr('settings'),
         ),
         TashilDrawerDestination(
-          icon: Icons.tune_outlined,
-          selectedIcon: Icons.tune_rounded,
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings_rounded,
           label: loc.tr('settings'),
           isSelected: false,
           trailing: Icon(

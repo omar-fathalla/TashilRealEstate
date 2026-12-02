@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:firebase_core/firebase_core.dart';
 
+import '../services/media/listing_photo_uploader.dart';
+
 const _idAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 /// A new property id that nobody can guess ahead of time (TAQ-110): `prop-` plus 20 random
@@ -17,6 +19,8 @@ String newPropertyId([Random? random]) {
 /// The dictionary key for a failed save of a property. Creating an id that already belongs to
 /// another owner is refused by the security rules (`permission-denied`); saving again picks a new id.
 String propertySaveErrorKey(Object error, {required bool creating}) {
+  if (error is ListingPhotoUploadException) return 'photoUploadFailedRetry';
+  if (error is ListingSaveOfflineException) return 'listingSaveOfflineError';
   if (creating && error is FirebaseException && error.code == 'permission-denied') return 'propIdTakenError';
   return 'propSaveFailedError';
 }

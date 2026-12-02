@@ -37,13 +37,15 @@ void main() {
     expect(RegExp(r"collection\('Agencies'\)").allMatches(source).length, 2, reason: 'the list query and _agency()');
   });
 
-  test('the Admin moderation source writes PropertyModeration only with the four moderation-doc fields', () {
+  test('the Admin moderation source writes PropertyModeration only with the moderation-doc fields', () {
     final source = File(adminModerationSource).readAsStringSync();
     final sets = RegExp(r'batch\.set\(_moderation\([^)]*\),\s*\{([^}]*)\}\)', dotAll: true).allMatches(source).toList();
     expect(sets.length, 2, reason: 'one batch.set for hide and one for restore');
     for (final write in sets) {
       final keys = RegExp(r"'([a-z_]+)'\s*:").allMatches(write.group(1)!).map((m) => m.group(1)!).toSet();
-      expect(keys, {'hidden', 'pre_hide_published', 'updated_by', 'updated_at'});
+      // The four rules-checked fields, plus the optional hide reason (TAQ-274).
+      expect(keys.containsAll({'hidden', 'pre_hide_published', 'updated_by', 'updated_at'}), isTrue);
+      expect(keys.difference({'hidden', 'pre_hide_published', 'updated_by', 'updated_at', 'reason'}), isEmpty);
     }
     expect(RegExp(r'\.set\(').allMatches(source).length, 2, reason: 'no other .set() in the Admin source');
     expect(source.contains("collection('Properties').doc(id).set"), isFalse);
@@ -56,7 +58,8 @@ void main() {
 
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (entity.path == adminModerationSource) continue;
+      // Normalise Windows separators so the allow-list matches on every OS.
+      if (entity.path.replaceAll('\\', '/') == adminModerationSource) continue;
       final source = entity.readAsStringSync();
 
       for (final match in propertiesRef.allMatches(source)) {

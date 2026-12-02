@@ -9,6 +9,27 @@ import '../models/tenant_models.dart';
 import '../services/tenant_lease_service.dart';
 import '../widgets/tenant_ui.dart';
 
+/// TAQ-265: "2026-11" reads backwards inside Arabic text; show the month by name ("نوفمبر 2026").
+String rentPeriodLabel(AppLocalizations loc, String period) {
+  final m = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(period);
+  final month = m == null ? null : int.tryParse(m.group(2)!);
+  if (m == null || month == null || month < 1 || month > 12) return period;
+  return '${loc.tr('calMonth_$month')} ${m.group(1)}';
+}
+
+/// TAQ-265: server receipt numbers embed the internal lease id (`TASHIL-INV-<leaseId>_<YYYY-MM>`).
+/// Show a short, stable number instead (`INV-202610-7QK2`); other formats are shown as they are.
+String friendlyInvoiceNumber(String invoiceNumber) {
+  final m = RegExp(r'^TASHIL-INV-(.+)_(\d{4})-(\d{2})$').firstMatch(invoiceNumber);
+  if (m == null) return invoiceNumber;
+  var hash = 0x811c9dc5;
+  for (final unit in m.group(1)!.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  final code = hash.toRadixString(36).toUpperCase().padLeft(4, '0');
+  return 'INV-${m.group(2)}${m.group(3)}-${code.substring(code.length - 4)}';
+}
+
 /// Rent due, payment history and receipts from the tenant's own Transactions and Invoices.
 /// "Pay now" stays visible but disabled until the gateway is live; nothing here marks anything paid.
 class TenantPaymentsView extends StatefulWidget {
@@ -50,6 +71,10 @@ class _TenantPaymentsViewState extends State<TenantPaymentsView> {
                     final leases = (leaseSnap.data ?? const <TenantLease>[]).where((l) => l.isActive).toList();
                     final transactions = txSnap.data ?? const <TenantTransaction>[];
                     final invoices = {for (final i in invSnap.data ?? const <TenantInvoice>[]) i.transactionId: i};
+                    final unitByLease = {
+                      for (final l in leaseSnap.data ?? const <TenantLease>[])
+                        if (l.propertyTitle.isNotEmpty) l.id: l.propertyTitle,
+                    };
                     final now = (widget.now ?? DateTime.now)();
                     return ListView(
                       padding: EdgeInsetsDirectional.all(padding),
@@ -67,7 +92,7 @@ class _TenantPaymentsViewState extends State<TenantPaymentsView> {
                             child: Text(loc.tr('tnNoPayments'), style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
                           )
                         else
-                          for (final tx in transactions) _historyTile(context, loc, tx, invoices[tx.id]),
+                          for (final tx in transactions) _historyTile(context, loc, tx, invoices[tx.id], unitByLease[tx.leaseId]),
                       ],
                     );
                   },
@@ -109,7 +134,7 @@ class _TenantPaymentsViewState extends State<TenantPaymentsView> {
             if (lease.propertyTitle.isNotEmpty) Text(lease.propertyTitle, style: TextStyle(color: scheme.onPrimaryContainer)),
             const SizedBox(height: 4),
             Text(
-              period == null ? loc.tr('tnNothingDue') : '${loc.tr('tnRentFor')} $period',
+              period == null ? loc.tr('tnNothingDue') : '${loc.tr('tnRentFor')} ${rentPeriodLabel(loc, period)}',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: scheme.onPrimaryContainer),
             ),
             if (period != null) ...[
@@ -129,10 +154,12 @@ class _TenantPaymentsViewState extends State<TenantPaymentsView> {
     );
   }
 
-  Widget _historyTile(BuildContext context, AppLocalizations loc, TenantTransaction tx, TenantInvoice? invoice) {
+  Widget _historyTile(BuildContext context, AppLocalizations loc, TenantTransaction tx, TenantInvoice? invoice, String? unit) {
     final scheme = Theme.of(context).colorScheme;
     final lines = [
-      if (tx.isPaid && tx.invoiceNumber.isNotEmpty) '${loc.tr('invoiceNo')}: ${tx.invoiceNumber}',
+      // TAQ-265: which unit the payment was for, and a readable receipt number.
+      if (unit != null) unit,
+      if (tx.isPaid && tx.invoiceNumber.isNotEmpty) '${loc.tr('invoiceNo')}: ${friendlyInvoiceNumber(tx.invoiceNumber)}',
       if (invoice != null && invoice.paymentMethod.isNotEmpty) loc.tr('tnMethod_${invoice.paymentMethod}'),
       if (invoice != null && invoice.paymentReference.isNotEmpty) invoice.paymentReference,
     ];
@@ -146,7 +173,7 @@ class _TenantPaymentsViewState extends State<TenantPaymentsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${loc.tr('tnRentFor')} ${tx.period}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('${loc.tr('tnRentFor')} ${rentPeriodLabel(loc, tx.period)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text(formatMoney(context, tx.amount, tx.currencyCode)),
                   for (final line in lines) Text(line, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                 ],

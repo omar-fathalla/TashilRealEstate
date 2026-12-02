@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/utils/location_text.dart';
+import 'package:tashil_real_estate/core/widgets/active_ai_model_text.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
@@ -11,6 +13,7 @@ import 'package:tashil_real_estate/features/smart_valuation/smart_valuation_dial
 import 'package:tashil_real_estate/features/investor_dashboard/widgets/investment_simulator_dialog.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
+import 'package:tashil_real_estate/features/owner_portal/utils/owner_country_filter.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/monthly_payment_schedule_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
@@ -190,8 +193,7 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                           ),
-                          child: const Text(
-                            'Gemini Flash',
+                          child: const ActiveAiModelText(
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 10,
@@ -294,24 +296,27 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
               Builder(
                 builder: (context) {
                   final locations = properties.map((p) => p.getLocation(lang)).where((l) => l.isNotEmpty).toSet().toList();
+                  // TAQ-271: a signed-in owner with no units here sees the country, not demo cities.
+                  final scope = loc.tr(isUAE ? 'ownerScope_ae' : 'ownerScope_eg');
                   final String totalUnitsSubtitle = locations.isNotEmpty
-                      ? locations.take(2).join('، ')
-                      : (isUAE ? loc.tr('ownerLoc_dubai_abudhabi') : loc.tr('ownerLoc_cairo_zayed'));
+                      ? LocationText.join(locations.take(2), lang)
+                      : (hasAuth ? scope : (isUAE ? loc.tr('ownerLoc_dubai_abudhabi') : loc.tr('ownerLoc_cairo_zayed')));
 
                   final vacantLocations = properties.where((p) => !p.isOccupied).map((p) => p.getLocation(lang)).where((l) => l.isNotEmpty).toSet().toList();
                   final String vacantSubtitle = properties.isNotEmpty
                       ? (vacantUnits == 0
                           ? loc.tr('allUnitsOccupied')
                           : (vacantLocations.isNotEmpty
-                              ? vacantLocations.take(2).join('، ')
+                              ? LocationText.join(vacantLocations.take(2), lang)
                               : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast'))))
-                      : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast'));
+                      : (hasAuth ? scope : (isUAE ? loc.tr('ownerLoc_dubai_marina') : loc.tr('ownerLoc_north_coast')));
 
                   final String revenueSubtitle = occupiedUnits > 0
                       ? loc.tr('payoutCompleted')
                       : loc.tr('noCollectedRevenue');
 
-                  return TashilKpiGrid(
+                  final otherCountry = hasPropertiesOutsideCountry(allManagedProps, targetCountry);
+                  final grid = TashilKpiGrid(
                     cards: [
                       TashilKpiCard(
                         title: loc.tr('totalUnits'),
@@ -349,6 +354,29 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                         iconColor: colorScheme.primary,
                         iconBgColor: colorScheme.surfaceContainerHigh,
                       ),
+                    ],
+                  );
+                  if (!otherCountry) return grid;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.public_rounded, size: 16, color: colorScheme.onSurfaceVariant),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                loc.tr(isUAE ? 'ownerScopeNote_ae' : 'ownerScopeNote_eg'),
+                                key: const ValueKey('ownerOverviewCountryScopeNote'),
+                                style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      grid,
                     ],
                   );
                 },
@@ -635,12 +663,29 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
               const SizedBox(height: 16),
               Text(
                 loc.tr('noPropertiesFound'),
+                key: const ValueKey('ownerOverviewEmptyTitle'),
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: colorScheme.onSurface,
                 ),
               ),
+              if (hasPropertiesInOtherCountry(
+                PropertyLifecycleService().propertiesNotifier.value,
+                CountryController.isUAE ? 'AE' : 'EG',
+              )) ...[
+                const SizedBox(height: 6),
+                Text(
+                  loc.tr('noPropertiesOtherCountryHint'),
+                  key: const ValueKey('ownerOverviewOtherCountryHint'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const SizedBox(height: 6),
               Text(
                 loc.tr('ownerSubtitle'),

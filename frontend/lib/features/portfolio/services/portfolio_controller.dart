@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:tashil_real_estate/features/requests/models/request_models.dart';
@@ -64,16 +66,24 @@ class PortfolioController extends ChangeNotifier {
   bool _disposed = false;
   bool _gotLeases = false;
 
+  /// TAQ-298: who started the listens, to tell a listener left over from the previous account
+  /// (signed-in user changed) from a rules/query denial for the same user.
+  String? _startedUid;
+  String _scopeKind = 'none';
+
   Future<void> start() async {
     _update(const PortfolioSnapshot());
     try {
       final scope = await data.scopeFor(agencyOnly: agencyOnly, platform: platform);
       if (_disposed) return;
+      _startedUid = data.backend.currentUserId;
+      _scopeKind = scope == null ? 'none' : (scope.isPlatform ? 'platform' : (scope.isAgency ? 'agency' : 'owner'));
+      debugPrint('[TAQ-298] portfolio start scope=$_scopeKind platform=$platform agencyOnly=$agencyOnly');
       if (scope == null) {
         _update(PortfolioSnapshot(load: data.isSignedIn ? PortfolioLoad.noAgency : PortfolioLoad.signedOut));
         return;
       }
-      _listen<List<PortfolioLease>>(data.watchLeases(scope), (v) {
+      _listen<List<PortfolioLease>>('Leases', data.watchLeases(scope), (v) {
         _gotLeases = true;
         _update(_copy(leases: v, load: PortfolioLoad.ready));
       });
@@ -81,19 +91,19 @@ class PortfolioController extends ChangeNotifier {
       final agent = scope.isAgency && await data.backend.currentIsAgencyAgent();
       if (_disposed) return;
       if (!agent) {
-        _listen<List<PortfolioTransaction>>(data.watchTransactions(scope), (v) => _update(_copy(transactions: v)));
-        _listen<List<PortfolioInvoice>>(data.watchInvoices(scope), (v) => _update(_copy(invoices: v)));
+        _listen<List<PortfolioTransaction>>('Transactions', data.watchTransactions(scope), (v) => _update(_copy(transactions: v)));
+        _listen<List<PortfolioInvoice>>('Invoices', data.watchInvoices(scope), (v) => _update(_copy(invoices: v)));
       }
-      _listen<List<PortfolioMaintenance>>(data.watchMaintenance(scope), (v) => _update(_copy(maintenance: v)));
+      _listen<List<PortfolioMaintenance>>('Maintenance', data.watchMaintenance(scope), (v) => _update(_copy(maintenance: v)));
       // Row states are an overlay (TAQ-163): if they cannot be read, the rows still show.
       _subs.add(data.watchRentRowStates(scope).listen(
         (v) => _update(_copy(rentRowStates: v)),
-        onError: (Object e) => debugPrint('PortfolioController rent row states: $e'),
+        onError: (Object e) => _diagnose('RentRowStates', e),
       ));
       if (includeRequests && !scope.isPlatform) {
         final requestScope = scope.isAgency ? RequestScope.agency(scope.value) : RequestScope.owner(scope.value);
-        _listen<List<ViewingRequestItem>>(requests.watchViewings(requestScope), (v) => _update(_copy(viewings: v)));
-        _listen<List<RentalApplicationItem>>(requests.watchApplications(requestScope), (v) => _update(_copy(applications: v)));
+        _listen<List<ViewingRequestItem>>('ViewingRequests', requests.watchViewings(requestScope), (v) => _update(_copy(viewings: v)));
+        _listen<List<RentalApplicationItem>>('RentalApplications', requests.watchApplications(requestScope), (v) => _update(_copy(applications: v)));
       }
     } catch (e) {
       debugPrint('PortfolioController start: $e');
@@ -101,11 +111,28 @@ class PortfolioController extends ChangeNotifier {
     }
   }
 
-  void _listen<T>(Stream<T> stream, void Function(T) onData) {
+  void _listen<T>(String collection, Stream<T> stream, void Function(T) onData) {
     _subs.add(stream.listen(onData, onError: (Object e) {
-      debugPrint('PortfolioController stream: $e');
-      _update(_copy(load: PortfolioLoad.error));
+      if (_diagnose(collection, e)) _update(_copy(load: PortfolioLoad.error));
     }));
+  }
+
+  /// TAQ-298: logs which collection failed and the likely cause, without ids or data. A listener
+  /// from an account that is no longer signed in is cancelled quietly (returns false); for the
+  /// same user it is a rules/query problem and the portfolio shows its error state (true).
+  bool _diagnose(String collection, Object e) {
+    final code = e is FirebaseException ? e.code : e.runtimeType.toString();
+    final stale = _startedUid != data.backend.currentUserId;
+    debugPrint('[TAQ-298] $collection listen error=$code scope=$_scopeKind cause='
+        '${stale ? 'stale-listener (signed-in account changed since start; cancelled)' : 'rules-or-query (same account)'}');
+    if (stale) {
+      for (final s in _subs) {
+        s.cancel();
+      }
+      _subs.clear();
+      return false;
+    }
+    return true;
   }
 
   PortfolioSnapshot _copy({

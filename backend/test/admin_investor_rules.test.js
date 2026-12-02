@@ -331,12 +331,16 @@ test("TAQ-91 (QA a): Admin writes to the moderation doc are limited to its four 
   const me = admin();
   const base = { hidden: true, pre_hide_published: true, updated_by: "admin1", updated_at: stamp() };
   await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, note: "x" }));
+  // TAQ-274: an optional short reason is allowed, nothing longer than 300 chars and nothing but a string.
+  await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, reason: "x".repeat(301) }));
+  await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, reason: 5 }));
   await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, hidden: "yes" }));
   await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, updated_by: "someone-else" }));
   await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, updated_at: new Date(0) }));
   await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, pre_hide_published: false }), "must match the live public doc");
   await assertFails(setDoc(doc(me, "PropertyModeration/ghost"), base), "no public doc to hide");
   await assertFails(setDoc(doc(me, "PropertyModeration/live"), { ...base, hidden: false }), "a first write must be a hide");
+  await assertSucceeds(setDoc(doc(me, "PropertyModeration/live"), { ...base, reason: "Misleading photos" }));
   await assertSucceeds(setDoc(doc(me, "PropertyModeration/live"), base));
   await assertFails(updateDoc(doc(me, "PropertyModeration/live"), { pre_hide_published: false, updated_by: "admin1", updated_at: stamp() }));
   await assertFails(deleteDoc(doc(me, "PropertyModeration/live")));
@@ -472,10 +476,10 @@ test("TAQ-91: an Admin can read agencies but cannot create, edit, verify or dele
 
 // --- Admin: leases, payments, settings ---
 
-test("TAQ-91: an Admin has no access to leases, invoices or rate-limit counters", async () => {
+test("TAQ-91/345: an Admin reads leases but cannot write them; no invoices or rate-limit counters", async () => {
   const me = as("admin1", CLAIMS.admin);
-  await assertFails(getDoc(doc(me, "Leases/lease-1")));
-  await assertFails(getDocs(collection(me, "Leases")));
+  await assertSucceeds(getDoc(doc(me, "Leases/lease-1")));
+  await assertSucceeds(getDocs(collection(me, "Leases")));
   await assertFails(setDoc(doc(me, "Leases/l2"), { owner_id: "x", agency_id: "agency-1" }));
   await assertFails(updateDoc(doc(me, "Leases/lease-1"), { tenant_id: "admin1" }));
   await assertFails(deleteDoc(doc(me, "Leases/lease-1")));

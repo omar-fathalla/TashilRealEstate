@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/utils/image_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/features/agency_mandates/services/mandate_service.dart';
 import 'package:tashil_real_estate/features/agency_mandates/widgets/mandate_panels.dart';
@@ -13,6 +14,7 @@ import 'package:tashil_real_estate/features/smart_valuation/smart_valuation_dial
 import 'package:tashil_real_estate/features/lease_builder/widgets/create_lease_dialog.dart';
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
+import 'package:tashil_real_estate/features/owner_portal/utils/owner_country_filter.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/property_value_dialog.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/monthly_payment_schedule_dialog.dart';
@@ -1389,20 +1391,13 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
               // 2. Thumbnail
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: Image.network(
-                  prop.image,
+                // TAQ-283: the shared helper also renders bundled assets and on-device photos.
+                child: ImageUtils.cachedImage(
+                  imageUrl: prop.imageUrls.isNotEmpty ? prop.imageUrls.first : prop.image,
                   width: 54,
                   height: 54,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 54,
-                    height: 54,
-                    color: colorScheme.surfaceContainerHigh,
-                    child: Icon(
-                      Icons.apartment_rounded,
-                      color: colorScheme.primary,
-                    ),
-                  ),
+                  cacheWidth: 162,
+                  cacheHeight: 162,
                 ),
               ),
               const SizedBox(width: 14),
@@ -1746,17 +1741,13 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
               // 2. Thumbnail
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: Image.network(
-                  prop.image,
+                // TAQ-283: the shared helper also renders bundled assets and on-device photos.
+                child: ImageUtils.cachedImage(
+                  imageUrl: prop.imageUrls.isNotEmpty ? prop.imageUrls.first : prop.image,
                   width: 54,
                   height: 54,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 54,
-                    height: 54,
-                    color: colorScheme.surfaceContainerHigh,
-                    child: Icon(Icons.apartment_rounded, color: colorScheme.primary),
-                  ),
+                  cacheWidth: 162,
+                  cacheHeight: 162,
                 ),
               ),
               const SizedBox(width: 10),
@@ -1945,15 +1936,33 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
             const SizedBox(height: 16),
             Text(
               loc.tr('noPropertiesFound'),
+              key: const ValueKey('ownerPropertiesEmptyTitle'),
+              textAlign: TextAlign.center,
               style: TextStyle(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
             ),
+            if (hasPropertiesInOtherCountry(
+              PropertyLifecycleService().propertiesNotifier.value,
+              CountryController.isUAE ? 'AE' : 'EG',
+            )) ...[
+              const SizedBox(height: 8),
+              Text(
+                loc.tr('noPropertiesOtherCountryHint'),
+                key: const ValueKey('ownerPropertiesOtherCountryHint'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 }
+

@@ -239,3 +239,15 @@ test("TAQ-146: no one but SuperAdmin deletes a maintenance complaint, not even t
   await assertFails(deleteDoc(M(ctx.unauth, "m2")));
   await assertSucceeds(deleteDoc(M(ctx.sa, "m1")));
 });
+
+test("TAQ-264: the tenant cancels their own pending request, and nothing else", async () => {
+  await assertFails(updateDoc(M(ctx.tenantA, "m1"), { status: "cancelled", title: "Rewritten" }), "only the status");
+  await assertFails(updateDoc(M(ctx.tenantA, "m1"), { status: "in_progress" }));
+  await assertFails(updateDoc(M(ctx.tenantB, "m1"), { status: "cancelled" }), "another tenant");
+  await assertFails(updateDoc(M(ctx.ownerA, "m1"), { status: "cancelled" }), "owners resolve, they do not cancel");
+  await assertSucceeds(updateDoc(M(ctx.tenantA, "m1"), { status: "cancelled", updated_at: serverTimestamp() }));
+  await assertFails(updateDoc(M(ctx.tenantA, "m1"), { status: "pending" }), "a cancelled request stays cancelled");
+  await assertFails(updateDoc(M(ctx.ownerA, "m1"), { status: "in_progress" }), "the owner cannot revive it");
+  await assertSucceeds(updateDoc(M(ctx.ownerA, "m2"), { status: "in_progress" }));
+  await assertFails(updateDoc(M(ctx.tenantA, "m2"), { status: "cancelled" }), "too late once work started");
+});

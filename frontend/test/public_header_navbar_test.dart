@@ -47,7 +47,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify the all-icon suite is present
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget); // Settings
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget); // Settings
       expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget); // Valuation
       expect(find.byIcon(Icons.analytics_rounded), findsOneWidget); // Market Index
       expect(find.byIcon(Icons.lock_person_outlined), findsOneWidget); // Login Icon
@@ -70,7 +70,7 @@ void main() {
       await tester.pumpWidget(wrapWithApp(const SizedBox()));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
       expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
       expect(find.byIcon(Icons.analytics_rounded), findsOneWidget);
       expect(find.byIcon(Icons.lock_person_outlined), findsOneWidget);
@@ -88,7 +88,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // On mobile, the settings button and menu button are both available
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
       expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
 
       // Open mobile menu

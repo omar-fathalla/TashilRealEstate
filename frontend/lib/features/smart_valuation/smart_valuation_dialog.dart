@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'valuation_text.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
@@ -11,7 +13,7 @@ import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
-import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
+import 'package:tashil_real_estate/core/services/valuation_quota.dart';
 import 'package:tashil_real_estate/core/services/gemini_ai_service.dart';
 import 'package:tashil_real_estate/core/services/location/gps_service.dart';
 import 'package:tashil_real_estate/core/services/location/location_geocoding_service.dart';
@@ -30,6 +32,23 @@ import 'package:tashil_real_estate/features/smart_valuation/widgets/district_loc
 /// - Tashil Cards Suite (TashilCard.outlined & TashilCard.filled for metrics & comps)
 /// - Trilingual parity (Arabic RTL, English LTR, Hindi LTR) with zero language mixing.
 class SmartValuationDialog extends StatefulWidget {
+  /// TAQ-330: how often the open dialog re-checks the server count.
+  static const Duration quotaRecheckInterval = Duration(seconds: 20);
+
+  /// TAQ-346/361: while the count is last known, re-check every 6 s (start to start), for as long
+  /// as it stays last known, so the marker clears within about 6 s of the connection coming back.
+  static const Duration staleRecheckInterval = Duration(seconds: 6);
+
+  /// TAQ-361: hard cap on status calls in any 60 s window (first check, resume and timers included).
+  static const int maxRechecksPerMinute = 10;
+
+  /// TAQ-361: the clock for the recheck cap. Tests use the fake clock of the widget tester.
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
+  /// TAQ-346: status-call timeout while the count is last known.
+  static const Duration staleRecheckTimeout = Duration(seconds: 4);
+
   final String? initialCity;
   final int? initialArea;
 
@@ -63,7 +82,7 @@ class SmartValuationDialog extends StatefulWidget {
   State<SmartValuationDialog> createState() => _SmartValuationDialogState();
 }
 
-class _SmartValuationDialogState extends State<SmartValuationDialog> {
+class _SmartValuationDialogState extends State<SmartValuationDialog> with WidgetsBindingObserver {
   int _currentStep = 0; // 0: Form, 1: Loading/Analyzing, 2: Result
   bool _isLoading = false;
   int _analyzingStageIndex = 0; // 0: Verifying address, 1: Grounding search 4 portals, 2: Gemini analyzing
@@ -72,6 +91,9 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
   // Form State
   late String _countryCode;
   String _cityOrArea = '';
+  // TAQ-342 T2: the area came from a suggestion (chip, picker, GPS or the preset), so the service
+  // skips the address lookup. Typing in the field clears it.
+  bool _areaPicked = true;
   String _propertyType = 'apartment';
   int _areaSqm = 140;
   int _bedrooms = 2;
@@ -106,6 +128,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           setState(() {
             _cityController.text = address;
             _cityOrArea = address;
+            _areaPicked = true;
           });
           TashilSnackBar.showSuccess(
             context: context,
@@ -139,6 +162,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
       setState(() {
         _cityController.text = selected;
         _cityOrArea = selected;
+        _areaPicked = true;
       });
     }
   }
@@ -151,21 +175,122 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
     _areaSqm = widget.initialArea ?? 140;
     _cityController.text = _cityOrArea;
     _areaController.text = _areaSqm.toString();
+    // TAQ-322: the counter shows the server's count for whoever is signed in (or the visitor's
+    // IP bucket); offline it shows today's last server value, marked as such.
+    // TAQ-330/346: re-check while the dialog is open and the app is in front, so losing (or
+    // regaining) the connection turns the "(last known)" marker on (or off). The status call is
+    // a read-only callable; checks never overlap and stop when the dialog closes or the app
+    // goes to the background.
+    WidgetsBinding.instance.addObserver(this);
+    _wasLive = ValuationQuota.instance.state.value.live;
+    ValuationQuota.instance.state.addListener(_onQuotaChanged);
+    unawaited(_recheck(first: true));
+  }
+
+  Timer? _quotaRecheck;
+  bool _inForeground = true;
+  bool _rechecking = false;
+  bool _wasLive = false;
+
+  /// TAQ-361: when each recent status call started (for the per-minute cap).
+  final List<DateTime> _recentChecks = [];
+
+  void _onQuotaChanged() {
+    final live = ValuationQuota.instance.state.value.live;
+    if (live == _wasLive) return;
+    _wasLive = live;
+    if (!_rechecking) _scheduleRecheck();
+  }
+
+  /// TAQ-361: how long until another status call fits under [SmartValuationDialog.maxRechecksPerMinute].
+  Duration _capWait() {
+    final now = SmartValuationDialog.now();
+    _recentChecks.removeWhere((t) => now.difference(t) >= const Duration(minutes: 1));
+    if (_recentChecks.length < SmartValuationDialog.maxRechecksPerMinute) return Duration.zero;
+    return _recentChecks.first.add(const Duration(minutes: 1)).difference(now);
+  }
+
+  void _scheduleRecheck() {
+    _quotaRecheck?.cancel();
+    _quotaRecheck = null;
+    if (!mounted || !_inForeground) return;
+    final live = ValuationQuota.instance.state.value.live;
+    var delay = live ? SmartValuationDialog.quotaRecheckInterval : SmartValuationDialog.staleRecheckInterval;
+    if (!live && _recentChecks.isNotEmpty) {
+      // Start to start: a slow (offline) call does not stretch the 6 s cadence.
+      delay -= SmartValuationDialog.now().difference(_recentChecks.last);
+      if (delay < Duration.zero) delay = Duration.zero;
+    }
+    final cap = _capWait();
+    if (cap > delay) delay = cap;
+    _quotaRecheck = Timer(delay, () => unawaited(_recheck()));
+  }
+
+  Future<void> _recheck({bool first = false}) async {
+    if (!mounted || !_inForeground || _rechecking) return;
+    if (_capWait() > Duration.zero) {
+      _scheduleRecheck(); // over the cap (e.g. many resumes): wait for a free slot
+      return;
+    }
+    _rechecking = true;
+    _recentChecks.add(SmartValuationDialog.now());
+    final live = ValuationQuota.instance.state.value.live;
+    try {
+      // aiQuotaStatus is read-only: it never changes the count.
+      await ValuationQuota.instance.refresh(timeout: first || live ? null : SmartValuationDialog.staleRecheckTimeout);
+    } catch (_) {
+      // Shown as last known; the next check tries again.
+    } finally {
+      _rechecking = false;
+    }
+    _scheduleRecheck();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final front = state != AppLifecycleState.paused &&
+        state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.detached;
+    if (front == _inForeground) return;
+    _inForeground = front;
+    if (front) {
+      unawaited(_recheck());
+    } else {
+      // In the background: no timer and no new calls until the app is in front again.
+      _quotaRecheck?.cancel();
+      _quotaRecheck = null;
+    }
+  }
+
+  // TAQ-337: the used-up notice sits at the top of the form; bring it into view when shown.
+  final GlobalKey _quotaNoticeKey = GlobalKey();
+
+  void _revealQuotaNotice() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _quotaNoticeKey.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    ValuationQuota.instance.state.removeListener(_onQuotaChanged);
+    _quotaRecheck?.cancel();
     _cityController.dispose();
     _areaController.dispose();
     super.dispose();
   }
 
   Future<void> _startValuation() async {
-    final quotaManager = AiQuotaManager();
-    if (!quotaManager.hasAvailableQuota) {
+    // TAQ-342 T2: the 28 s budget and totalMs start at the tap.
+    final sinceTap = Stopwatch()..start();
+    if (ValuationQuota.instance.knownExhausted) {
       setState(() {
         _errorMessage = 'quota_exceeded';
       });
+      _revealQuotaNotice();
       return;
     }
 
@@ -179,29 +304,11 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
     });
 
     try {
-      // Stage 1: Cross-reference address via Google Maps Geocoding & autocorrect
-      String resolvedAddress = rawInput;
-      try {
-        final verification = await LocationGeocodingService().verifyAndCorrectAddress(
-          rawInput,
-          countryCode: _countryCode,
-        );
-        if (verification.isVerified && verification.formattedAddress.isNotEmpty) {
-          resolvedAddress = verification.formattedAddress;
-          if (mounted) {
-            setState(() {
-              _cityController.text = resolvedAddress;
-              _cityOrArea = resolvedAddress;
-            });
-          }
-        }
-      } catch (_) {}
-
-      // Stage 2: Google Search Grounding across Top 4 Certified Portals
+      // TAQ-342 T2: the service owns the address check (skipped for a picked area, otherwise one
+      // lookup capped at 2 s), inside the 28 s budget that starts at the tap. No extra delay.
       if (mounted) {
         setState(() => _analyzingStageIndex = 1);
       }
-      await Future.delayed(const Duration(milliseconds: 600));
 
       // Stage 3: Gemini Flash Analysis
       if (mounted) {
@@ -212,7 +319,8 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
       final result = await GeminiAiService().estimateRentalValue(
         countryCode: _countryCode,
         cityOrArea: rawInput,
-        verifiedAddress: resolvedAddress,
+        areaPicked: _areaPicked,
+        sinceTap: sinceTap,
         propertyType: _propertyType,
         areaSqm: int.tryParse(_areaController.text) ?? _areaSqm,
         bedrooms: _bedrooms,
@@ -235,8 +343,9 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
         setState(() {
           _isLoading = false;
           _currentStep = 0;
-          _errorMessage = e.toString();
+          _errorMessage = e is QuotaExceededException ? 'quota_exceeded' : e.toString();
         });
+        if (e is QuotaExceededException) _revealQuotaNotice();
       }
     }
   }
@@ -295,8 +404,6 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
 
   // --- M3 Structured Header ---
   Widget _buildM3Header(BuildContext context, AppLocalizations loc, ColorScheme colorScheme, bool isMobile) {
-    final quotaManager = AiQuotaManager();
-
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 16 : 24,
@@ -334,26 +441,34 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                     children: [
                       Text(
                         loc.tr('aiValuationTitle'),
+                        key: const ValueKey('valuationHeaderTitle'),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: isMobile ? 16 : 18,
                           color: colorScheme.onSurface,
                           letterSpacing: -0.2,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        loc.tr('geminiFlashEngine'),
+                        // TAQ-342: an offline estimate never claims to be Gemini's answer.
+                        loc.tr(_valuationResult?.isOfflineEstimate == true ? 'valuationOfflineEngine' : 'geminiFlashEngine'),
                         style: TextStyle(
                           fontSize: isMobile ? 11 : 12,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.primary,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      // TAQ-304: on a phone the quota pill sits under the title so the title keeps the
+                      // width of the header.
+                      if (isMobile) ...[
+                        const SizedBox(height: 6),
+                        _buildQuotaPill(loc, colorScheme),
+                      ],
                     ],
                   ),
                 ),
@@ -366,51 +481,10 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ValueListenableBuilder<int>(
-                valueListenable: quotaManager.remainingQuotaNotifier,
-                builder: (context, remaining, _) {
-                  final hasQuota = remaining > 0;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: hasQuota
-                          ? colorScheme.secondaryContainer.withValues(alpha: 0.7)
-                          : colorScheme.errorContainer.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: hasQuota
-                            ? colorScheme.secondary.withValues(alpha: 0.4)
-                            : colorScheme.error.withValues(alpha: 0.4),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.bolt_rounded,
-                          size: 14,
-                          color: hasQuota
-                              ? colorScheme.onSecondaryContainer
-                              : colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$remaining ${loc.tr('evaluationsLeftToday')}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: hasQuota
-                                ? colorScheme.onSecondaryContainer
-                                : colorScheme.onErrorContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 8),
+              if (!isMobile) ...[
+                _buildQuotaPill(loc, colorScheme),
+                const SizedBox(width: 8),
+              ],
               TashilIconButton.close(
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -418,6 +492,61 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildQuotaPill(AppLocalizations loc, ColorScheme colorScheme) {
+    return ValueListenableBuilder<ValuationQuotaState>(
+      valueListenable: ValuationQuota.instance.state,
+      builder: (context, quota, _) {
+        final hasQuota = !quota.exhausted;
+        final remaining = quota.remaining;
+        // TAQ-328: the number is always the server's (live or today's last known); with neither,
+        // the pill says "unknown" rather than inventing 0 or the limit.
+        final lastKnown = remaining != null && !quota.live ? ' ${loc.tr('valuationQuotaLastKnown')}' : '';
+        final label = remaining == null
+            ? loc.tr('valuationQuotaUnknown')
+            : '$remaining ${loc.tr('evaluationsLeftToday')}$lastKnown';
+        return Container(
+          key: const ValueKey('valuationQuotaPill'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: hasQuota
+                ? colorScheme.secondaryContainer.withValues(alpha: 0.7)
+                : colorScheme.errorContainer.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: hasQuota
+                  ? colorScheme.secondary.withValues(alpha: 0.4)
+                  : colorScheme.error.withValues(alpha: 0.4),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.bolt_rounded,
+                size: 14,
+                color: hasQuota
+                    ? colorScheme.onSecondaryContainer
+                    : colorScheme.onErrorContainer,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: hasQuota
+                      ? colorScheme.onSecondaryContainer
+                      : colorScheme.onErrorContainer,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -495,7 +624,32 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           const SizedBox(height: 20),
 
           // Error Message Banner
-          if (_errorMessage != null) ...[
+          // TAQ-322: a used-up daily allowance is a notice, not an error.
+          if (_errorMessage == 'quota_exceeded') ...[
+            SizedBox(key: _quotaNoticeKey, width: double.infinity),
+            Container(
+              key: const ValueKey('valuationQuotaNotice'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.hourglass_bottom_rounded, color: colorScheme.onSecondaryContainer, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      loc.tr('quotaExceededMsg'),
+                      style: TextStyle(color: colorScheme.onSecondaryContainer, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else if (_errorMessage != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -509,9 +663,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      _errorMessage == 'quota_exceeded'
-                          ? loc.tr('quotaExceededMsg')
-                          : _errorMessage!,
+                      _errorMessage!,
                       style: TextStyle(color: colorScheme.error, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -620,13 +772,15 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
               ),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => _areaPicked = false),
           ),
           const SizedBox(height: 8),
           // Quick Popular District Selection Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          // TAQ-259: wrap instead of a clipped horizontal strip, so every area is visible.
+          Wrap(
+              key: const ValueKey('popularAreasWrap'),
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 6),
@@ -649,6 +803,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                         setState(() {
                           _cityController.text = district;
                           _cityOrArea = district;
+                          _areaPicked = true;
                         });
                       },
                       child: Container(
@@ -676,7 +831,6 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                   );
                 }),
               ],
-            ),
           ),
           const SizedBox(height: 20),
 
@@ -828,7 +982,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             prefixIcon: Icon(Icons.square_foot_rounded, size: 20, color: colorScheme.onSurfaceVariant),
-            suffixText: 'م²',
+            suffixText: loc.tr('sqm'),
             suffixStyle: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.primary),
             filled: true,
             fillColor: colorScheme.surfaceContainerLow,
@@ -1122,7 +1276,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 0. Verified & Geocoded Address Card
+          // 0. Address as entered (TAQ-259: not a verified address)
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 16),
@@ -1160,13 +1314,12 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                               color: colorScheme.primary,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          const Icon(Icons.check_circle_rounded, color: Colors.green, size: 14),
                         ],
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        res.verifiedAddress ?? _cityOrArea,
+                        ValuationText.inLanguage(res.verifiedAddress ?? '', LocaleController.languageCode,
+                            fallback: _cityOrArea),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -1245,25 +1398,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                       loc.tr('suggestedFairRent'),
                       style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.verified_rounded, color: Colors.white, size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${res.confidenceScore}% ${loc.tr('confidenceScore')}',
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
+                    // TAQ-259: no confidence percentage; the model's self-reported score is not a measured accuracy.
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1295,7 +1430,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                         Text(loc.tr('pricePerSqmTitle'), style: const TextStyle(color: Colors.white60, fontSize: 11)),
                         const SizedBox(height: 3),
                         Text(
-                          '${CurrencyFormatter.formatAmount(res.pricePerSqm, langCode: lang)} $currency/م²',
+                          '${CurrencyFormatter.formatAmount(res.pricePerSqm, langCode: lang)} $currency/${loc.tr('sqm')}',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ],
@@ -1317,6 +1452,33 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
             ),
           ),
           const SizedBox(height: 20),
+
+          // TAQ-259: an offline estimate says so, instead of claiming real listings.
+          if (!res.isGrounded) ...[
+            Container(
+              key: const ValueKey('valuationIndicativeNotice'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      loc.tr(res.isOfflineEstimate ? 'valuationOfflineNotice' : 'valuationIndicativeNotice'),
+                      style: TextStyle(fontSize: 12, height: 1.4, color: colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
 
           // 2. Google Search Grounding & Real Market Portals Verification Banner
           if (res.isGrounded) ...[
@@ -1494,7 +1656,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  comp.title,
+                                  ValuationText.inLanguage(comp.title, lang, fallback: loc.tr('illustrativeCompBadge')),
                                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1511,10 +1673,10 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.verified_rounded, size: 12, color: Colors.green),
+                                    Icon(Icons.info_outline_rounded, size: 12, color: colorScheme.onSurfaceVariant),
                                     const SizedBox(width: 4),
                                     Text(
-                                      comp.sourcePortal,
+                                      loc.tr('illustrativeCompBadge'),
                                       style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w600,
@@ -1528,7 +1690,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${comp.location} • ${comp.areaSqm} م²',
+                            [ValuationText.inLanguage(comp.location, lang), '${comp.areaSqm} ${loc.tr('sqm')}'].where((p) => p.isNotEmpty).join(' • '),
                             style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 11),
                           ),
                         ],
@@ -1542,28 +1704,7 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
                           '${CurrencyFormatter.formatAmount(comp.rentPrice, langCode: lang)} $currency',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colorScheme.primary),
                         ),
-                        if (comp.sourceUrl != null && comp.sourceUrl!.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          InkWell(
-                            onTap: () => GpsService().openUrl(comp.sourceUrl!),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  loc.tr('viewOriginalListing'),
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: colorScheme.secondary,
-                                    decoration: TextDecoration.underline,
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(Icons.open_in_new_rounded, size: 10, color: colorScheme.secondary),
-                              ],
-                            ),
-                          ),
-                        ],
+                        // TAQ-259: illustrative comps have no source listing to open.
                       ],
                     ),
                   ],
@@ -1612,7 +1753,11 @@ class _SmartValuationDialogState extends State<SmartValuationDialog> {
             children: [
               Expanded(
                 child: TashilButton.outlined(
-                  onPressed: () => setState(() => _currentStep = 0),
+                  // TAQ-348: a new valuation starts clean (no offline header from the last one).
+                  onPressed: () => setState(() {
+                    _currentStep = 0;
+                    _valuationResult = null;
+                  }),
                   icon: Icons.refresh_rounded,
                   label: loc.tr('evaluateAnotherUnit'),
                   height: 48,

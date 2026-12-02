@@ -45,10 +45,9 @@ void main() {
   tearDown(() => GeminiGateway.callOverride = null);
 
   group('GeminiGateway', () {
-    test('sends the feature, model and request to the geminiGenerate callable', () async {
+    test('sends the feature and request to the geminiGenerate callable, never a model (TAQ-326)', () async {
       final response = await GeminiGateway.generate(
         feature: GeminiFeature.marketIndex,
-        model: 'gemini-2.5-flash',
         request: {
           'contents': [
             {
@@ -62,7 +61,6 @@ void main() {
       expect(GeminiGateway.functionName, 'geminiGenerate');
       expect(calls.single, {
         'feature': 'market_index',
-        'model': 'gemini-2.5-flash',
         'request': {
           'contents': [
             {

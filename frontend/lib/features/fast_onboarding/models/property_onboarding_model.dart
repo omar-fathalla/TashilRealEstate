@@ -82,10 +82,19 @@ class FastPropertyDraft {
 
   String countryCode; // 'EG' or 'AE'
 
+  // TAQ-288: the location exactly as it was stored, set only when editing an existing listing.
+  // While district and city are unchanged, saving keeps these values instead of rebuilding them.
+  Map<String, String>? storedLocations;
+  String? storedDistrict;
+  String? storedCity;
+  String? storedCityCode;
+
   FastPropertyDraft({
     // Section 1: Location
-    this.latitude = 30.0131,
-    this.longitude = 31.4913,
+    // TAQ-297: unknown until the address is resolved (0 hides the coordinates and map pin); a
+    // listing without stored coordinates must not show New Cairo.
+    this.latitude = 0.0,
+    this.longitude = 0.0,
     this.city = 'القاهرة',
     this.district = 'التجمع الخامس',
     this.streetAddress,
@@ -98,15 +107,16 @@ class FastPropertyDraft {
     this.paymentFrequency = PaymentFrequency.monthly,
     this.securityDeposit = 50000,
     this.isBillsIncluded = false,
-    this.isNegotiable = true,
+    // TAQ-284: optional specs start blank; nothing is assumed for the owner.
+    this.isNegotiable = false,
 
     // Section 3: Technical Specs
     this.propertyType = 'apartment',
     this.areaSqm = 180,
     this.bedrooms = 3,
     this.bathrooms = 2,
-    this.floor = 3,
-    this.buildingAge = BuildingAge.brandNew,
+    this.floor,
+    this.buildingAge,
     this.hasMaidsRoom = false,
 
     // Section 4: Amenities
@@ -120,15 +130,20 @@ class FastPropertyDraft {
 
     // Section 5: Media & Description
     List<String>? photoUrls,
-    this.titleAr = 'شقة فاخرة 180م بتشطيب ألترا لوكس وإطلالة مميزة',
-    this.titleEn = 'Luxury 180m² 3BR Apartment with Prime Views',
-    this.titleHi = 'शानदार 180 वर्ग मीटर 3बीएचके अपार्टमेंट दृश्य के साथ',
+    // TAQ-269: no sample marketing title; an empty language falls back to the owner's own title.
+    this.titleAr = '',
+    this.titleEn = '',
+    this.titleHi = '',
     this.descriptionAr = '',
     this.descriptionEn = '',
     this.descriptionHi = '',
     this.videoTourUrl,
     this.availableFrom,
     this.countryCode = 'EG',
+    this.storedLocations,
+    this.storedDistrict,
+    this.storedCity,
+    this.storedCityCode,
   }) : photoUrls = photoUrls ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -221,8 +236,8 @@ class FastPropertyDraft {
     }
 
     return FastPropertyDraft(
-      latitude: (json['latitude'] as num?)?.toDouble() ?? 30.0131,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? 31.4913,
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       city: json['city']?.toString() ?? 'القاهرة',
       district: json['district']?.toString() ?? 'التجمع الخامس',
       streetAddress: json['streetAddress']?.toString(),
@@ -233,12 +248,12 @@ class FastPropertyDraft {
       paymentFrequency: parseFrequency(json['paymentFrequency']),
       securityDeposit: (json['securityDeposit'] as num?)?.toDouble() ?? 50000,
       isBillsIncluded: json['isBillsIncluded'] == true,
-      isNegotiable: json['isNegotiable'] != false,
+      isNegotiable: json['isNegotiable'] == true,
       propertyType: json['propertyType']?.toString() ?? 'apartment',
       areaSqm: (json['areaSqm'] as num?)?.toInt() ?? 180,
       bedrooms: (json['bedrooms'] as num?)?.toInt() ?? 3,
       bathrooms: (json['bathrooms'] as num?)?.toInt() ?? 2,
-      floor: (json['floor'] as num?)?.toInt() ?? 3,
+      floor: (json['floor'] as num?)?.toInt(),
       buildingAge: parseBuildingAge(json['buildingAge']),
       hasMaidsRoom: json['hasMaidsRoom'] == true,
       furnishingStatus: parseFurnishing(json['furnishingStatus']),

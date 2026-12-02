@@ -31,7 +31,7 @@ class AiQuotaManager {
   /// Returns the maximum allowed daily quota based on auth status
   int get maxDailyQuota {
     try {
-      final isLoggedIn = FirebaseAuth.instance.currentUser != null;
+      final isLoggedIn = signedInForTesting ?? FirebaseAuth.instance.currentUser != null;
       return isLoggedIn ? maxRegisteredDailyQuota : maxVisitorDailyQuota;
     } catch (_) {
       return maxVisitorDailyQuota;
@@ -60,6 +60,17 @@ class AiQuotaManager {
     }
     return false;
   }
+
+  /// TAQ-303: the shown counter starts at the visitor limit; this sets it to the real remaining
+  /// count for whoever is signed in now (called when the valuation dialog opens).
+  void refresh() {
+    _checkDailyReset();
+    _updateNotifier();
+  }
+
+  /// Test-only stand-in for "is someone signed in" (no Firebase in unit tests).
+  @visibleForTesting
+  static bool? signedInForTesting;
 
   @visibleForTesting
   void resetForTesting() {
