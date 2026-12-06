@@ -51,6 +51,10 @@
     ],
     "rewrites": [
       {
+        "source": "/.well-known/assetlinks.json",
+        "destination": "/well-known-assetlinks.json"
+      },
+      {
         "source": "/csp-report",
         "function": { "functionId": "cspReport", "region": "us-central1" }
       },
