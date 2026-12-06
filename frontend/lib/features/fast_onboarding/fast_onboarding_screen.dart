@@ -105,6 +105,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   }
   bool _isLocatingGps = false;
   bool _isSearchingAddress = false;
+  bool _showLocalFillBanner = false; // TAQ-385
   bool _hasRestoredDraft = false;
 
   @override
@@ -305,7 +306,12 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     }
   }
 
-  void _applyDraft(FastPropertyDraft draft) {
+  void _applyDraft(FastPropertyDraft draft, {bool fromVoice = false}) {
+    // TAQ-387: a description that is still the AI's own text from an earlier fill (not edited).
+    final untouchedAiDescription = fromVoice &&
+        _aiFilled.contains(AiFillField.descriptionAr) &&
+        _descArCtrl.text.trim().isNotEmpty &&
+        draft.descriptionAr.trim() == _descArCtrl.text.trim();
     // TAQ-338: an AI fill never blanks a value the user already entered.
     if (draft.monthlyRent <= 0) draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text) ?? 0;
     if (draft.areaSqm <= 0) draft.areaSqm = ListingNumbers.count(_areaCtrl.text) ?? 0;
@@ -346,14 +352,19 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     final loc = AppLocalizations.of(context);
     // TAQ-288: editing never geocodes on open; that rewrote the stored location in the UI language.
     if (!isEditing && _addressSearchCtrl.text.trim().isNotEmpty) {
-      _handleSearchAddress(loc);
+      _handleSearchAddress(loc, quiet: fromVoice);
     }
 
     // TAQ-284: never replace a saved description. Suggest one only for a new listing that has none.
     final hasDescription = draft.descriptionAr.trim().isNotEmpty ||
         draft.descriptionEn.trim().isNotEmpty ||
         draft.descriptionHi.trim().isNotEmpty;
-    if (!isEditing && !hasDescription && (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0)) {
+    if (suggestDescriptionAfterFill(
+      isEditing: isEditing,
+      hasDescription: hasDescription,
+      untouchedAiDescription: untouchedAiDescription,
+      hasSpecs: draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0,
+    )) {
       _triggerAiCopywriting();
     }
   }
@@ -403,7 +414,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     }
   }
 
-  Future<void> _handleSearchAddress(AppLocalizations loc) async {
+  Future<void> _handleSearchAddress(AppLocalizations loc, {bool quiet = false}) async {
     final query = _addressSearchCtrl.text.trim();
     if (query.isEmpty) return;
 
@@ -420,13 +431,17 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           _districtCtrl.text = resolved.district;
           _isSearchingAddress = false;
         });
-        final theme = Theme.of(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: theme.colorScheme.primary,
-            content: Text('${loc.tr('gpsLocatedSuccess')}: ${resolved.city} - ${resolved.district}'),
-          ),
-        );
+        // TAQ-385: after a voice fill the found location shows in the fields; a snackbar here
+        // would only push the fill notice away.
+        if (!quiet) {
+          final theme = Theme.of(context);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: theme.colorScheme.primary,
+              content: Text('${loc.tr('gpsLocatedSuccess')}: ${resolved.city} - ${resolved.district}'),
+            ),
+          );
+        }
       } else if (mounted) {
         setState(() => _isSearchingAddress = false);
         final theme = Theme.of(context);
@@ -529,11 +544,15 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       }
       if (!mounted) return;
       _aiFilled.applyFromAi(
-        () => _applyDraft(result),
+        () => _applyDraft(result, fromVoice: true),
         AiFilledFields.fromAiFill(ai: result, typed: typed, previouslyAi: previouslyAi, accepted: accepted),
       );
-      // TAQ-374: a local fill says so; only an AI fill says it succeeded with AI.
-      if (mounted) showVoiceFillNotice(context, local: voice!.local);
+      // TAQ-374/385: a local fill shows the warning banner in the form, where no snackbar can hide
+      // it; only an AI fill says it succeeded with AI.
+      if (!mounted) return;
+      final local = voice!.local;
+      setState(() => _showLocalFillBanner = local);
+      if (!local) showVoiceFillNotice(context, local: false);
     }
   }
 
@@ -829,6 +848,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
                           // 1. HERO AI VOICE ACTION BANNER
                           _buildVoiceAutofillBanner(loc, isMobile, theme),
+                          if (_showLocalFillBanner) ...[
+                            const SizedBox(height: 12),
+                            VoiceLocalFillBanner(onClose: () => setState(() => _showLocalFillBanner = false)),
+                          ],
                           const SizedBox(height: 20),
 
                           // 2. SECTION 1: THE LOCATION
