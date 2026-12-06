@@ -1,0 +1,16 @@
+[
+  {
+    "origin": [
+      "https://tashil-aqar-dev.web.app",
+      "https://tashil-aqar-dev.firebaseapp.com"
+    ],
+    "method": [
+      "GET",
+      "HEAD"
+    ],
+    "responseHeader": [
+      "Content-Type"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

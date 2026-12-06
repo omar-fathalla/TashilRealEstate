@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tashil.aqar.dev",
+      "sha256_cert_fingerprints": [
+        "EE:78:08:92:04:BB:A5:78:44:85:69:A1:31:4D:E4:F8:EC:30:34:36:F1:F9:E0:7D:91:71:4C:75:4B:7B:39:C3"
+      ]
+    }
+  }
+]

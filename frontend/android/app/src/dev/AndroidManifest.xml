@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TAQ-350: dev flavor only. A listing share link on the dev site (/property/<id>) opens the
+     dev app once Android verifies /.well-known/assetlinks.json on that host. The prod flavor
+     gets app links only with Mohamed's approval and the Play signing certificate. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity android:name=".MainActivity" tools:node="merge">
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="tashil-aqar-dev.web.app" android:pathPrefix="/property/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
