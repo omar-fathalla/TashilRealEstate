@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -79,7 +80,7 @@ class _CodeField extends StatelessWidget {
       autofocus: true,
       keyboardType: TextInputType.number,
       autofillHints: const [AutofillHints.oneTimeCode],
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d ]')), LengthLimitingTextInputFormatter(8)],
+      inputFormatters: [const LatinDigitsFormatter(), FilteringTextInputFormatter.allow(RegExp(r'[\d ]')), LengthLimitingTextInputFormatter(8)],
       decoration: InputDecoration(
         labelText: loc.tr('mfaCodeLabel'),
         errorText: invalid ? loc.tr('mfaWrongCode') : null,

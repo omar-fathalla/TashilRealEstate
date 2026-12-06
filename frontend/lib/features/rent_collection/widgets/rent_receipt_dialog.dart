@@ -1,5 +1,5 @@
+import 'package:tashil_real_estate/core/utils/document_qr_text.dart';
 import 'package:flutter/material.dart';
-import 'package:tashil_real_estate/core/config/public_site.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/dividers/tashil_dividers.dart';
@@ -37,9 +37,15 @@ class RentReceiptDialog extends StatelessWidget {
     final formattedDate =
         '${paymentDate.year}-${paymentDate.month.toString().padLeft(2, '0')}-${paymentDate.day.toString().padLeft(2, '0')} ${paymentDate.hour.toString().padLeft(2, '0')}:${paymentDate.minute.toString().padLeft(2, '0')}';
 
-    final qrData = '${publicSiteBaseUrl()}/verify/receipt/RCP-${invoice.invoiceNumber}'
-        '?ref=${invoice.id}&token=$token&total=${invoice.totalAmountDue}'
-        '&country=${invoice.countryCode}&date=${paymentDate.toIso8601String().split('T').first}';
+    // TAQ-379: no verify page exists, so the QR is a text summary, not a link.
+    final qrData = documentQrText(
+      title: 'receipt',
+      number: 'RCP-${invoice.invoiceNumber}',
+      reference: invoice.id,
+      total: invoice.totalAmountDue,
+      countryCode: invoice.countryCode,
+      date: paymentDate,
+    );
 
     final ibanSuffix = invoice.owner.iban.length > 6
         ? invoice.owner.iban.substring(invoice.owner.iban.length - 6)

@@ -7,6 +7,10 @@ import 'package:tashil_real_estate/features/fast_onboarding/models/property_onbo
 import 'package:tashil_real_estate/features/fast_onboarding/utils/listing_purpose_text.dart';
 
 class GeminiOnboardingService {
+  /// TAQ-374: true when the last parseVoiceTranscriptionToDraft answer came from the on-device
+  /// parser because the AI was unavailable.
+  bool lastParseWasLocal = false;
+
   static final GeminiOnboardingService _instance = GeminiOnboardingService._internal();
   factory GeminiOnboardingService() => _instance;
   GeminiOnboardingService._internal();
@@ -125,6 +129,7 @@ Only output the raw JSON object without markdown fences.
             final parsedJson = jsonDecode(content.trim());
             final draft = _jsonToDraft(parsedJson, countryCode);
             quotaManager.recordUsage();
+            lastParseWasLocal = false;
             return draft;
           }
         }
@@ -134,6 +139,7 @@ Only output the raw JSON object without markdown fences.
     }
 
     // Heuristic Localized Fallback Parser
+    lastParseWasLocal = true; // TAQ-374: the screen tells the owner no AI was used.
     return _fallbackParseVoice(voiceTranscription, isEgypt);
   }
 
@@ -314,10 +320,7 @@ Do not mix languages inside each field.
     final area = ListingNumbers.count(s3['areaSqm']) ?? 0;
     String titleAr = s5['titleAr']?.toString() ?? '';
     if (titleAr.isEmpty || titleAr.contains('null') || titleAr == 'عنوان جذاب بالعربية') {
-      final areaPart = area > 0 ? '$area م² ' : '';
-      final districtPart = district.isNotEmpty ? 'في $district' : '';
-      final cityPart = city.isNotEmpty ? '، $city' : '';
-      titleAr = 'شقة فاخرة $areaPart$districtPart$cityPart بتشطيب سوبر لوكس';
+      titleAr = fallbackListingTitles(area: area, district: district, city: city).ar; // TAQ-376
     }
 
     // Extract street address and building name accurately
@@ -379,10 +382,11 @@ Do not mix languages inside each field.
       isPetFriendly: s4['isPetFriendly'] == true,
 
       // Section 5: Media
-      // TAQ-362: a rental title never says «للبيع» / "for sale", whatever the model wrote.
-      titleAr: titleForPurpose(titleAr, platformListingPurpose),
-      titleEn: titleForPurpose(s5['titleEn']?.toString() ?? '', platformListingPurpose),
-      titleHi: titleForPurpose(s5['titleHi']?.toString() ?? '', platformListingPurpose),
+      // TAQ-362/376: a rental title never says «للبيع» / "for sale", whatever the model wrote,
+      // has tidy spacing and carries «للإيجار» / "for rent".
+      titleAr: cleanListingTitle(titleAr, platformListingPurpose),
+      titleEn: cleanListingTitle(s5['titleEn']?.toString() ?? '', platformListingPurpose),
+      titleHi: cleanListingTitle(s5['titleHi']?.toString() ?? '', platformListingPurpose),
       videoTourUrl: s5['videoTourUrl']?.toString(),
       countryCode: countryCode,
     );
@@ -833,14 +837,11 @@ Do not mix languages inside each field.
     final isNegotiable = lower.contains('تفاوض') || lower.contains('قابل للتفاوض') || lower.contains('قابلة للتفاوض') || lower.contains('negotiable');
 
     // 10. Listing Titles
-    final areaPart = area > 0 ? '$area م² ' : '';
-    final districtPart = district.isNotEmpty ? 'في $district' : '';
-    final cityPart = city.isNotEmpty ? '، $city' : '';
-    final buildingPart = (buildingName != null && buildingName.isNotEmpty) ? ' ($buildingName)' : '';
-
-    final titleAr = 'شقة فاخرة $areaPart$districtPart$buildingPart$cityPart بتشطيب سوبر لوكس';
-    final titleEn = 'Luxury ${areaPart}Apartment in $district$cityPart';
-    final titleHi = '$district में शानदार $areaPartअपार्टमेंट';
+    // TAQ-376: only what was said (type, purpose, area, place); no invented «فاخرة» or «سوبر لوكس».
+    final titles = fallbackListingTitles(area: area, district: district, city: city, building: buildingName);
+    final titleAr = titles.ar;
+    final titleEn = titles.en;
+    final titleHi = titles.hi;
 
     final isBahariGomrok = lower.contains('جمرك') || lower.contains('بحري') || lower.contains('أنفوشي');
     final double fallbackLat = (district.contains('زراعيين') || lower.contains('زراعيين') || district.contains('21'))

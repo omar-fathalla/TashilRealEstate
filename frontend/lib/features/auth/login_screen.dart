@@ -381,7 +381,13 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         },
       );
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      // TAQ-375: a failed send says why instead of only stopping the spinner.
+      TashilSnackBar.showError(
+        context: context,
+        message: authErrorMessage(loc, e),
+      );
     }
   }
 

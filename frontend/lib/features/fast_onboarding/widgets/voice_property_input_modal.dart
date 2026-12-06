@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -422,6 +423,13 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
     );
 
     if (mounted) {
+      if (_service.lastParseWasLocal) {
+        // TAQ-374: say so when the fields were filled without AI.
+        TashilSnackBar.showWarning(
+          context: context,
+          message: AppLocalizations.of(context).tr('aiFillLocalParserNotice'),
+        );
+      }
       setState(() => _step = VoiceInputStep.ready);
       Navigator.of(context).pop(draft);
     }
