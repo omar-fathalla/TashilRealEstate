@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_notice.dart';
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
@@ -514,7 +515,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   Future<void> _handleVoiceAutofill() async {
     final typed = _typedValues();
-    final result = await VoicePropertyInputModal.show(context, formValues: typed);
+    final voice = await VoicePropertyInputModal.show(context, formValues: typed);
+    final result = voice?.draft;
     if (result != null && mounted) {
       // TAQ-349: the AI never replaces a value the user typed without their OK.
       // TAQ-362: a value an earlier AI fill wrote (and the user left alone) is not "typed".
@@ -530,13 +532,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         () => _applyDraft(result),
         AiFilledFields.fromAiFill(ai: result, typed: typed, previouslyAi: previouslyAi, accepted: accepted),
       );
-      if (mounted) {
-        final loc = AppLocalizations.of(context);
-        TashilSnackBar.showSuccess(
-          context: context,
-          message: loc.tr('voiceAutofillSuccessNotice'),
-        );
-      }
+      // TAQ-374: a local fill says so; only an AI fill says it succeeded with AI.
+      if (mounted) showVoiceFillNotice(context, local: voice!.local);
     }
   }
 
