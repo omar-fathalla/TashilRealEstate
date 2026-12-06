@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
 import 'services/listing_content.dart';
@@ -84,6 +85,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   final PropertyMarketingTone _selectedTone = PropertyMarketingTone.luxuryExecutive;
   bool _isGeneratingDesc = false;
   bool _isSubmitting = false;
+  final _autoResume = OfflinePublishResume(); // TAQ-373
 
   /// TAQ-292: a new listing keeps its id across retries, so a failed photo upload is retried on
   /// the same hidden listing instead of leaving it behind.
@@ -220,6 +222,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   @override
   void dispose() {
+    _autoResume.cancel();
     ListingPhotoUploader.progress.removeListener(_onPhotoProgress);
     _aiFilled.dispose();
     _cityCtrl.dispose();
@@ -537,7 +540,13 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     }
   }
 
-  Future<void> _handleSubmit(AppLocalizations loc) async {
+  Future<void> _handleSubmit(AppLocalizations loc, {bool auto = false}) async {
+    // TAQ-373: the owner's own tap starts the automatic-publish count again.
+    if (auto) {
+      _autoResume.cancel();
+    } else {
+      _autoResume.reset();
+    }
     _syncControllersToDraft();
     if (!_formKey.currentState!.validate()) {
       TashilSnackBar.showError(
@@ -734,6 +743,14 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
         );
+        if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
+          // TAQ-373: publish again by itself once the connection is back.
+          _autoResume.arm(() {
+            if (!mounted || _isSubmitting) return;
+            TashilSnackBar.showInfo(context: context, message: loc.tr('listingAutoResumeNotice'));
+            _handleSubmit(loc, auto: true);
+          });
+        }
       }
     }
   }

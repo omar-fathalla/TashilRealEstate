@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../localization/app_localizations.dart';
@@ -181,6 +182,7 @@ class _TashilPhoneTextFieldState extends State<TashilPhoneTextField> {
         textDirection: TextDirection.ltr,
         enabled: widget.enabled,
         inputFormatters: [
+          const LatinDigitsFormatter(), // TAQ-351
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(11),
         ],
