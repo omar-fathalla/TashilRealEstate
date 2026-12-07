@@ -4,6 +4,7 @@ import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
 import 'package:tashil_real_estate/core/design_system/dialogs/tashil_dialogs.dart';
 import 'package:tashil_real_estate/core/design_system/empty_state/tashil_empty_state.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
 import 'package:tashil_real_estate/features/favorites/favorites_controller.dart';
 import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
@@ -249,11 +250,13 @@ class SavedListingsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final favorites = controller ?? FavoritesController.instance;
-    final loc = AppLocalizations.of(context);
+    // TAQ-411: also rebuild when the app language changes (AppLocalizations.of does not listen), so the
+    // label is never stale after a switch in Settings.
     return ListenableBuilder(
-      listenable: favorites,
+      listenable: Listenable.merge([favorites, LocaleController.currentLocale]),
       builder: (context, _) {
         if (favorites.count == 0) return const SizedBox.shrink();
+        final loc = AppLocalizations.of(context);
         return TashilButton.tonal(
           key: const Key('fav-open-saved'),
           label: '${loc.tr('favSavedButton')} (${favorites.count})',
