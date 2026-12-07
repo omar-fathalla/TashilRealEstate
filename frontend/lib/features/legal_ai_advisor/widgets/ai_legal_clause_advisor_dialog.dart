@@ -259,6 +259,24 @@ class _AiLegalClauseAdvisorDialogState
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
+                  if (_auditResult?.isOffline == true)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: theme.colorScheme.outline.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(
+                        loc.tr('legalOfflineFallbackLabel'),
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    )
+                  else ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
@@ -295,6 +313,7 @@ class _AiLegalClauseAdvisorDialogState
                       ],
                     ),
                   ),
+                  ],
                 ],
               ),
               const SizedBox(height: 2),
@@ -376,9 +395,23 @@ class _AiLegalClauseAdvisorDialogState
                         color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
                       ),
                     ),
+                    if (res.isOffline)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          loc.tr('legalOfflineFallbackNote'),
+                          key: const ValueKey('legalOfflineFallbackNote'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
+              if (!res.isOffline)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(

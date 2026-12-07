@@ -26,6 +26,8 @@ class LegalClauseAuditResult {
   final bool isGrounded;
   final List<String> groundingSources;
   final List<String> searchQueries;
+  /// TAQ-398: true when the result came from the built-in rule set, not from the AI.
+  final bool isOffline;
 
   const LegalClauseAuditResult({
     required this.clauseId,
@@ -47,7 +49,32 @@ class LegalClauseAuditResult {
     this.isGrounded = false,
     this.groundingSources = const [],
     this.searchQueries = const [],
+    this.isOffline = false,
   });
+
+  /// TAQ-398: the same answer, marked as the offline rule-set result.
+  LegalClauseAuditResult asOffline() => LegalClauseAuditResult(
+        clauseId: clauseId,
+        originalDraftText: originalDraftText,
+        riskLevel: riskLevel,
+        legalValidityScore: legalValidityScore,
+        clauseTitleAr: clauseTitleAr,
+        clauseTitleEn: clauseTitleEn,
+        clauseTitleHi: clauseTitleHi,
+        applicableLawReferenceAr: applicableLawReferenceAr,
+        applicableLawReferenceEn: applicableLawReferenceEn,
+        applicableLawReferenceHi: applicableLawReferenceHi,
+        legalReasoningAr: legalReasoningAr,
+        legalReasoningEn: legalReasoningEn,
+        legalReasoningHi: legalReasoningHi,
+        suggestedBalancedClauseAr: suggestedBalancedClauseAr,
+        suggestedBalancedClauseEn: suggestedBalancedClauseEn,
+        suggestedBalancedClauseHi: suggestedBalancedClauseHi,
+        isGrounded: isGrounded,
+        groundingSources: groundingSources,
+        searchQueries: searchQueries,
+        isOffline: true,
+      );
 
   String getTitle(String lang) {
     if (lang == 'ar') return clauseTitleAr;
