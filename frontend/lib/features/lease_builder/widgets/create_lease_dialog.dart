@@ -439,9 +439,14 @@ class _CreateLeaseDialogState extends State<CreateLeaseDialog> {
       controller: controller,
       readOnly: true,
       onTap: _saving ? null : () => _pick(controller),
+      // TAQ-399: compact, so the whole yyyy-mm-dd fits in a half-width field (it showed «2026-12-C»).
+      style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
-        suffixIcon: const Icon(Icons.calendar_today_rounded, size: 18),
+        isDense: true,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 14, 4, 14),
+        suffixIcon: const Icon(Icons.calendar_today_rounded, size: 16),
+        suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
       ),
     );
   }
