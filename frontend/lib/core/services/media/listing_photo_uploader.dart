@@ -105,8 +105,9 @@ class ListingPhotoUploader {
   }
 
   /// TAQ-294: Storage retries a dropped upload for 10 minutes by default; the owner should hear
-  /// about it within seconds.
-  static const Duration storageRetryLimit = Duration(seconds: 30);
+  /// about it within seconds. TAQ-392: 15 s (it was 30 s). A cancelled upload only ends when its
+  /// current retry budget runs out, so with 30 s the error came about 36 s after the cut, not 20 s.
+  static const Duration storageRetryLimit = Duration(seconds: 15);
 
   /// TAQ-294: an upload whose byte count has not moved for this long is cancelled. It measures
   /// progress, not total time, so a slow but healthy upload keeps going.
@@ -239,7 +240,7 @@ class OfflineSafeListingWrites {
 
   /// After the photo uploads: [data] is the photo update. When any photo failed it is queued
   /// without waiting (it never sets isPublished) and [ListingPhotoUploadException] is thrown at
-  /// once; when all uploaded the update is awaited (the device is online).
+  /// once; when all uploaded the update is awaited up to [offlineTimeout] (TAQ-397).
   static Future<void> finishPhotos({
     required Future<void> Function(Map<String, dynamic> data) update,
     required List<String> uploaded,
@@ -258,6 +259,16 @@ class OfflineSafeListingWrites {
       unawaited(update(data).then((_) {}, onError: (Object e) => debugPrint('[TAQ-299] queued photo update failed: $e')));
       throw ListingPhotoUploadException(failed: failed, total: total);
     }
-    await update(data);
+    // TAQ-397: the connection can drop between the last upload and this write. The write then stays
+    // queued (it publishes by itself after reconnect) and the owner is told within the offline
+    // timeout, instead of the button spinning until the network returns.
+    final write = update(data);
+    try {
+      await write.timeout(offlineTimeout);
+    } on TimeoutException {
+      unawaited(write.then((_) {}, onError: (Object e) => debugPrint('[TAQ-397] queued photo update failed: $e')));
+      debugPrint('[TAQ-397] final publish write offline; queued');
+      throw const ListingSaveOfflineException();
+    }
   }
 }

@@ -65,6 +65,7 @@ void main() {
       expect(result.legalReasoningAr, contains('باطن'));
       expect(result.suggestedBalancedClauseAr, contains('موافقة كتابية'));
       expect(result.isGrounded, isTrue);
+      expect(result.isOffline, isTrue, reason: 'TAQ-398: the built-in rule result is marked offline');
 
       final clause = result.toLegalClause();
       expect(clause.titleAr, contains('التأجير من الباطن'));
@@ -191,6 +192,12 @@ void main() {
       // Verify Article 596 appears in the result
       expect(find.textContaining('المادة 596'), findsWidgets);
       expect(find.textContaining('التأجير من الباطن'), findsWidgets);
+
+      // TAQ-398: an offline result says so, and does not look like an AI answer.
+      expect(find.byKey(const ValueKey('legalOfflineFallbackNote')), findsOneWidget);
+      expect(find.text('Google Search Grounded'), findsNothing);
+      expect(find.byType(ActiveAiModelText), findsNothing);
+      expect(find.textContaining('%'), findsNothing);
 
       // Verify Apply Clause button exists
       final applyBtn = find.text('اعتماد وإضافة البند للعقد');

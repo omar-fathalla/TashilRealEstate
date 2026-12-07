@@ -2,6 +2,8 @@ import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_not
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/widgets/dialog_snackbar_scope.dart';
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import '../services/listing_content.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -338,8 +340,17 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           _draft.longitude = resolved.longitude;
           _draft.city = resolved.city;
           _draft.district = resolved.district;
-          _cityCtrl.text = resolved.city;
-          _districtCtrl.text = resolved.district;
+          // TAQ-394: after a voice fill the quiet lookup's city and district are automatic, not the owner's,
+          // so a later AI value does not raise a "yours vs AI" conflict for them.
+          void writeLookup() {
+            _cityCtrl.text = resolved.city;
+            _districtCtrl.text = resolved.district;
+          }
+          if (quiet) {
+            _aiFilled.applyFromAi(writeLookup, const [AiFillField.city, AiFillField.district]);
+          } else {
+            writeLookup();
+          }
           _isSearchingAddress = false;
         });
         // TAQ-385: after a voice fill the found location shows in the fields; a snackbar here
@@ -632,7 +643,9 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
             horizontal: isMobile ? 12 : 36,
             vertical: isMobile ? 16 : 28,
           ),
-          child: ConstrainedBox(
+          // TAQ-401: its own messenger, so snackbars show inside the dialog, not behind it.
+          child: DialogSnackbarScope(
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820, maxHeight: 850),
             child: Padding(
               padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -980,6 +993,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _rentCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('rentPriceFieldLabel')} (إجباري 🔴)',
                                   prefixIcon: const Icon(Icons.payments_outlined, size: 18),
@@ -1055,6 +1069,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _areaCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('areaSqmFieldLabel')} (إجباري 🔴)',
                                   suffixText: 'م²',
@@ -1070,6 +1085,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _bedroomsCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('bedroomsLabel')} 🔴',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1084,6 +1100,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _bathroomsCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('bathroomsLabel')} 🔴',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1296,6 +1313,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           ),
         ),
       ),
+        ),
     );
   },
 );

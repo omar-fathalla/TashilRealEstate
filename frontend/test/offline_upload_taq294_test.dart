@@ -1,4 +1,4 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_real_estate/core/services/media/listing_photo_uploader.dart';
 
 void main() {
@@ -39,7 +39,7 @@ void main() {
     });
 
     test('Storage retries are capped well below the 10-minute default', () {
-      expect(ListingPhotoUploader.storageRetryLimit, const Duration(seconds: 30));
+      expect(ListingPhotoUploader.storageRetryLimit, const Duration(seconds: 15), reason: 'TAQ-392');
       expect(ListingPhotoUploader.stallTimeout, const Duration(seconds: 20));
     });
   });
