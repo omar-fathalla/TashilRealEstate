@@ -259,6 +259,19 @@ void main() {
       expect(find.text('Your request was sent for review.'), findsOneWidget);
     });
 
+    testWidgets('TAQ-407: a pasted Arabic-Indic phone is shown and sent with Latin digits', (tester) async {
+      _big(tester);
+      final backend = FakeMandateBackend();
+      await _openDialog(tester, (_) => AgencyApplicationDialog(service: MandateService(backend: backend)));
+      await tester.enterText(find.byKey(const ValueKey('aa_name')), 'Marina Homes');
+      await tester.enterText(find.byKey(const ValueKey('aa_phone')), '+٩٧١ ٥٠ ٠٠٠ ٠٠٠٠');
+      await tester.pump();
+      expect(find.text('+971 50 000 0000'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('aa_submit')));
+      await tester.pumpAndSettle();
+      expect(backend.calls.single.value['phone'], '+971 50 000 0000');
+    });
+
     testWidgets('a pending request shows its status and no submit', (tester) async {
       final backend = FakeMandateBackend()..application = const AgencyApplicationItem(uid: 'u1', name: 'X');
       await _openDialog(tester, (_) => AgencyApplicationDialog(service: MandateService(backend: backend)));

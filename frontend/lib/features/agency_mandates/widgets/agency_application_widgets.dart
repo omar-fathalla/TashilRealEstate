@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/features/agency_mandates/models/mandate_models.dart';
 import 'package:tashil_real_estate/features/agency_mandates/services/mandate_service.dart';
@@ -44,7 +46,7 @@ class _AgencyApplicationDialogState extends State<AgencyApplicationDialog> {
       () => _service.applyForAgency(
         name: _name.text,
         countryCode: _country,
-        phone: _phone.text,
+        phone: LatinDigitsFormatter.normalize(_phone.text),
         city: _city.text,
         orn: _orn.text,
         licenceNumber: _licence.text,
@@ -56,13 +58,14 @@ class _AgencyApplicationDialogState extends State<AgencyApplicationDialog> {
     if (ok) Navigator.of(context).pop();
   }
 
-  Widget _field(String key, TextEditingController c, String labelKey, AppLocalizations loc, {TextInputType? type}) => Padding(
+  Widget _field(String key, TextEditingController c, String labelKey, AppLocalizations loc, {TextInputType? type, List<TextInputFormatter>? formatters}) => Padding(
         padding: const EdgeInsetsDirectional.only(bottom: 12),
         child: TextField(
           key: ValueKey(key),
           controller: c,
           enabled: !_sending,
           keyboardType: type,
+          inputFormatters: formatters,
           decoration: InputDecoration(labelText: loc.tr(labelKey), border: const OutlineInputBorder(), isDense: true),
         ),
       );
@@ -120,7 +123,9 @@ class _AgencyApplicationDialogState extends State<AgencyApplicationDialog> {
                         _field('aa_city', _city, 'aaCity', loc),
                         _field('aa_orn', _orn, 'aaOrn', loc),
                         _field('aa_licence', _licence, 'aaLicence', loc),
-                        _field('aa_phone', _phone, 'aaPhone', loc, type: TextInputType.phone),
+                        // TAQ-407: pasted Arabic-Indic digits become 0-9 (same rule as the other phone fields, TAQ-351).
+                        _field('aa_phone', _phone, 'aaPhone', loc,
+                            type: TextInputType.phone, formatters: const [LatinDigitsFormatter()]),
                       ],
                     ),
                   );
