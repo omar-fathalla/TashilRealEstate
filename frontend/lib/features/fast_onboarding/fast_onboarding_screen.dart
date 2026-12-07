@@ -254,6 +254,18 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     return discard == true;
   }
 
+  /// TAQ-400/403: leave the form (system Back and the app-bar arrow). Editing a saved listing with
+  /// changes asks before they are lost.
+  Future<void> _leaveForm() async {
+    if (_hasUnsavedEdits && !await _confirmDiscard()) return;
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      GoRouter.maybeOf(context)?.go('/owner');
+    }
+  }
+
   @override
   void dispose() {
     _autoResume.cancel();
@@ -830,18 +842,16 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
               canPop: !isEditing && Navigator.of(context).canPop(),
               onPopInvokedWithResult: (didPop, _) async {
                 if (didPop) return;
-                // TAQ-400: editing a saved listing with changes asks before they are lost.
-                if (_hasUnsavedEdits && !await _confirmDiscard()) return;
-                if (!context.mounted) return;
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                } else {
-                  GoRouter.maybeOf(context)?.go('/owner');
-                }
+                await _leaveForm();
               },
               child: Scaffold(
               backgroundColor: theme.colorScheme.surface,
-              appBar: const PublicHeaderNavbar(isSubPage: true, currentRoute: '/fast-onboarding'),
+              // TAQ-403: the app-bar arrow takes the same path as system Back in edit mode.
+              appBar: PublicHeaderNavbar(
+                isSubPage: true,
+                currentRoute: '/fast-onboarding',
+                onBack: isEditing ? _leaveForm : null,
+              ),
               body: SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 12 : 24),
                 child: Center(
