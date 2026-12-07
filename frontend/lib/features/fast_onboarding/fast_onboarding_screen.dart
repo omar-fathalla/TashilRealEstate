@@ -95,6 +95,18 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
   String? _photoUploadError;
+  // TAQ-406: the error banner sits above the publish button, below the fold on a long form (HI text);
+  // it is scrolled into view when it appears.
+  final GlobalKey _photoErrorKey = GlobalKey();
+
+  void _showPhotoErrorBanner() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _photoErrorKey.currentContext;
+      if (c != null && c.mounted) {
+        Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 250), alignment: 0.5);
+      }
+    });
+  }
 
   void _onPhotoProgress() {
     if (mounted) setState(() {});
@@ -796,6 +808,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             _photoUploadError = loc.tr(propertySaveErrorKey(e, creating: !isEditing));
           }
         });
+        if (_photoUploadError != null) _showPhotoErrorBanner();
         TashilSnackBar.showError(
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
@@ -925,18 +938,21 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
                           // SUBMIT BUTTON
                           if (_photoUploadError != null) ...[
-                            Container(
-                              key: const ValueKey('photoUploadErrorBanner'),
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              margin: const EdgeInsets.only(bottom: 12),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.errorContainer,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                _photoUploadError!,
-                                style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                            KeyedSubtree(
+                              key: _photoErrorKey,
+                              child: Container(
+                                key: const ValueKey('photoUploadErrorBanner'),
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  _photoUploadError!,
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                                ),
                               ),
                             ),
                           ],
