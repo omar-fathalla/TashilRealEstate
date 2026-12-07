@@ -7,6 +7,9 @@ import 'package:tashil_real_estate/features/fast_onboarding/models/property_onbo
 import 'package:tashil_real_estate/features/fast_onboarding/utils/listing_purpose_text.dart';
 
 class GeminiOnboardingService {
+  /// TAQ-409: how long the voice fill waits for the AI before the on-device parser takes over (was 8 s).
+  static const Duration voiceFillTimeout = Duration(seconds: 15);
+
   /// TAQ-374: true when the last parseVoiceTranscriptionToDraft answer came from the on-device
   /// parser because the AI was unavailable.
   bool lastParseWasLocal = false;
@@ -104,8 +107,11 @@ Output STRICT JSON matching this 5-section schema:
 Only output the raw JSON object without markdown fences.
 ''';
 
+        // TAQ-409: 15 s (it was 8 s); the server gets the same deadline and refunds a call it stops.
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.onboarding,
+          timeout: voiceFillTimeout,
+          serverDeadline: voiceFillTimeout,
           request: {
             'contents': [
               {
@@ -119,7 +125,7 @@ Only output the raw JSON object without markdown fences.
               'responseMimeType': 'application/json',
             }
           },
-        ).timeout(const Duration(seconds: 8));
+        );
 
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
