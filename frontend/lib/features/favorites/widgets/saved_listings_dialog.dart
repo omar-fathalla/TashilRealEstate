@@ -167,6 +167,29 @@ class _SavedListingsDialogState extends State<SavedListingsDialog> {
 String _price(AppLocalizations loc, PropertyItem p, String lang) =>
     '${CurrencyFormatter.formatAmount(p.pricePerMonth, langCode: lang)} ${p.currencyCode == 'AED' ? loc.tr('currency_ae') : loc.tr('currency_eg')} / ${loc.tr('perMonth')}';
 
+/// The font size (from [base], down to 10) at which the longest word of [text] fits [maxWidth].
+/// Words split at spaces and after a hyphen. Returns the base size when it already fits.
+@visibleForTesting
+double compareFontSizeFor(String text, TextStyle? base, double maxWidth, TextDirection direction) {
+  final start = base?.fontSize ?? 14.0;
+  final words = RegExp(r'[^\s\-]+-?').allMatches(text).map((m) => m.group(0)!).toList();
+  if (words.isEmpty || maxWidth <= 0) return start;
+  for (var size = start; size > 10; size -= 0.5) {
+    if (_wordWidth(words, base, size, direction) <= maxWidth) return size;
+  }
+  return 10;
+}
+
+double _wordWidth(List<String> words, TextStyle? base, double size, TextDirection direction) {
+  var widest = 0.0;
+  for (final w in words) {
+    final tp = TextPainter(text: TextSpan(text: w, style: base?.copyWith(fontSize: size)), textDirection: direction)..layout();
+    if (tp.width > widest) widest = tp.width;
+    tp.dispose();
+  }
+  return widest;
+}
+
 /// Two or three listings side by side: price, place, type, rooms, area, furnishing and agency.
 class CompareListingsDialog extends StatelessWidget {
   const CompareListingsDialog({super.key, required this.listings});
@@ -199,14 +222,20 @@ class CompareListingsDialog extends StatelessWidget {
       ('favRowFurnishing', (p) => p.isFurnished ? loc.tr('furnished') : loc.tr('unfurnished')),
       ('favRowAgency', (p) => p.getAgencyName(lang).isEmpty ? '—' : p.getAgencyName(lang)),
     ];
-    Widget cell(String text, {bool header = false, Key? key}) => Padding(
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 10),
-          child: Text(
-            text,
-            key: key,
-            style: header ? theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold) : theme.textTheme.bodyMedium,
-          ),
-        );
+    // TAQ-412: the text is shrunk (never below 10) until its longest word fits the column, so a word
+    // is not cut in the middle ("Apartmen|t") in a narrow EN/HI column. Only a word that still does
+    // not fit at the smallest size wraps.
+    Widget cell(String text, double width, {bool header = false, Key? key}) {
+      final base = header ? theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold) : theme.textTheme.bodyMedium;
+      return Padding(
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 10),
+        child: Text(
+          text,
+          key: key,
+          style: base?.copyWith(fontSize: compareFontSizeFor(text, base, width - 12, Directionality.of(context))),
+        ),
+      );
+    }
     // TAQ-399: every listing column gets an equal share of the width and its text wraps, so no
     // column is cut at an edge in RTL. Only a very narrow screen falls back to scrolling sideways.
     // TAQ-399 (Retest 15 LOW-O): the label column and the minimum column are narrow enough that 2 and
@@ -216,6 +245,7 @@ class CompareListingsDialog extends StatelessWidget {
       final available = constraints.maxWidth.isFinite ? constraints.maxWidth : 110.0 + 140.0 * listings.length;
       final labelWidth = (available * 0.26).clamp(64.0, 110.0);
       final column = ((available - labelWidth) / listings.length).clamp(minColumn, 400.0);
+      final listingWidth = column;
       final table = Table(
         key: const Key('fav-compare-table'),
         defaultColumnWidth: FixedColumnWidth(column),
@@ -223,13 +253,13 @@ class CompareListingsDialog extends StatelessWidget {
         border: TableBorder(horizontalInside: BorderSide(color: theme.colorScheme.outlineVariant)),
         children: [
           TableRow(children: [
-            cell(''),
-            for (final p in listings) cell(p.getTitle(lang), header: true, key: Key('fav-compare-col-${p.id}')),
+            cell('', labelWidth),
+            for (final p in listings) cell(p.getTitle(lang), listingWidth, header: true, key: Key('fav-compare-col-${p.id}')),
           ]),
           for (final (label, value) in rows)
             TableRow(children: [
-              cell(loc.tr(label), header: true),
-              for (final p in listings) cell(value(p)),
+              cell(loc.tr(label), labelWidth, header: true),
+              for (final p in listings) cell(value(p), listingWidth),
             ]),
         ],
       );
