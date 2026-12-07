@@ -125,6 +125,21 @@ const INLINE_MIME_TYPES = new Set([
 const RESPONSE_MIME_TYPES = new Set(["application/json", "text/plain"]);
 const UPSTREAM_TIMEOUT_MS = 45000;
 
+// TAQ-409: the app says how long it waits (`deadlineMs`). The server stops asking Gemini DEADLINE_MARGIN_MS
+// before that, so a call the app is about to give up on ends as a refunded error (releaseHold), never
+// as a settled 200 the app will not see. A missing or out-of-range value keeps the default.
+const MIN_CLIENT_DEADLINE_MS = 5000;
+const MAX_CLIENT_DEADLINE_MS = 120000;
+const DEADLINE_MARGIN_MS = 4000;
+
+function upstreamTimeoutFor(deadlineMs) {
+  const n = Number(deadlineMs);
+  if (typeof deadlineMs !== "number" || !Number.isFinite(n) || n < MIN_CLIENT_DEADLINE_MS || n > MAX_CLIENT_DEADLINE_MS) {
+    return UPSTREAM_TIMEOUT_MS;
+  }
+  return Math.min(UPSTREAM_TIMEOUT_MS, n - DEADLINE_MARGIN_MS);
+}
+
 // Swapped in tests so no request leaves the machine and the clock can be moved.
 const deps = {
   fetch: (...args) => fetch(...args),
@@ -685,9 +700,9 @@ function upstreamError(status) {
   return new HttpsError("unavailable", "The AI service is unavailable.");
 }
 
-async function callGemini({ model, body, key }) {
+async function callGemini({ model, body, key, timeoutMs = UPSTREAM_TIMEOUT_MS }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await deps.fetch(`${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
@@ -746,12 +761,13 @@ async function handleGeminiGenerate(request) {
   const started = deps.now();
   let result;
   try {
-    result = await callGemini({ model, body, key });
+    result = await callGemini({ model, body, key, timeoutMs: upstreamTimeoutFor(data.deadlineMs) });
   } catch (error) {
     await releaseHold(hold);
     throw error;
   }
-  // TAQ-322: a 200 from Gemini is a used unit, even if the app has stopped waiting.
+  // TAQ-322: a 200 from Gemini is a used unit. TAQ-409: the app's own deadline is passed on, so a call
+  // it gives up on never reaches this point as a 200 (it ends above as a refunded error).
   // TAQ-342: for a valuation only a usable 200 is: anything else is refunded here, once.
   const check = result.status === 200 && country ? checkValuationAnswer(result.payload, country) : null;
   if (result.status === 200 && (!check || check.usable)) await settleHold(hold);
@@ -867,6 +883,8 @@ module.exports = {
     clientModelBucket,
     resetClientModelLogForTesting: () => clientModelLogged.clear(),
     sanitizeRequest,
+    upstreamTimeoutFor,
+    UPSTREAM_TIMEOUT_MS,
     clientIp,
     clientAddress,
     normalizeIp,

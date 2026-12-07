@@ -95,6 +95,18 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
   String? _photoUploadError;
+  // TAQ-406: the error banner sits above the publish button, below the fold on a long form (HI text);
+  // it is scrolled into view when it appears.
+  final GlobalKey _photoErrorKey = GlobalKey();
+
+  void _showPhotoErrorBanner() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _photoErrorKey.currentContext;
+      if (c != null && c.mounted) {
+        Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 250), alignment: 0.5);
+      }
+    });
+  }
 
   void _onPhotoProgress() {
     if (mounted) setState(() {});
@@ -252,6 +264,18 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       ),
     );
     return discard == true;
+  }
+
+  /// TAQ-400/403: leave the form (system Back and the app-bar arrow). Editing a saved listing with
+  /// changes asks before they are lost.
+  Future<void> _leaveForm() async {
+    if (_hasUnsavedEdits && !await _confirmDiscard()) return;
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      GoRouter.maybeOf(context)?.go('/owner');
+    }
   }
 
   @override
@@ -457,16 +481,23 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         setState(() {
           _draft.latitude = resolved.latitude;
           _draft.longitude = resolved.longitude;
-          _draft.city = resolved.city;
-          _draft.district = resolved.district;
+          // TAQ-404: the quiet lookup (after a voice fill) never replaces a city or district the owner typed
+          // or kept with «الاحتفاظ بقيمي». Only an empty field or one an AI fill wrote takes the lookup value.
+          final keepCity = quiet && _aiFilled.holdsOwnerValue(AiFillField.city);
+          final keepDistrict = quiet && _aiFilled.holdsOwnerValue(AiFillField.district);
+          _draft.city = keepCity ? _cityCtrl.text.trim() : resolved.city;
+          _draft.district = keepDistrict ? _districtCtrl.text.trim() : resolved.district;
           // TAQ-394: after a voice fill the quiet lookup's city and district are automatic, not the owner's,
           // so a later AI value does not raise a "yours vs AI" conflict for them.
           void writeLookup() {
-            _cityCtrl.text = resolved.city;
-            _districtCtrl.text = resolved.district;
+            if (!keepCity) _cityCtrl.text = resolved.city;
+            if (!keepDistrict) _districtCtrl.text = resolved.district;
           }
           if (quiet) {
-            _aiFilled.applyFromAi(writeLookup, const [AiFillField.city, AiFillField.district]);
+            _aiFilled.applyFromAi(writeLookup, [
+              if (!keepCity) AiFillField.city,
+              if (!keepDistrict) AiFillField.district,
+            ]);
           } else {
             writeLookup();
           }
@@ -796,6 +827,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             _photoUploadError = loc.tr(propertySaveErrorKey(e, creating: !isEditing));
           }
         });
+        if (_photoUploadError != null) _showPhotoErrorBanner();
         TashilSnackBar.showError(
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
@@ -830,18 +862,16 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
               canPop: !isEditing && Navigator.of(context).canPop(),
               onPopInvokedWithResult: (didPop, _) async {
                 if (didPop) return;
-                // TAQ-400: editing a saved listing with changes asks before they are lost.
-                if (_hasUnsavedEdits && !await _confirmDiscard()) return;
-                if (!context.mounted) return;
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                } else {
-                  GoRouter.maybeOf(context)?.go('/owner');
-                }
+                await _leaveForm();
               },
               child: Scaffold(
               backgroundColor: theme.colorScheme.surface,
-              appBar: const PublicHeaderNavbar(isSubPage: true, currentRoute: '/fast-onboarding'),
+              // TAQ-403: the app-bar arrow takes the same path as system Back in edit mode.
+              appBar: PublicHeaderNavbar(
+                isSubPage: true,
+                currentRoute: '/fast-onboarding',
+                onBack: isEditing ? _leaveForm : null,
+              ),
               body: SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 12 : 24),
                 child: Center(
@@ -925,18 +955,21 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
                           // SUBMIT BUTTON
                           if (_photoUploadError != null) ...[
-                            Container(
-                              key: const ValueKey('photoUploadErrorBanner'),
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              margin: const EdgeInsets.only(bottom: 12),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.errorContainer,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                _photoUploadError!,
-                                style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                            KeyedSubtree(
+                              key: _photoErrorKey,
+                              child: Container(
+                                key: const ValueKey('photoUploadErrorBanner'),
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  _photoUploadError!,
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
+                                ),
                               ),
                             ),
                           ],
