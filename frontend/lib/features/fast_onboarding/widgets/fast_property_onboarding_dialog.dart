@@ -2,6 +2,7 @@ import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_not
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/widgets/dialog_snackbar_scope.dart';
 import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import '../services/listing_content.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
@@ -633,7 +634,9 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
             horizontal: isMobile ? 12 : 36,
             vertical: isMobile ? 16 : 28,
           ),
-          child: ConstrainedBox(
+          // TAQ-401: its own messenger, so snackbars show inside the dialog, not behind it.
+          child: DialogSnackbarScope(
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820, maxHeight: 850),
             child: Padding(
               padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -1301,6 +1304,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           ),
         ),
       ),
+        ),
     );
   },
 );
