@@ -349,6 +349,13 @@ class _AiLegalClauseAdvisorDialogState
                 color: theme.colorScheme.onSurface,
               ),
             ),
+            // TAQ-409: the online audit can take 10-30 s; say so while it runs.
+            const SizedBox(height: 6),
+            Text(
+              loc.tr('legalAuditWaitHint'),
+              key: const ValueKey('legalAuditWaitHint'),
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+            ),
           ],
         ),
       ),
