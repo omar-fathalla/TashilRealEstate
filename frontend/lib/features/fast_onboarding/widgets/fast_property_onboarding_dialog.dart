@@ -610,16 +610,20 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
       if (!mounted) return;
       setState(() => _isSubmitting = false);
+      // TAQ-420: shown in the app's current language (the save may have resumed after a switch).
+      final shown = AppLocalizations.of(context);
       Navigator.of(context).pop();
 
       TashilSnackBar.showSuccess(
         context: context,
         message: isEditing
-            ? loc.tr('listingUpdatedSuccessSnackbar')
-            : loc.tr('propertyPublishedSuccessSnackbar'),
+            ? shown.tr('listingUpdatedSuccessSnackbar')
+            : shown.tr('propertyPublishedSuccessSnackbar'),
       );
     } catch (e) {
       if (mounted) {
+        // TAQ-420: the error is shown in the app's current language.
+        final shown = AppLocalizations.of(context);
         if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
         setState(() {
           _isSubmitting = false;
@@ -630,14 +634,16 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         if (_photoUploadErrorKey != null) _showPhotoErrorBanner();
         TashilSnackBar.showError(
           context: _snackContext,
-          message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
+          message: shown.tr(propertySaveErrorKey(e, creating: !isEditing)),
         );
         if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
           // TAQ-373: publish again by itself once the connection is back.
           _autoResume.arm(() {
             if (!mounted || _isSubmitting) return;
-            TashilSnackBar.showInfo(context: _snackContext, message: loc.tr('listingAutoResumeNotice'));
-            _handleSubmit(loc, auto: true);
+            // TAQ-420: resume in the language the app has now.
+            final now = AppLocalizations.of(context);
+            TashilSnackBar.showInfo(context: _snackContext, message: now.tr('listingAutoResumeNotice'));
+            _handleSubmit(now, auto: true);
           });
         }
       }
