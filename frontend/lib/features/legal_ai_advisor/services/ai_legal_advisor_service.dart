@@ -528,9 +528,10 @@ Only output the raw JSON object without markdown fences.
       originalDraftText: clauseDraft,
       riskLevel: LegalComplianceRiskLevel.compliant,
       legalValidityScore: 0.990,
-      clauseTitleAr: 'بند تعاقدي إضافي مدقق بالذكاء الاصطناعي',
-      clauseTitleEn: 'AI Audited Supplemental Contractual Clause',
-      clauseTitleHi: 'एआई ऑडिटेड अनुपूरक संविदात्मक खंड',
+      // TAQ-408: this is the built-in (offline) result, so no heading says AI audited it.
+      clauseTitleAr: 'بند تعاقدي إضافي',
+      clauseTitleEn: 'Supplemental Contractual Clause',
+      clauseTitleHi: 'अनुपूरक संविदात्मक खंड',
       applicableLawReferenceAr: isAE
           ? 'قانون تنظيم العلاقة بين المؤجرين والمستأجرين في إمارة دبي رقم 26 لسنة 2007'
           : 'القانون المدني المصري وقانون إيجار الأماكن رقم 4 لسنة 1996 المعدل',

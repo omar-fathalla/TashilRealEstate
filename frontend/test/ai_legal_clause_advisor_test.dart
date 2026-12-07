@@ -142,6 +142,11 @@ void main() {
       expect(result.riskLevel, LegalComplianceRiskLevel.compliant);
       expect(result.suggestedBalancedClauseAr, contains('كاميرات مراقبة'));
       expect(result.applicableLawReferenceAr, contains('القانون'));
+      // TAQ-408: the built-in result's heading never says AI audited it, in any language.
+      expect(result.isOffline, isTrue);
+      expect(result.clauseTitleAr, isNot(contains('بالذكاء الاصطناعي')));
+      expect(result.clauseTitleEn.toLowerCase(), isNot(contains('ai')));
+      expect(result.clauseTitleHi, isNot(contains('एआई')));
     });
   });
 
