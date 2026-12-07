@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
@@ -101,7 +102,7 @@ class _PropertyValueDialogState extends State<PropertyValueDialog> {
             controller: _controller,
             enabled: !_saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]'))],
+            inputFormatters: [const LatinDigitsFormatter(), FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]'))],
             decoration: InputDecoration(
               labelText: loc.tr('pvField'),
               suffixText: currency,

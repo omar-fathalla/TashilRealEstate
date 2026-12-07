@@ -441,7 +441,7 @@ class _TashilSnackBarContent extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                     height: 1.3,
                   ),
-                  maxLines: title != null ? 2 : 2,
+                  maxLines: 4, // TAQ-386: long messages are not cut to two lines
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
