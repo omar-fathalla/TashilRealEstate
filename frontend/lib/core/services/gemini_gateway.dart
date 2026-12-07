@@ -73,6 +73,7 @@ class GeminiGateway {
     Duration timeout = const Duration(seconds: 55),
     String? requestId,
     Map<String, Object>? context,
+    Duration? serverDeadline,
   }) {
     // TAQ-326: no model is sent; the server picks it.
     final payload = <String, dynamic>{
@@ -82,6 +83,9 @@ class GeminiGateway {
       if (requestId != null) 'requestId': requestId,
       // TAQ-342: e.g. the valuation's country, so the server can check the answer's currency.
       if (context != null) 'context': context,
+      // TAQ-409: how long this app waits. The server stops asking Gemini a few seconds before that
+      // and gives the quota unit back, so an answer the app has stopped waiting for is never charged.
+      if (serverDeadline != null) 'deadlineMs': serverDeadline.inMilliseconds,
     };
     final String key;
     try {

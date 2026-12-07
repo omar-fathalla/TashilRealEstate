@@ -100,7 +100,8 @@ class ListingPhotoUploader {
     } finally {
       progress.value = null;
     }
-    debugPrint('[TAQ-292] uploaded ${local.length} photos in ${watch.elapsedMilliseconds} ms');
+    final uploadedCount = local.where((i) => !isLocalFile(out[i])).length;
+    debugPrint('[TAQ-292] $uploadedCount of ${local.length} photos uploaded in ${watch.elapsedMilliseconds} ms');
     return out;
   }
 
@@ -133,17 +134,21 @@ class ListingPhotoUploader {
       final object = (_storage ?? FirebaseStorage.instance)
           .ref('public/listings/$ownerId/$propertyId/${objectName(bytes, type)}');
       final task = object.putData(Uint8List.fromList(bytes), SettableMetadata(contentType: type));
+      // TAQ-405: when the watchdog fires the photo is given up at once. The cancelled task can take
+      // several more seconds to end (it was 28.8 s after the cut, not about 20 s).
+      final stalled = Completer<void>();
       dog = StallWatchdog(stallTimeout, onStall: () {
         debugPrint('[TAQ-294] upload stalled for ${stallTimeout.inSeconds} s; cancelling');
-        task.cancel();
+        unawaited(task.cancel().then((_) {}, onError: (_) {}));
+        if (!stalled.isCompleted) stalled.complete();
       });
       final sub = task.snapshotEvents.listen((s) => dog?.progress(s.bytesTransferred), onError: (_) {});
-      try {
-        await task;
-      } finally {
-        await sub.cancel();
-      }
+      final uploaded = await finishedBeforeStall(task, stalled.future).whenComplete(() => sub.cancel());
       dog.stop();
+      if (!uploaded) {
+        debugPrint('[ListingPhotoUploader] photo not uploaded after ${watch.elapsedMilliseconds} ms');
+        return ref;
+      }
       final url = await object.getDownloadURL().timeout(storageRetryLimit);
       // Sizes only (no names or paths): what QA reads to judge the compression.
       debugPrint('[TAQ-294] photo uploaded ${bytes.length} bytes in ${watch.elapsedMilliseconds} ms');
@@ -155,6 +160,13 @@ class ListingPhotoUploader {
       dog?.stop();
     }
   }
+}
+
+/// TAQ-405: true when [task] completes normally before [stalled] completes; false when it fails
+/// or the stall comes first. A later error of [task] is swallowed (nobody awaits it any more).
+Future<bool> finishedBeforeStall(Future<Object?> task, Future<void> stalled) {
+  final done = task.then<bool>((_) => true, onError: (_) => false);
+  return Future.any<bool>([done, stalled.then<bool>((_) => false)]);
 }
 
 /// TAQ-294: calls [onStall] once when [progress] has not reported new bytes for [timeout].

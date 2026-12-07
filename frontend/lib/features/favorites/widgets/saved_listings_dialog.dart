@@ -199,7 +199,7 @@ class CompareListingsDialog extends StatelessWidget {
       ('favRowAgency', (p) => p.getAgencyName(lang).isEmpty ? '—' : p.getAgencyName(lang)),
     ];
     Widget cell(String text, {bool header = false, Key? key}) => Padding(
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 10),
           child: Text(
             text,
             key: key,
@@ -208,15 +208,17 @@ class CompareListingsDialog extends StatelessWidget {
         );
     // TAQ-399: every listing column gets an equal share of the width and its text wraps, so no
     // column is cut at an edge in RTL. Only a very narrow screen falls back to scrolling sideways.
-    const labelWidth = 110.0;
-    const minColumn = 140.0;
+    // TAQ-399 (Retest 15 LOW-O): the label column and the minimum column are narrow enough that 2 and
+    // 3 listings both fit a phone dialog (304 dp inside the dialog on a 360 dp screen) with no sideways scroll.
+    const minColumn = 72.0;
     return LayoutBuilder(builder: (context, constraints) {
-      final available = constraints.maxWidth.isFinite ? constraints.maxWidth : labelWidth + minColumn * listings.length;
+      final available = constraints.maxWidth.isFinite ? constraints.maxWidth : 110.0 + 140.0 * listings.length;
+      final labelWidth = (available * 0.26).clamp(64.0, 110.0);
       final column = ((available - labelWidth) / listings.length).clamp(minColumn, 400.0);
       final table = Table(
         key: const Key('fav-compare-table'),
         defaultColumnWidth: FixedColumnWidth(column),
-        columnWidths: const {0: FixedColumnWidth(labelWidth)},
+        columnWidths: {0: FixedColumnWidth(labelWidth)},
         border: TableBorder(horizontalInside: BorderSide(color: theme.colorScheme.outlineVariant)),
         children: [
           TableRow(children: [

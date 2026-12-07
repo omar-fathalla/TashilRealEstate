@@ -48,10 +48,10 @@ function textRequest(text = "Estimate the rent for a 2 bedroom flat.") {
   return { contents: [{ parts: [{ text }] }] };
 }
 
-function call({ feature = "semantic_search", model, request = textRequest(), uid = null, role, ip = "203.0.113.7", rawRequest, context } = {}) {
+function call({ feature = "semantic_search", model, request = textRequest(), uid = null, role, ip = "203.0.113.7", rawRequest, context, deadlineMs } = {}) {
   const ctx = context !== undefined ? context : feature === "valuation" ? { country: "EG" } : undefined;
   return fns.geminiGenerate.run({
-    data: { feature, model, request, ...(ctx ? { context: ctx } : {}) },
+    data: { feature, model, request, ...(ctx ? { context: ctx } : {}), ...(deadlineMs !== undefined ? { deadlineMs } : {}) },
     auth: uid ? { uid, token: role ? { uid, role } : { uid } } : undefined,
     // The visitor's address is both the trusted X-Forwarded-For entry and the TCP peer, so each
     // `ip` is its own bucket whether or not the header is trusted (FUNCTIONS_EMULATOR).
@@ -1074,4 +1074,47 @@ test("TAQ-342: the valuation log line has sizes and enums only", async () => {
   assert.equal(line.entry.usable, false);
   assert.equal(line.entry.reason, "not_json");
   assert.equal(line.entry.country, "EG");
+});
+
+// --- TAQ-409: a call the app stops waiting for is never charged ---
+
+test("TAQ-409: the server stops asking Gemini a few seconds before the app's deadline", () => {
+  const f = gw.upstreamTimeoutFor;
+  assert.equal(f(undefined), gw.UPSTREAM_TIMEOUT_MS, "no deadline: the default");
+  assert.equal(f(30000), 26000, "legal advisor: app waits 30 s, server stops at 26 s");
+  assert.equal(f(15000), 11000, "voice fill: app waits 15 s, server stops at 11 s");
+  assert.equal(f(5000), 1000);
+  assert.equal(f(60000), gw.UPSTREAM_TIMEOUT_MS, "never longer than the default");
+  for (const bad of [4999, 0, -1, 120001, NaN, Infinity, "30000", null, {}, [30000]]) {
+    assert.equal(f(bad), gw.UPSTREAM_TIMEOUT_MS, `ignored: ${JSON.stringify(bad)}`);
+  }
+});
+
+test("TAQ-409: a legal audit that outlasts the app's deadline is refunded, not charged", async () => {
+  const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-409");
+  // Gemini does not answer until aborted. deadlineMs 5000 makes the server stop after 1 s.
+  reply = (url, init) =>
+    new Promise((resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        const err = new Error("aborted");
+        err.name = "AbortError";
+        reject(err);
+      });
+    });
+  const started = Date.now();
+  await expectCode(call({ feature: "legal_advisor", uid: "owner-409", deadlineMs: 5000 }), "deadline-exceeded");
+  assert.ok(Date.now() - started < 4000, "the server gave up at its own deadline, not at 45 s");
+  let doc = (await userRef.get()).data();
+  assert.equal(doc.dayCount, 0, "no AI use is charged for an answer the app never gets");
+  assert.deepEqual(doc.dayHolds, {}, "no hold is left open");
+  assert.equal(doc.legal_advisorCount || 0, 0);
+});
+
+test("TAQ-409: a legal audit answered inside the deadline is charged once", async () => {
+  const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-410");
+  reply = geminiReply(200, OK_PAYLOAD);
+  await call({ feature: "legal_advisor", uid: "owner-410", deadlineMs: 30000 });
+  const doc = (await userRef.get()).data();
+  assert.equal(doc.dayCount, 1, "a delivered answer uses one unit");
+  assert.deepEqual(doc.dayHolds, {});
 });

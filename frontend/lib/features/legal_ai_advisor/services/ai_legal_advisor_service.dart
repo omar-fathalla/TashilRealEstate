@@ -11,6 +11,9 @@ class AiLegalAdvisorService {
   AiLegalAdvisorService._internal();
 
 
+  /// TAQ-409: how long the app waits for the online audit (it was 10 s).
+  static const Duration legalAuditTimeout = Duration(seconds: 30);
+
   /// Audit a custom lease clause draft with the server-configured Gemini model and Google Search grounding (TAQ-296)
   Future<LegalClauseAuditResult> auditAndRefineClause({
     required String clauseDraft,
@@ -28,8 +31,12 @@ class AiLegalAdvisorService {
           isAE: isAE,
         );
 
+        // TAQ-409: a grounded legal audit takes 10-12 s; 10 s cut it every time. The server is told the
+        // same deadline, so a call this app gives up on is not charged.
         final response = await GeminiGateway.generate(
           feature: GeminiFeature.legalAdvisor,
+          timeout: legalAuditTimeout,
+          serverDeadline: legalAuditTimeout,
           request: {
             'contents': [
               {
@@ -49,7 +56,7 @@ class AiLegalAdvisorService {
               'responseMimeType': 'application/json',
             }
           },
-        ).timeout(const Duration(seconds: 10));
+        );
 
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
@@ -528,9 +535,10 @@ Only output the raw JSON object without markdown fences.
       originalDraftText: clauseDraft,
       riskLevel: LegalComplianceRiskLevel.compliant,
       legalValidityScore: 0.990,
-      clauseTitleAr: 'بند تعاقدي إضافي مدقق بالذكاء الاصطناعي',
-      clauseTitleEn: 'AI Audited Supplemental Contractual Clause',
-      clauseTitleHi: 'एआई ऑडिटेड अनुपूरक संविदात्मक खंड',
+      // TAQ-408: this is the built-in (offline) result, so no heading says AI audited it.
+      clauseTitleAr: 'بند تعاقدي إضافي',
+      clauseTitleEn: 'Supplemental Contractual Clause',
+      clauseTitleHi: 'अनुपूरक संविदात्मक खंड',
       applicableLawReferenceAr: isAE
           ? 'قانون تنظيم العلاقة بين المؤجرين والمستأجرين في إمارة دبي رقم 26 لسنة 2007'
           : 'القانون المدني المصري وقانون إيجار الأماكن رقم 4 لسنة 1996 المعدل',

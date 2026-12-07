@@ -22,10 +22,15 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
   final bool isSubPage;
   final String? currentRoute;
 
+  /// TAQ-403: replaces the default back action of the sub-page arrow (a screen with unsaved
+  /// edits asks first).
+  final VoidCallback? onBack;
+
   const PublicHeaderNavbar({
     super.key,
     this.isSubPage = false,
     this.currentRoute,
+    this.onBack,
   });
 
   @override
@@ -399,13 +404,14 @@ class PublicHeaderNavbar extends StatelessWidget implements PreferredSizeWidget 
                   icon: Icon(Icons.arrow_back_rounded, color: colorScheme.onSurface),
                   // TAQ-255: it goes back; it does not switch to «تصفح كزائر».
                   tooltip: loc.tr('navBack'),
-                  onPressed: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go('/');
-                    }
-                  },
+                  onPressed: onBack ??
+                      () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/');
+                        }
+                      },
                 ),
                 const SizedBox(width: 4),
               ],
