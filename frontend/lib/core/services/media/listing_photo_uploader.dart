@@ -105,8 +105,9 @@ class ListingPhotoUploader {
   }
 
   /// TAQ-294: Storage retries a dropped upload for 10 minutes by default; the owner should hear
-  /// about it within seconds.
-  static const Duration storageRetryLimit = Duration(seconds: 30);
+  /// about it within seconds. TAQ-392: 15 s (it was 30 s). A cancelled upload only ends when its
+  /// current retry budget runs out, so with 30 s the error came about 36 s after the cut, not 20 s.
+  static const Duration storageRetryLimit = Duration(seconds: 15);
 
   /// TAQ-294: an upload whose byte count has not moved for this long is cancelled. It measures
   /// progress, not total time, so a slow but healthy upload keeps going.
