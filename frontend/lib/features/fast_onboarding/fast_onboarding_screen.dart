@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/features/fast_onboarding/widgets/photo_upload_error_banner.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_notice.dart';
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
@@ -94,7 +95,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   String? _pendingPropertyId;
 
   /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
-  String? _photoUploadError;
+  String? _photoUploadErrorKey;
   // TAQ-406: the error banner sits above the publish button, below the fold on a long form (HI text);
   // it is scrolled into view when it appears.
   final GlobalKey _photoErrorKey = GlobalKey();
@@ -691,7 +692,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
     setState(() {
       _isSubmitting = true;
-      _photoUploadError = null;
+      _photoUploadErrorKey = null;
     });
 
     try {
@@ -824,10 +825,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         setState(() {
           _isSubmitting = false;
           if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
-            _photoUploadError = loc.tr(propertySaveErrorKey(e, creating: !isEditing));
+            _photoUploadErrorKey = propertySaveErrorKey(e, creating: !isEditing);
           }
         });
-        if (_photoUploadError != null) _showPhotoErrorBanner();
+        if (_photoUploadErrorKey != null) _showPhotoErrorBanner();
         TashilSnackBar.showError(
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
@@ -954,23 +955,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                           const SizedBox(height: 28),
 
                           // SUBMIT BUTTON
-                          if (_photoUploadError != null) ...[
+                          if (_photoUploadErrorKey != null) ...[
                             KeyedSubtree(
                               key: _photoErrorKey,
-                              child: Container(
-                                key: const ValueKey('photoUploadErrorBanner'),
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(12),
-                                margin: const EdgeInsets.only(bottom: 12),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.errorContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  _photoUploadError!,
-                                  style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13),
-                                ),
-                              ),
+                              child: PhotoUploadErrorBanner(messageKey: _photoUploadErrorKey!),
                             ),
                           ],
                           SizedBox(
