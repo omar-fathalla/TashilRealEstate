@@ -98,6 +98,26 @@ void main() {
       expect(applied['isPublished'], true);
     });
 
+    test('TAQ-397: the connection drops after the uploads: the final write times out with the offline error and stays queued', () async {
+      final never = Completer<void>();
+      final applied = <String, dynamic>{};
+      await expectLater(
+        OfflineSafeListingWrites.finishPhotos(
+          update: (d) {
+            applied.addAll(d);
+            return never.future;
+          },
+          uploaded: ['https://x/a.jpg'],
+          total: 1,
+          publish: true,
+          serverTimestamp: 't',
+        ),
+        throwsA(isA<ListingSaveOfflineException>()),
+      );
+      expect(applied['isPublished'], true, reason: 'the write is queued and publishes after reconnect');
+      never.complete();
+    });
+
     test('the offline error has its own message and the publish forms show it in the banner', () {
       expect(propertySaveErrorKey(const ListingSaveOfflineException(), creating: true), 'listingSaveOfflineError');
       for (final path in ['lib/features/fast_onboarding/fast_onboarding_screen.dart', 'lib/features/fast_onboarding/widgets/fast_property_onboarding_dialog.dart']) {
