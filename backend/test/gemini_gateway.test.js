@@ -701,6 +701,40 @@ test("TAQ-322: a call Gemini does not answer with 200 is refunded by the server,
   assert.equal((await ref.get()).data().valuationCount, 1);
 });
 
+test("TAQ-352: a failed call gives back the daily unit and the visitor-wide unit, once; the minute count stays", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 1, 9, 10, 0);
+  const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-9");
+  reply = geminiReply(500, { error: { message: "boom" } });
+  await expectCode(call({ uid: "owner-9" }), "unavailable");
+  await expectCode(call({ feature: VALUATION, uid: "owner-9" }), "unavailable");
+  let doc = (await userRef.get()).data();
+  assert.equal(doc.dayCount, 0, "no daily unit is used by calls Gemini did not answer");
+  assert.equal(doc.minuteCount, 2, "the minute window still counts them");
+  assert.deepEqual(doc.dayHolds, {});
+  reply = geminiReply(200, OK_PAYLOAD);
+  await call({ uid: "owner-9" });
+  doc = (await userRef.get()).data();
+  assert.equal(doc.dayCount, 1);
+  assert.deepEqual(doc.dayHolds, {}, "a settled call leaves no hold open");
+
+  // Visitors: the shared visitor ceiling gets its unit back as well.
+  const globalRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("visitors_global");
+  reply = geminiReply(500, { error: { message: "boom" } });
+  await expectCode(call({ ip: "203.0.113.90" }), "unavailable");
+  assert.equal((await globalRef.get()).data().dayCount, 0);
+  reply = geminiReply(200, OK_PAYLOAD);
+  await call({ ip: "203.0.113.90" });
+  assert.equal((await globalRef.get()).data().dayCount, 1);
+
+  // Releasing the same hold twice gives back one unit; yesterday's hold leaves today's count.
+  await userRef.set({ day: "2026-12-01", dayCount: 3, dayHolds: { d1: "2026-12-01", old: "2026-11-30" } }, { merge: true });
+  const hold = { ref: userRef, feature: "semantic_search", holdId: "d1" };
+  assert.equal(await gw.releaseHold(hold), true);
+  assert.equal(await gw.releaseHold(hold), false);
+  await gw.releaseHold({ ref: userRef, feature: "semantic_search", holdId: "old" });
+  assert.equal((await userRef.get()).data().dayCount, 2);
+});
+
 test("TAQ-322: a 200 from Gemini is counted even if the app has stopped waiting", async () => {
   gw.deps.now = () => Date.UTC(2026, 11, 1, 9, 30, 0);
   let finish;

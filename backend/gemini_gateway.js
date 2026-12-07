@@ -511,7 +511,8 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
   const globalRef = uid ? null : db.collection(RATE_LIMIT_COLLECTION).doc("visitors_global");
   const expiresAt = Timestamp.fromMillis(now + 2 * 24 * 60 * 60 * 1000);
   const featureMax = featureLimit(feature, uid);
-  const holdId = featureMax === null ? null : crypto.randomBytes(12).toString("hex");
+  // TAQ-352: every call gets a hold, so a failed call also gives back its daily (and visitor-wide) unit.
+  const holdId = crypto.randomBytes(12).toString("hex");
   const idemRef = idempotencyRef(db, ref.id, feature, requestId);
   let quota = null;
   let replay = null;
@@ -575,6 +576,7 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
       minuteCount: minuteCount + 1,
       day,
       dayCount: dayCount + 1,
+      dayHolds: { ...openHolds(data, "dayHolds", day), [holdId]: day },
       ...featureFields,
       updatedAt: FieldValue.serverTimestamp(),
       expiresAt,
@@ -583,8 +585,8 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
       tx.set(idemRef, { state: "pending", feature, createdAtMs: now, expiresAt: Timestamp.fromMillis(now + IDEMPOTENCY_TTL_MS) });
     }
   });
-  if (replay || pending) return { ref, feature, holdId: null, quota: null, idemRef, replay, pending };
-  return { ref, feature, holdId, quota, idemRef, replay: null, pending: false };
+  if (replay || pending) return { ref, globalRef, feature, holdId: null, quota: null, idemRef, replay, pending };
+  return { ref, globalRef, feature, holdId, quota, idemRef, replay: null, pending: false };
 }
 
 /** TAQ-334: a repeated key while the first call is still running waits for its stored answer. */
@@ -629,15 +631,31 @@ async function releaseHold(hold) {
     return await getFirestore().runTransaction(async (tx) => {
       const snap = await tx.get(hold.ref);
       const data = snap.exists ? snap.data() : null;
+      const globalSnap = hold.globalRef && hold.holdId ? await tx.get(hold.globalRef) : null;
       // TAQ-334: a call without a 200 leaves no stored key, so the same key can run again.
       if (hold.idemRef) tx.delete(hold.idemRef);
-      if (!hold.holdId) return false;
-      const holds = data && isPlainObject(data[field]) ? data[field] : {};
+      if (!hold.holdId || !data) return false;
+      const update = {};
+      // TAQ-352: the caller's daily unit, and for a visitor the shared visitor unit, go back too.
+      // The minute count stays: it guards against bursts, failed or not.
+      const dayHolds = isPlainObject(data.dayHolds) ? data.dayHolds : {};
+      const dayHoldDay = dayHolds[hold.holdId];
+      if (dayHoldDay) {
+        update[`dayHolds.${hold.holdId}`] = FieldValue.delete();
+        if (data.day === dayHoldDay) update.dayCount = Math.max(Number(data.dayCount || 0) - 1, 0);
+        const globalData = globalSnap && globalSnap.exists ? globalSnap.data() : null;
+        if (globalData && globalData.day === dayHoldDay) {
+          tx.update(hold.globalRef, { dayCount: Math.max(Number(globalData.dayCount || 0) - 1, 0) });
+        }
+      }
+      const holds = isPlainObject(data[field]) ? data[field] : {};
       const holdDay = holds[hold.holdId];
-      if (!holdDay) return false;
-      const update = { [`${field}.${hold.holdId}`]: FieldValue.delete() };
-      const countField = `${hold.feature}Count`;
-      if (data[`${hold.feature}Day`] === holdDay) update[countField] = Math.max(Number(data[countField] || 0) - 1, 0);
+      if (holdDay) {
+        update[`${field}.${hold.holdId}`] = FieldValue.delete();
+        const countField = `${hold.feature}Count`;
+        if (data[`${hold.feature}Day`] === holdDay) update[countField] = Math.max(Number(data[countField] || 0) - 1, 0);
+      }
+      if (Object.keys(update).length === 0) return false;
       tx.update(hold.ref, update);
       return true;
     });
@@ -651,7 +669,10 @@ async function releaseHold(hold) {
 async function settleHold(hold) {
   if (!hold || !hold.holdId) return;
   try {
-    await hold.ref.update({ [`${hold.feature}Holds.${hold.holdId}`]: FieldValue.delete() });
+    await hold.ref.update({
+      [`${hold.feature}Holds.${hold.holdId}`]: FieldValue.delete(),
+      [`dayHolds.${hold.holdId}`]: FieldValue.delete(),
+    });
   } catch (error) {
     logger.warn("geminiGenerate quota settle failed", { feature: hold.feature });
   }

@@ -1,3 +1,5 @@
+import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_notice.dart';
+import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
 import '../services/listing_content.dart';
@@ -87,6 +89,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   final PropertyMarketingTone _selectedTone = PropertyMarketingTone.luxuryExecutive;
   bool _isGeneratingDesc = false;
   bool _isSubmitting = false;
+  final _autoResume = OfflinePublishResume(); // TAQ-373
 
   /// TAQ-292: a new listing keeps its id across retries, so a failed photo upload is retried on
   /// the same hidden listing instead of leaving it behind.
@@ -105,6 +108,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   }
   bool _isLocatingGps = false;
   bool _isSearchingAddress = false;
+  bool _showLocalFillBanner = false; // TAQ-385
   String _selectedFooterAction = 'submit';
 
   @override
@@ -199,6 +203,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
   @override
   void dispose() {
+    _autoResume.cancel();
     ListingPhotoUploader.progress.removeListener(_onPhotoProgress);
     _aiFilled.dispose();
     _cityCtrl.dispose();
@@ -220,7 +225,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     super.dispose();
   }
 
-  void _applyDraft(FastPropertyDraft draft) {
+  void _applyDraft(FastPropertyDraft draft, {bool fromVoice = false}) {
+    // TAQ-387: a description that is still the AI's own text from an earlier fill (not edited).
+    final untouchedAiDescription = fromVoice &&
+        _aiFilled.contains(AiFillField.descriptionAr) &&
+        _descArCtrl.text.trim().isNotEmpty &&
+        draft.descriptionAr.trim() == _descArCtrl.text.trim();
     // TAQ-338: an AI fill never blanks a value the user already entered.
     if (draft.monthlyRent <= 0) draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text) ?? 0;
     if (draft.areaSqm <= 0) draft.areaSqm = ListingNumbers.count(_areaCtrl.text) ?? 0;
@@ -260,14 +270,19 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     final loc = AppLocalizations.of(context);
     // TAQ-288: editing never geocodes on open; that rewrote the stored location in the UI language.
     if (!isEditing && _addressSearchCtrl.text.trim().isNotEmpty) {
-      _handleSearchAddress(loc);
+      _handleSearchAddress(loc, quiet: fromVoice);
     }
 
     // TAQ-284: never replace a saved description. Suggest one only for a new listing that has none.
     final hasDescription = draft.descriptionAr.trim().isNotEmpty ||
         draft.descriptionEn.trim().isNotEmpty ||
         draft.descriptionHi.trim().isNotEmpty;
-    if (!isEditing && !hasDescription && (draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0)) {
+    if (suggestDescriptionAfterFill(
+      isEditing: isEditing,
+      hasDescription: hasDescription,
+      untouchedAiDescription: untouchedAiDescription,
+      hasSpecs: draft.city.isNotEmpty || draft.areaSqm > 0 || draft.monthlyRent > 0,
+    )) {
       _triggerAiCopywriting();
     }
   }
@@ -308,7 +323,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     }
   }
 
-  Future<void> _handleSearchAddress(AppLocalizations loc) async {
+  Future<void> _handleSearchAddress(AppLocalizations loc, {bool quiet = false}) async {
     final query = _addressSearchCtrl.text.trim();
     if (query.isEmpty) return;
 
@@ -327,12 +342,16 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           _districtCtrl.text = resolved.district;
           _isSearchingAddress = false;
         });
-        TashilSnackBar.showSuccess(
-          context: context,
-          message: isUrl
-              ? loc.tr('googleMapsLinkResolvedSuccess')
-              : '${loc.tr('gpsLocatedSuccess')}: ${resolved.city} - ${resolved.district}',
-        );
+        // TAQ-385: after a voice fill the found location shows in the fields; a snackbar here
+        // would only push the fill notice away.
+        if (!quiet) {
+          TashilSnackBar.showSuccess(
+            context: context,
+            message: isUrl
+                ? loc.tr('googleMapsLinkResolvedSuccess')
+                : '${loc.tr('gpsLocatedSuccess')}: ${resolved.city} - ${resolved.district}',
+          );
+        }
       } else if (mounted) {
         setState(() => _isSearchingAddress = false);
         TashilSnackBar.showError(
@@ -418,7 +437,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
   Future<void> _handleVoiceAutofill() async {
     final typed = _typedValues();
-    final result = await VoicePropertyInputModal.show(context, formValues: typed);
+    final voice = await VoicePropertyInputModal.show(context, formValues: typed);
+    final result = voice?.draft;
     if (result != null && mounted) {
       // TAQ-349: the AI never replaces a value the user typed without their OK.
       // TAQ-362: a value an earlier AI fill wrote (and the user left alone) is not "typed".
@@ -431,20 +451,25 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       }
       if (!mounted) return;
       _aiFilled.applyFromAi(
-        () => _applyDraft(result),
+        () => _applyDraft(result, fromVoice: true),
         AiFilledFields.fromAiFill(ai: result, typed: typed, previouslyAi: previouslyAi, accepted: accepted),
       );
-      if (mounted) {
-        final loc = AppLocalizations.of(context);
-        TashilSnackBar.showSuccess(
-          context: context,
-          message: loc.tr('voiceAutofillSuccessNotice'),
-        );
-      }
+      // TAQ-374/385: a local fill shows the warning banner in the form, where no snackbar can hide
+      // it; only an AI fill says it succeeded with AI.
+      if (!mounted) return;
+      final local = voice!.local;
+      setState(() => _showLocalFillBanner = local);
+      if (!local) showVoiceFillNotice(context, local: false);
     }
   }
 
-  Future<void> _handleSubmit(AppLocalizations loc) async {
+  Future<void> _handleSubmit(AppLocalizations loc, {bool auto = false}) async {
+    // TAQ-373: the owner's own tap starts the automatic-publish count again.
+    if (auto) {
+      _autoResume.cancel();
+    } else {
+      _autoResume.reset();
+    }
     _syncControllersToDraft();
     if (!_formKey.currentState!.validate()) {
       TashilSnackBar.showError(
@@ -576,6 +601,14 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           context: context,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
         );
+        if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
+          // TAQ-373: publish again by itself once the connection is back.
+          _autoResume.arm(() {
+            if (!mounted || _isSubmitting) return;
+            TashilSnackBar.showInfo(context: context, message: loc.tr('listingAutoResumeNotice'));
+            _handleSubmit(loc, auto: true);
+          });
+        }
       }
     }
   }
@@ -696,6 +729,10 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                             ],
                           ),
                         ),
+                        if (_showLocalFillBanner) ...[
+                          const SizedBox(height: 12),
+                          VoiceLocalFillBanner(onClose: () => setState(() => _showLocalFillBanner = false)),
+                        ],
                         const SizedBox(height: 16),
 
                         // Section 1

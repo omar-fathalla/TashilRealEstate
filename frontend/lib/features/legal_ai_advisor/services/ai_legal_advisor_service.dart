@@ -11,7 +11,7 @@ class AiLegalAdvisorService {
   AiLegalAdvisorService._internal();
 
 
-  /// Audit a custom lease clause draft using Gemini 3.8 Flash Legal Reasoning & Google Search Grounding
+  /// Audit a custom lease clause draft with the server-configured Gemini model and Google Search grounding (TAQ-296)
   Future<LegalClauseAuditResult> auditAndRefineClause({
     required String clauseDraft,
     required String countryCode,
@@ -88,7 +88,7 @@ class AiLegalAdvisorService {
     }
 
     // High-Precision Domain Legal RAG Engine
-    quotaManager.recordUsage();
+    // TAQ-353: the offline fallback is not an AI answer, so it does not use a daily AI review.
     return _heuristicLegalRagAudit(
       clauseDraft: trimmedDraft,
       countryCode: countryCode,

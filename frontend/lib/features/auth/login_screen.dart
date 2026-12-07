@@ -95,8 +95,9 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   final _passwordController = TextEditingController();
 
   // Phone OTP form controllers
-  final _phoneController = TextEditingController(text: '01012345678');
-  final _otpController = TextEditingController(text: '123456');
+  // TAQ-383: both start empty; the phone field shows the number format as a hint, not as text.
+  final _phoneController = TextEditingController();
+  final _otpController = TextEditingController();
   bool _isOtpSent = false;
   String? _verificationId;
   int _resendCountdown = 45;
@@ -115,10 +116,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
-    if (CountryController.isUAE) {
-      _phoneController.text = '0501234567';
-    }
-
     _cardAnimController = AnimationController(
       vsync: this,
       duration: TashilMotionDuration.medium4,
@@ -381,7 +378,13 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         },
       );
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      // TAQ-375: a failed send says why instead of only stopping the spinner.
+      TashilSnackBar.showError(
+        context: context,
+        message: authErrorMessage(loc, e),
+      );
     }
   }
 
@@ -907,6 +910,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     textAlign: TextAlign.left,
                     decoration: InputDecoration(
                       labelText: loc.tr('phoneNumberLabel'),
+                      hintText: CountryController.isUAE ? '050xxxxxxx' : '010xxxxxxxx',
                       prefixIcon: const Icon(Icons.phone_outlined, size: 18),
                       filled: true,
                       fillColor: colorScheme.surfaceContainerLowest,

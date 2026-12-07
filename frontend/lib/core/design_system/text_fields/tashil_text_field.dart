@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -271,7 +272,7 @@ class _TashilTextFieldState extends State<TashilTextField> {
         onChanged: widget.onChanged,
         onFieldSubmitted: widget.onSubmitted,
         validator: widget.validator,
-        inputFormatters: widget.inputFormatters,
+        inputFormatters: withLatinDigits(widget.keyboardType, widget.inputFormatters),
         textDirection: widget.textDirection,
         autofocus: widget.autofocus,
         style: TextStyle(
@@ -347,4 +348,13 @@ class _TashilTextFieldState extends State<TashilTextField> {
       ),
     );
   }
+}
+
+/// TAQ-351: number and phone fields turn Arabic-Indic digits into 0-9 before any other formatter
+/// runs, so «١٢٠» is kept as 120 instead of being dropped or failing to parse.
+List<TextInputFormatter>? withLatinDigits(TextInputType? type, List<TextInputFormatter>? formatters) {
+  final numeric = type != null &&
+      (type.index == TextInputType.number.index || type.index == TextInputType.phone.index);
+  if (!numeric) return formatters;
+  return [const LatinDigitsFormatter(), ...?formatters];
 }

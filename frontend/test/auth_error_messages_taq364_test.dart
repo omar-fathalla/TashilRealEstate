@@ -69,6 +69,6 @@ void main() {
     final source = File('lib/features/auth/login_screen.dart').readAsStringSync();
     expect(source, isNot(contains(r'${e.toString()}')));
     expect(source, isNot(contains(r'${e.message}')));
-    expect(RegExp(r'authErrorMessage\(loc, e\)').allMatches(source).length, 5);
+    expect(RegExp(r'authErrorMessage\(loc, e\)').allMatches(source).length, 6); // TAQ-375: the OTP send failure shows it too
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/chips/tashil_chips.dart';
@@ -39,14 +40,22 @@ class MandatoryFieldStatus {
   });
 }
 
+/// TAQ-374: what the voice dialog hands back: the draft, and whether the on-device parser (not the
+/// AI) produced it, so the screen can tell the owner which one filled the form.
+class VoiceFillResult {
+  const VoiceFillResult(this.draft, {required this.local});
+  final FastPropertyDraft draft;
+  final bool local;
+}
+
 class VoicePropertyInputModal extends StatefulWidget {
   const VoicePropertyInputModal({super.key, this.formValues});
 
   /// TAQ-349: what the form already holds; a field filled there isn't listed as missing.
   final AiFillFormValues? formValues;
 
-  static Future<FastPropertyDraft?> show(BuildContext context, {AiFillFormValues? formValues}) {
-    return TashilTransitions.showM3Dialog<FastPropertyDraft>(
+  static Future<VoiceFillResult?> show(BuildContext context, {AiFillFormValues? formValues}) {
+    return TashilTransitions.showM3Dialog<VoiceFillResult>(
       context: context,
       barrierDismissible: true,
       builder: (_) => VoicePropertyInputModal(formValues: formValues),
@@ -122,7 +131,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         if (!mounted) return;
         setState(() {
           if (_baseTranscript.isNotEmpty) {
-            _transcriptionController.text = '$_baseTranscript، $transcript';
+            _transcriptionController.text = '$_baseTranscript${AppLocalizations.of(context).tr('voiceListSep')}$transcript';
           } else {
             _transcriptionController.text = transcript;
           }
@@ -136,7 +145,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
           if (error == 'not-allowed' || error == 'permission_denied') {
             _errorMessage = loc.tr('speechMicPermissionDenied');
           } else if (error == 'not_supported') {
-            _errorMessage = loc.tr('speechRecognitionNotSupported');
+            _errorMessage = loc.tr(kIsWeb ? 'speechRecognitionNotSupported' : 'speechRecognitionNotSupportedDevice');
           } else if (error != 'no-speech') {
             _errorMessage = error;
           }
@@ -179,7 +188,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
 
     if (!started && !_speechService.isSupported) {
       setState(() {
-        _errorMessage = loc.tr('speechRecognitionNotSupported');
+        _errorMessage = loc.tr(kIsWeb ? 'speechRecognitionNotSupported' : 'speechRecognitionNotSupportedDevice');
       });
     }
 
@@ -206,7 +215,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
     if (current.isEmpty) {
       _transcriptionController.text = keyword;
     } else {
-      _transcriptionController.text = '$current، $keyword';
+      _transcriptionController.text = '$current${AppLocalizations.of(context).tr('voiceListSep')}$keyword';
     }
     setState(() {
       _step = VoiceInputStep.ready;
@@ -220,46 +229,51 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
   }
 
   String _formatPropertyType(String type) {
+    final loc = AppLocalizations.of(context);
     switch (type.toLowerCase()) {
       case 'villa':
-        return 'فيلا';
+        return loc.tr('voiceTypeVilla');
       case 'studio':
-        return 'استوديو';
+        return loc.tr('voiceTypeStudio');
       case 'chalet':
-        return 'شاليه';
+        return loc.tr('voiceTypeChalet');
       case 'penthouse':
-        return 'بنتهاوس';
+        return loc.tr('voiceTypePenthouse');
       case 'office':
-        return 'مكتب';
+        return loc.tr('voiceTypeOffice');
       default:
-        return 'شقة سكنية';
+        return loc.tr('voiceTypeApartment');
     }
   }
 
   String _formatFurnishing(FurnishingStatus status) {
+    final loc = AppLocalizations.of(context);
     switch (status) {
       case FurnishingStatus.fullyFurnished:
-        return 'مفروش بالكامل';
+        return loc.tr('voiceFurnFull');
       case FurnishingStatus.semiFurnished:
-        return 'نصف مفروش';
+        return loc.tr('voiceFurnSemi');
       case FurnishingStatus.unfurnished:
-        return 'غير مفروش';
+        return loc.tr('voiceFurnNone');
     }
   }
 
   String _formatAmenitiesSummary(FastPropertyDraft draft) {
+    final loc = AppLocalizations.of(context);
     final list = <String>[];
-    if (draft.hasParking) list.add('موقف');
-    if (draft.hasCentralAc) list.add('تكييف');
-    if (draft.hasPoolGym) list.add('مسبح/جيم');
-    if (draft.hasSecurity) list.add('أمن');
-    if (draft.hasBalconyView) list.add('شرفة');
-    if (draft.isPetFriendly) list.add('حيوانات');
-    return list.isNotEmpty ? list.join('، ') : 'بدون مرافق إضافية';
+    if (draft.hasParking) list.add(loc.tr('voiceAmParking'));
+    if (draft.hasCentralAc) list.add(loc.tr('voiceAmAc'));
+    if (draft.hasPoolGym) list.add(loc.tr('voiceAmPoolGym'));
+    if (draft.hasSecurity) list.add(loc.tr('voiceAmSecurity'));
+    if (draft.hasBalconyView) list.add(loc.tr('voiceAmBalcony'));
+    if (draft.isPetFriendly) list.add(loc.tr('voiceAmPets'));
+    return list.isNotEmpty ? list.join(loc.tr('voiceListSep')) : loc.tr('voiceAmNone');
   }
 
   List<MandatoryFieldStatus> _buildFieldStatuses(String text, String countryCode) {
     final isUAE = countryCode == 'AE';
+    final loc = AppLocalizations.of(context);
+    final cur = loc.tr(isUAE ? 'voiceCurrencyAe' : 'voiceCurrencyEg');
     final draft = VoicePropertyInputModal.withFormValues(_service.parseVoiceHeuristically(text, countryCode), widget.formValues);
 
     final isLocationOk = draft.city.isNotEmpty && draft.district.isNotEmpty;
@@ -276,7 +290,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         descKey: 'guideFieldLocationDesc',
         isComplete: isLocationOk,
         detectedValue: isLocationOk ? '${draft.city} - ${draft.district}' : null,
-        missingWarningText: 'الموقع الجغرافي (المدينة والحي)',
+        missingWarningText: loc.tr('voiceMissLocation'),
         sampleChips: const [],
         isMandatory: true,
       ),
@@ -286,8 +300,8 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         titleKey: 'guideFieldRent',
         descKey: 'guideFieldRentDesc',
         isComplete: isRentOk,
-        detectedValue: isRentOk ? '${draft.monthlyRent.toInt()} ${isUAE ? "AED" : "ج.م"}' : null,
-        missingWarningText: 'قيمة الإيجار الشهري المطلوب',
+        detectedValue: isRentOk ? '${draft.monthlyRent.toInt()} $cur' : null,
+        missingWarningText: loc.tr('voiceMissRent'),
         sampleChips: const [],
         isMandatory: true,
       ),
@@ -297,8 +311,10 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         titleKey: 'guideFieldAreaOnly',
         descKey: 'guideFieldAreaOnlyDesc',
         isComplete: isAreaOk,
-        detectedValue: isAreaOk ? '${draft.areaSqm} م² (${_formatPropertyType(draft.propertyType)})' : null,
-        missingWarningText: 'المساحة بالمتر المربع ونوع العقار',
+        detectedValue: isAreaOk
+            ? loc.tr('voiceDetAreaType').replaceAll('{area}', '${draft.areaSqm}').replaceAll('{type}', _formatPropertyType(draft.propertyType))
+            : null,
+        missingWarningText: loc.tr('voiceMissArea'),
         sampleChips: const [],
         isMandatory: true,
       ),
@@ -309,10 +325,10 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         descKey: 'guideFieldBedroomsDesc',
         isComplete: isBedsOk,
         detectedValue: isBedsOk
-            ? (draft.propertyType == 'studio' ? 'استوديو (0 غرف)' : '${draft.bedrooms} غرف نوم')
+            ? (draft.propertyType == 'studio' ? loc.tr('voiceDetStudio') : loc.tr('voiceDetBedrooms').replaceAll('{n}', '${draft.bedrooms}'))
             : null,
-        missingWarningText: 'عدد غرف النوم',
-        sampleChips: const ['غرفة واحدة', 'غرفتين نوم', '3 غرف نوم', '4 غرف نوم'],
+        missingWarningText: loc.tr('voiceMissBedrooms'),
+        sampleChips: [loc.tr('voiceChipBed1'), loc.tr('voiceChipBed2'), loc.tr('voiceChipBed3'), loc.tr('voiceChipBed4')],
         isMandatory: true,
       ),
       // 5. Mandatory Bathrooms
@@ -321,9 +337,9 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         titleKey: 'guideFieldBathrooms',
         descKey: 'guideFieldBathroomsDesc',
         isComplete: isBathsOk,
-        detectedValue: isBathsOk ? '${draft.bathrooms} حمام' : null,
-        missingWarningText: 'عدد الحمامات',
-        sampleChips: const ['1 حمام', '2 حمام', '3 حمامات'],
+        detectedValue: isBathsOk ? loc.tr('voiceDetBathrooms').replaceAll('{n}', '${draft.bathrooms}') : null,
+        missingWarningText: loc.tr('voiceMissBathrooms'),
+        sampleChips: [loc.tr('voiceChipBath1'), loc.tr('voiceChipBath2'), loc.tr('voiceChipBath3')],
         isMandatory: true,
       ),
       // 6. Mandatory Furnishing
@@ -333,8 +349,8 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         descKey: 'guideFieldFurnishingDesc',
         isComplete: true,
         detectedValue: _formatFurnishing(draft.furnishingStatus),
-        missingWarningText: 'حالة الفرش والتأثيث',
-        sampleChips: const ['غير مفروش', 'مفروش بالكامل', 'نصف مفروش'],
+        missingWarningText: loc.tr('voiceMissFurnishing'),
+        sampleChips: [loc.tr('voiceFurnNone'), loc.tr('voiceChipFurnFull'), loc.tr('voiceChipFurnSemi')],
         isMandatory: true,
       ),
 
@@ -347,7 +363,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
             (draft.streetAddress != null && draft.streetAddress!.isNotEmpty) ||
             (draft.unitNumber != null && draft.unitNumber!.isNotEmpty),
         detectedValue: [
-          if (draft.unitNumber != null && draft.unitNumber!.isNotEmpty) 'وحدة ${draft.unitNumber}',
+          if (draft.unitNumber != null && draft.unitNumber!.isNotEmpty) loc.tr('voiceDetUnit').replaceAll('{n}', draft.unitNumber!),
           if (draft.buildingName != null && draft.buildingName!.isNotEmpty) draft.buildingName,
           if (draft.streetAddress != null && draft.streetAddress!.isNotEmpty) draft.streetAddress,
         ].join(' - '),
@@ -360,7 +376,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         titleKey: 'guideFieldFloorFinishing',
         descKey: 'guideFieldFloorFinishingDesc',
         isComplete: draft.floor != null,
-        detectedValue: draft.floor != null ? 'الدور ${draft.floor}' : null,
+        detectedValue: draft.floor != null ? loc.tr('voiceDetFloor').replaceAll('{n}', '${draft.floor}') : null,
         sampleChips: const [],
         isMandatory: false,
       ),
@@ -370,7 +386,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
         titleKey: 'guideFieldRentAndDeposit',
         descKey: 'guideFieldRentAndDepositDesc',
         isComplete: draft.securityDeposit != null && draft.securityDeposit! > 0,
-        detectedValue: draft.securityDeposit != null ? '${draft.securityDeposit!.toInt()} ${isUAE ? "AED" : "ج.م"}' : null,
+        detectedValue: draft.securityDeposit != null ? '${draft.securityDeposit!.toInt()} $cur' : null,
         sampleChips: const [],
         isMandatory: false,
       ),
@@ -422,8 +438,11 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
     );
 
     if (mounted) {
+      // TAQ-374: the caller shows the notice (AI success or local-parser warning) after this
+      // dialog closes, so one message follows the other.
+      final local = _service.lastParseWasLocal;
       setState(() => _step = VoiceInputStep.ready);
-      Navigator.of(context).pop(draft);
+      Navigator.of(context).pop(VoiceFillResult(draft, local: local));
     }
   }
 
@@ -714,7 +733,7 @@ class _VoicePropertyInputModalState extends State<VoicePropertyInputModal> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '$wordCount كلمة',
+                    loc.tr('voiceWordCount').replaceAll('{n}', '$wordCount'),
                     style: TextStyle(fontSize: 10, color: theme.colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold),
                   ),
                 ),
