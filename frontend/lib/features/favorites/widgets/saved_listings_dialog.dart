@@ -206,27 +206,35 @@ class CompareListingsDialog extends StatelessWidget {
             style: header ? theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold) : theme.textTheme.bodyMedium,
           ),
         );
-    return SingleChildScrollView(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          key: const Key('fav-compare-table'),
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          border: TableBorder(horizontalInside: BorderSide(color: theme.colorScheme.outlineVariant)),
-          children: [
+    // TAQ-399: every listing column gets an equal share of the width and its text wraps, so no
+    // column is cut at an edge in RTL. Only a very narrow screen falls back to scrolling sideways.
+    const labelWidth = 110.0;
+    const minColumn = 140.0;
+    return LayoutBuilder(builder: (context, constraints) {
+      final available = constraints.maxWidth.isFinite ? constraints.maxWidth : labelWidth + minColumn * listings.length;
+      final column = ((available - labelWidth) / listings.length).clamp(minColumn, 400.0);
+      final table = Table(
+        key: const Key('fav-compare-table'),
+        defaultColumnWidth: FixedColumnWidth(column),
+        columnWidths: const {0: FixedColumnWidth(labelWidth)},
+        border: TableBorder(horizontalInside: BorderSide(color: theme.colorScheme.outlineVariant)),
+        children: [
+          TableRow(children: [
+            cell(''),
+            for (final p in listings) cell(p.getTitle(lang), header: true, key: Key('fav-compare-col-${p.id}')),
+          ]),
+          for (final (label, value) in rows)
             TableRow(children: [
-              cell(''),
-              for (final p in listings) cell(p.getTitle(lang), header: true, key: Key('fav-compare-col-${p.id}')),
+              cell(loc.tr(label), header: true),
+              for (final p in listings) cell(value(p)),
             ]),
-            for (final (label, value) in rows)
-              TableRow(children: [
-                cell(loc.tr(label), header: true),
-                for (final p in listings) cell(value(p)),
-              ]),
-          ],
-        ),
-      ),
-    );
+        ],
+      );
+      final fits = labelWidth + column * listings.length <= available + 0.5;
+      return SingleChildScrollView(
+        child: fits ? table : SingleChildScrollView(scrollDirection: Axis.horizontal, child: table),
+      );
+    });
   }
 }
 
