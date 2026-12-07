@@ -99,6 +99,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
   /// TAQ-294: a failed photo upload stays on screen (not only in a snackbar) until the next try.
   String? _photoUploadError;
+  // TAQ-401: a context under the dialog's own messenger. This State sits above the dialog, so its
+  // `context` would show snackbars on the page behind it.
+  BuildContext? _scopeContext;
+  BuildContext get _snackContext {
+    final c = _scopeContext;
+    return c != null && c.mounted ? c : context;
+  }
   // TAQ-406: scrolled into view when it appears (it sits below the fold on a long form).
   final GlobalKey _photoErrorKey = GlobalKey();
 
@@ -315,13 +322,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           _isLocatingGps = false;
         });
         TashilSnackBar.showSuccess(
-          context: context,
+          context: _snackContext,
           message: '${loc.tr('gpsLocatedSuccess')}: ${resolved.city} - ${resolved.district}',
         );
       } else if (mounted) {
         setState(() => _isLocatingGps = false);
         TashilSnackBar.showError(
-          context: context,
+          context: _snackContext,
           message: loc.tr('gpsLocateFailed'),
         );
       }
@@ -329,7 +336,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       if (mounted) {
         setState(() => _isLocatingGps = false);
         TashilSnackBar.showError(
-          context: context,
+          context: _snackContext,
           message: loc.tr('gpsLocateFailed'),
         );
       }
@@ -368,7 +375,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         // would only push the fill notice away.
         if (!quiet) {
           TashilSnackBar.showSuccess(
-            context: context,
+            context: _snackContext,
             message: isUrl
                 ? loc.tr('googleMapsLinkResolvedSuccess')
                 : '${loc.tr('gpsLocatedSuccess')}: ${resolved.city} - ${resolved.district}',
@@ -377,7 +384,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       } else if (mounted) {
         setState(() => _isSearchingAddress = false);
         TashilSnackBar.showError(
-          context: context,
+          context: _snackContext,
           message: loc.tr('gpsLocateFailed'),
         );
       }
@@ -481,7 +488,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       if (!mounted) return;
       final local = voice!.local;
       setState(() => _showLocalFillBanner = local);
-      if (!local) showVoiceFillNotice(context, local: false);
+      if (!local) showVoiceFillNotice(_snackContext, local: false);
     }
   }
 
@@ -495,7 +502,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     _syncControllersToDraft();
     if (!_formKey.currentState!.validate()) {
       TashilSnackBar.showError(
-        context: context,
+        context: _snackContext,
         message: loc.tr('mandatoryFieldsErrorMsg'),
       );
       return;
@@ -503,7 +510,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
     if (_draft.photoUrls.length < 3) {
       TashilSnackBar.showWarning(
-        context: context,
+        context: _snackContext,
         message: loc.tr('minThreePhotosErrorMsg'),
       );
       return;
@@ -621,14 +628,14 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         });
         if (_photoUploadError != null) _showPhotoErrorBanner();
         TashilSnackBar.showError(
-          context: context,
+          context: _snackContext,
           message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
         );
         if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
           // TAQ-373: publish again by itself once the connection is back.
           _autoResume.arm(() {
             if (!mounted || _isSubmitting) return;
-            TashilSnackBar.showInfo(context: context, message: loc.tr('listingAutoResumeNotice'));
+            TashilSnackBar.showInfo(context: _snackContext, message: loc.tr('listingAutoResumeNotice'));
             _handleSubmit(loc, auto: true);
           });
         }
@@ -657,6 +664,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           ),
           // TAQ-401: its own messenger, so snackbars show inside the dialog, not behind it.
           child: DialogSnackbarScope(
+            onContext: (c) => _scopeContext = c,
             child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820, maxHeight: 850),
             child: Padding(
