@@ -109,6 +109,20 @@ void main() {
       expect(ai.contains(AiFillField.rent), isFalse);
     });
 
+    test('TAQ-394: a city from the quiet address lookup is not a user value, a typed one still asks', () {
+      final c = _controllers();
+      final ai = AiFilledFields(c);
+      // the quiet lookup after a first voice fill writes city and district as automatic values
+      ai.applyFromAi(() {
+        c[AiFillField.city]!.text = 'وادي الصفا 6';
+        c[AiFillField.district]!.text = 'دبي لاند';
+      }, const [AiFillField.city, AiFillField.district]);
+      expect(_fill(c, ai, _blank()..city = 'دبي'), isEmpty, reason: 'no "yours vs AI" for a looked-up value');
+      expect(c[AiFillField.city]!.text, 'دبي');
+      // typed by the user: still protected
+      c[AiFillField.district]!.text = 'مارينا';
+      expect(_fill(c, ai, _blank()..district = 'JVC').map((x) => x.field), [AiFillField.district]);
+    });
     test('a conflict the user resolves with "use AI values" becomes AI-filled', () {
       final c = _controllers();
       final ai = AiFilledFields(c);

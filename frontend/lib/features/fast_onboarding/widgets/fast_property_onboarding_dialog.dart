@@ -339,8 +339,17 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
           _draft.longitude = resolved.longitude;
           _draft.city = resolved.city;
           _draft.district = resolved.district;
-          _cityCtrl.text = resolved.city;
-          _districtCtrl.text = resolved.district;
+          // TAQ-394: after a voice fill the quiet lookup's city and district are automatic, not the owner's,
+          // so a later AI value does not raise a "yours vs AI" conflict for them.
+          void writeLookup() {
+            _cityCtrl.text = resolved.city;
+            _districtCtrl.text = resolved.district;
+          }
+          if (quiet) {
+            _aiFilled.applyFromAi(writeLookup, const [AiFillField.city, AiFillField.district]);
+          } else {
+            writeLookup();
+          }
           _isSearchingAddress = false;
         });
         // TAQ-385: after a voice fill the found location shows in the fields; a snackbar here
