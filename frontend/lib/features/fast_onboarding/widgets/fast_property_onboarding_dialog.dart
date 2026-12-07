@@ -2,6 +2,7 @@ import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_not
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import '../services/listing_content.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -980,6 +981,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _rentCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('rentPriceFieldLabel')} (إجباري 🔴)',
                                   prefixIcon: const Icon(Icons.payments_outlined, size: 18),
@@ -1055,6 +1057,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _areaCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('areaSqmFieldLabel')} (إجباري 🔴)',
                                   suffixText: 'م²',
@@ -1070,6 +1073,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _bedroomsCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('bedroomsLabel')} 🔴',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1084,6 +1088,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                               child: TextFormField(
                                 controller: _bathroomsCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [LatinDigitsFormatter()],
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('bathroomsLabel')} 🔴',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),

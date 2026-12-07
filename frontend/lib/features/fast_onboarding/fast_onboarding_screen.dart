@@ -2,6 +2,7 @@ import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_not
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'services/listing_content.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
@@ -1423,6 +1424,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _rentCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.payments_outlined, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1518,6 +1520,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 onTapOutside: unfocusOnTapOutside,
                 controller: _depositCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: const [LatinDigitsFormatter()],
                 decoration: InputDecoration(
                   hintText: loc.tr('securityDepositHint'),
                   prefixIcon: const Icon(Icons.shield_outlined, size: 18),
@@ -1668,6 +1671,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _areaCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       suffixText: 'م²',
                       prefixIcon: const Icon(Icons.square_foot_rounded, size: 18),
@@ -1714,6 +1718,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _bedroomsCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.bed_rounded, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1734,6 +1739,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _bathroomsCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.bathtub_rounded, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1779,6 +1785,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _floorCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       hintText: loc.tr('floorNumberHint'),
                       prefixIcon: const Icon(Icons.layers_rounded, size: 18),
