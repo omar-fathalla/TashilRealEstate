@@ -89,11 +89,12 @@ class AiLegalAdvisorService {
 
     // High-Precision Domain Legal RAG Engine
     // TAQ-353: the offline fallback is not an AI answer, so it does not use a daily AI review.
+    // TAQ-398: the result is marked offline so the dialog does not present it as an AI answer.
     return _heuristicLegalRagAudit(
       clauseDraft: trimmedDraft,
       countryCode: countryCode,
       isAE: isAE,
-    );
+    ).asOffline();
   }
 
   String _cleanJsonString(String raw) {

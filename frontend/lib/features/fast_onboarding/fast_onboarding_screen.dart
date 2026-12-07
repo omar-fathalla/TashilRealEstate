@@ -2,6 +2,7 @@ import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_not
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
 import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:flutter/material.dart';
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
 import 'services/listing_content.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
@@ -220,6 +221,37 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         });
       }
     }
+    // TAQ-400: remember what the form held once the saved listing is in it, to see later edits.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openedSnapshot = _formSnapshot();
+    });
+  }
+
+  String? _openedSnapshot;
+
+  String _formSnapshot() => [
+        _rentCtrl, _depositCtrl, _areaCtrl, _bedroomsCtrl, _bathroomsCtrl, _floorCtrl, _cityCtrl,
+        _districtCtrl, _titleArCtrl, _titleEnCtrl, _descArCtrl, _descEnCtrl, _videoTourCtrl,
+        _buildingNameCtrl, _unitNumberCtrl,
+      ].map((c) => c.text).join('\u0001');
+
+  /// TAQ-400: in edit mode, true when a field now differs from the saved listing (typed or AI-filled).
+  bool get _hasUnsavedEdits => isEditing && _openedSnapshot != null && _formSnapshot() != _openedSnapshot;
+
+  Future<bool> _confirmDiscard() async {
+    final loc = AppLocalizations.of(context);
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(loc.tr('unsavedChangesTitle')),
+        content: Text(loc.tr('unsavedChangesBody')),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(loc.tr('keepEditingBtn'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(loc.tr('discardChangesBtn'))),
+        ],
+      ),
+    );
+    return discard == true;
   }
 
   @override
@@ -427,8 +459,17 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           _draft.longitude = resolved.longitude;
           _draft.city = resolved.city;
           _draft.district = resolved.district;
-          _cityCtrl.text = resolved.city;
-          _districtCtrl.text = resolved.district;
+          // TAQ-394: after a voice fill the quiet lookup's city and district are automatic, not the owner's,
+          // so a later AI value does not raise a "yours vs AI" conflict for them.
+          void writeLookup() {
+            _cityCtrl.text = resolved.city;
+            _districtCtrl.text = resolved.district;
+          }
+          if (quiet) {
+            _aiFilled.applyFromAi(writeLookup, const [AiFillField.city, AiFillField.district]);
+          } else {
+            writeLookup();
+          }
           _isSearchingAddress = false;
         });
         // TAQ-385: after a voice fill the found location shows in the fields; a snackbar here
@@ -786,9 +827,17 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
             // TAQ-270: system Back leaves the form even when it was opened with go() (no stack).
             return PopScope(
-              canPop: Navigator.of(context).canPop(),
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) GoRouter.maybeOf(context)?.go('/owner');
+              canPop: !isEditing && Navigator.of(context).canPop(),
+              onPopInvokedWithResult: (didPop, _) async {
+                if (didPop) return;
+                // TAQ-400: editing a saved listing with changes asks before they are lost.
+                if (_hasUnsavedEdits && !await _confirmDiscard()) return;
+                if (!context.mounted) return;
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  GoRouter.maybeOf(context)?.go('/owner');
+                }
               },
               child: Scaffold(
               backgroundColor: theme.colorScheme.surface,
@@ -1423,6 +1472,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _rentCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.payments_outlined, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1518,6 +1568,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                 onTapOutside: unfocusOnTapOutside,
                 controller: _depositCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: const [LatinDigitsFormatter()],
                 decoration: InputDecoration(
                   hintText: loc.tr('securityDepositHint'),
                   prefixIcon: const Icon(Icons.shield_outlined, size: 18),
@@ -1668,6 +1719,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _areaCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       suffixText: 'م²',
                       prefixIcon: const Icon(Icons.square_foot_rounded, size: 18),
@@ -1714,6 +1766,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _bedroomsCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.bed_rounded, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1734,6 +1787,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _bathroomsCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.bathtub_rounded, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1779,6 +1833,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     onTapOutside: unfocusOnTapOutside,
                     controller: _floorCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [LatinDigitsFormatter()],
                     decoration: InputDecoration(
                       hintText: loc.tr('floorNumberHint'),
                       prefixIcon: const Icon(Icons.layers_rounded, size: 18),
