@@ -457,16 +457,23 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         setState(() {
           _draft.latitude = resolved.latitude;
           _draft.longitude = resolved.longitude;
-          _draft.city = resolved.city;
-          _draft.district = resolved.district;
+          // TAQ-404: the quiet lookup (after a voice fill) never replaces a city or district the owner typed
+          // or kept with «الاحتفاظ بقيمي». Only an empty field or one an AI fill wrote takes the lookup value.
+          final keepCity = quiet && _aiFilled.holdsOwnerValue(AiFillField.city);
+          final keepDistrict = quiet && _aiFilled.holdsOwnerValue(AiFillField.district);
+          _draft.city = keepCity ? _cityCtrl.text.trim() : resolved.city;
+          _draft.district = keepDistrict ? _districtCtrl.text.trim() : resolved.district;
           // TAQ-394: after a voice fill the quiet lookup's city and district are automatic, not the owner's,
           // so a later AI value does not raise a "yours vs AI" conflict for them.
           void writeLookup() {
-            _cityCtrl.text = resolved.city;
-            _districtCtrl.text = resolved.district;
+            if (!keepCity) _cityCtrl.text = resolved.city;
+            if (!keepDistrict) _districtCtrl.text = resolved.district;
           }
           if (quiet) {
-            _aiFilled.applyFromAi(writeLookup, const [AiFillField.city, AiFillField.district]);
+            _aiFilled.applyFromAi(writeLookup, [
+              if (!keepCity) AiFillField.city,
+              if (!keepDistrict) AiFillField.district,
+            ]);
           } else {
             writeLookup();
           }

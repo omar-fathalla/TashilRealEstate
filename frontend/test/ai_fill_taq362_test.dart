@@ -123,6 +123,17 @@ void main() {
       c[AiFillField.district]!.text = 'مارينا';
       expect(_fill(c, ai, _blank()..district = 'JVC').map((x) => x.field), [AiFillField.district]);
     });
+    test('TAQ-404: the quiet lookup leaves a typed or kept city alone, but fills an empty or AI-written one', () {
+      final c = _controllers();
+      final ai = AiFilledFields(c);
+      expect(ai.holdsOwnerValue(AiFillField.city), isFalse, reason: 'empty');
+      c[AiFillField.city]!.text = 'الشارقة'; // typed, then «الاحتفاظ بقيمي»
+      expect(ai.holdsOwnerValue(AiFillField.city), isTrue);
+      ai.applyFromAi(() => c[AiFillField.district]!.text = 'مارينا', const [AiFillField.district]);
+      expect(ai.holdsOwnerValue(AiFillField.district), isFalse, reason: 'AI-written values may be replaced');
+      c[AiFillField.district]!.text = 'JVC'; // the owner edits it
+      expect(ai.holdsOwnerValue(AiFillField.district), isTrue);
+    });
     test('a conflict the user resolves with "use AI values" becomes AI-filled', () {
       final c = _controllers();
       final ai = AiFilledFields(c);

@@ -171,6 +171,13 @@ class AiFilledFields {
 
   bool contains(AiFillField field) => _ai.contains(field);
 
+  /// TAQ-404: the field holds text the owner typed or kept (not empty, not written by an AI fill),
+  /// so an automatic step such as the quiet address lookup must leave it alone.
+  bool holdsOwnerValue(AiFillField field) {
+    final controller = controllers[field];
+    return controller != null && controller.text.trim().isNotEmpty && !_ai.contains(field);
+  }
+
   void _changed(AiFillField field) {
     final text = controllers[field]!.text;
     if (text == _last[field]) return; // selection or focus only
