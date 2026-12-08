@@ -791,6 +791,9 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
       if (!mounted) return;
       setState(() => _isSubmitting = false);
+      // TAQ-420: the save may finish (or resume by itself) after the language changed, so the
+      // result is shown in the app's current language, not the one the publish started in.
+      final shown = AppLocalizations.of(context);
 
       // TAQ-270: the form is done once it is saved. The dialog cannot be dismissed back into a
       // filled form (which invited a second publish); it leaves for the marketplace or «عقاراتي».
@@ -800,27 +803,29 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         barrierDismissible: false,
         iconData: Icons.verified_rounded,
         title: isEditing
-            ? loc.tr('listingUpdatedSuccessSnackbar')
-            : loc.tr('propertyPublishedSuccessNotice'),
-        contentText: loc.tr('propertyPublishedSuccessDesc'),
+            ? shown.tr('listingUpdatedSuccessSnackbar')
+            : shown.tr('propertyPublishedSuccessNotice'),
+        contentText: shown.tr('propertyPublishedSuccessDesc'),
         actions: [
           TashilButton.text(
             key: const ValueKey('publishDoneMyProperties'),
             onPressed: () => Navigator.of(context).pop('/owner'),
             icon: Icons.dashboard_rounded,
-            label: loc.tr('myProperties'),
+            label: shown.tr('myProperties'),
           ),
           TashilButton(
             key: const ValueKey('publishDoneMarketplace'),
             onPressed: () => Navigator.of(context).pop('/'),
             icon: Icons.storefront_rounded,
-            label: loc.tr('openMarketplace'),
+            label: shown.tr('openMarketplace'),
           ),
         ],
       );
       router?.go(goTo ?? '/owner');
     } catch (e) {
       if (mounted) {
+        // TAQ-420: the error is shown in the app's current language.
+        final shown = AppLocalizations.of(context);
         if (propertySaveErrorKey(e, creating: !isEditing) == 'propIdTakenError') _pendingPropertyId = null;
         setState(() {
           _isSubmitting = false;
@@ -831,14 +836,16 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         if (_photoUploadErrorKey != null) _showPhotoErrorBanner();
         TashilSnackBar.showError(
           context: context,
-          message: loc.tr(propertySaveErrorKey(e, creating: !isEditing)),
+          message: shown.tr(propertySaveErrorKey(e, creating: !isEditing)),
         );
         if (e is ListingPhotoUploadException || e is ListingSaveOfflineException) {
           // TAQ-373: publish again by itself once the connection is back.
           _autoResume.arm(() {
             if (!mounted || _isSubmitting) return;
-            TashilSnackBar.showInfo(context: context, message: loc.tr('listingAutoResumeNotice'));
-            _handleSubmit(loc, auto: true);
+            // TAQ-420: resume in the language the app has now.
+            final now = AppLocalizations.of(context);
+            TashilSnackBar.showInfo(context: context, message: now.tr('listingAutoResumeNotice'));
+            _handleSubmit(now, auto: true);
           });
         }
       }
