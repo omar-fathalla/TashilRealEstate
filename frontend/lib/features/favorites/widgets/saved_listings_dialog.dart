@@ -311,9 +311,18 @@ class CompareListingsDialog extends StatelessWidget {
             ? Tooltip(message: text, triggerMode: TooltipTriggerMode.longPress, child: pieces)
             : pieces;
       }
+      // TAQ-426: a Latin-only title (no Arabic letters) keeps its own left-to-right order in the RTL
+      // sheet. Each part is its own paragraph, and a trailing "-" or space would otherwise take the
+      // sheet's right-to-left direction ("-QA", "c808 S23p"). It still starts at the column's start edge.
+      final latinInRtl = direction == TextDirection.rtl && !_rtlLetters.hasMatch(text);
       return Padding(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 10),
-        child: child,
+        child: latinInRtl
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Directionality(textDirection: TextDirection.ltr, child: child),
+              )
+            : child,
       );
     }
     // TAQ-399: every listing column gets an equal share of the width and its text wraps, so no
