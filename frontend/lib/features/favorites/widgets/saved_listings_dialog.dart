@@ -170,25 +170,82 @@ String _price(AppLocalizations loc, PropertyItem p, String lang) =>
 /// The font size (from [base], down to 10) at which the longest word of [text] fits [maxWidth].
 /// Words split at spaces and after a hyphen. Returns the base size when it already fits.
 @visibleForTesting
-double compareFontSizeFor(String text, TextStyle? base, double maxWidth, TextDirection direction) {
+double compareFontSizeFor(String text, TextStyle? base, double maxWidth, TextDirection direction,
+    {TextScaler textScaler = TextScaler.noScaling}) {
   final start = base?.fontSize ?? 14.0;
-  final words = RegExp(r'[^\s\-]+-?').allMatches(text).map((m) => m.group(0)!).toList();
+  final words = compareTitleParts(text).map((w) => w.trimRight()).toList();
   if (words.isEmpty || maxWidth <= 0) return start;
-  for (var size = start; size > 10; size -= 0.5) {
-    if (_wordWidth(words, base, size, direction) <= maxWidth) return size;
+  for (var size = start; size > compareMinFontSize; size -= 0.5) {
+    if (_wordWidth(words, base, size, direction, textScaler) <= maxWidth) return size;
   }
-  return 10;
+  return compareMinFontSize;
 }
 
-double _wordWidth(List<String> words, TextStyle? base, double size, TextDirection direction) {
+/// TAQ-419: the smallest text size in the compare sheet.
+const double compareMinFontSize = 10;
+
+/// TAQ-419: the pieces a compare cell may be broken into: at spaces and after a hyphen, never inside
+/// a piece. A piece that was followed by a space keeps one trailing space.
+@visibleForTesting
+List<String> compareTitleParts(String text) {
+  final parts = <String>[];
+  final tokens = text.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+  for (var t = 0; t < tokens.length; t++) {
+    final pieces = RegExp(r'[^\-]+-*|-+').allMatches(tokens[t]).map((m) => m.group(0)!).toList();
+    for (var i = 0; i < pieces.length; i++) {
+      final last = i == pieces.length - 1;
+      parts.add(last && t < tokens.length - 1 ? '${pieces[i]} ' : pieces[i]);
+    }
+  }
+  return parts;
+}
+
+/// How a compare cell is drawn (TAQ-419).
+enum CompareCellMode {
+  /// Plain text: every space-separated word fits whole, so the normal line breaking is safe.
+  text,
+
+  /// Line breaks only at the pieces: a word like "RETEST15-3fb1" is too wide, and Flutter's line
+  /// breaker (Unicode rules) will not break after a hyphen before a digit, so the pieces are laid out
+  /// one by one instead.
+  pieces,
+
+  /// A piece is still too wide at the smallest size: it is shortened with "…" and the full text is
+  /// shown on long-press (tooltip). A piece is never split.
+  ellipsis,
+}
+
+/// The size and mode for [text] in a cell [maxWidth] wide (TAQ-412, TAQ-419).
+@visibleForTesting
+(CompareCellMode, double) compareCellLayout(String text, TextStyle? base, double maxWidth, TextDirection direction,
+    {TextScaler textScaler = TextScaler.noScaling}) {
+  final start = base?.fontSize ?? 14.0;
+  final words = text.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+  if (words.isEmpty || maxWidth <= 0) return (CompareCellMode.text, start);
+  for (var size = start; size >= compareMinFontSize; size -= 0.5) {
+    if (_wordWidth(words, base, size, direction, textScaler) <= maxWidth) return (CompareCellMode.text, size);
+  }
+  final size = compareFontSizeFor(text, base, maxWidth, direction, textScaler: textScaler);
+  final pieces = compareTitleParts(text).map((w) => w.trimRight()).toList();
+  if (_wordWidth(pieces, base, size, direction, textScaler) <= maxWidth) return (CompareCellMode.pieces, size);
+  return (CompareCellMode.ellipsis, compareMinFontSize);
+}
+
+double _wordWidth(List<String> words, TextStyle? base, double size, TextDirection direction, TextScaler textScaler) {
   var widest = 0.0;
   for (final w in words) {
-    final tp = TextPainter(text: TextSpan(text: w, style: base?.copyWith(fontSize: size)), textDirection: direction)..layout();
+    final tp = TextPainter(
+      text: TextSpan(text: w, style: base?.copyWith(fontSize: size)),
+      textDirection: direction,
+      textScaler: textScaler,
+    )..layout();
     if (tp.width > widest) widest = tp.width;
     tp.dispose();
   }
   return widest;
 }
+
+final RegExp _rtlLetters = RegExp(r'[\u0590-\u08FF]');
 
 /// Two or three listings side by side: price, place, type, rooms, area, furnishing and agency.
 class CompareListingsDialog extends StatelessWidget {
@@ -225,15 +282,38 @@ class CompareListingsDialog extends StatelessWidget {
     // TAQ-412: the text is shrunk (never below 10) until its longest word fits the column, so a word
     // is not cut in the middle ("Apartmen|t") in a narrow EN/HI column. Only a word that still does
     // not fit at the smallest size wraps.
+    // TAQ-419: lines break only at spaces and after a hyphen, never inside a piece; a piece that is
+    // still too wide at 10 sp is shortened with "…" and the full text shows on long-press.
     Widget cell(String text, double width, {bool header = false, Key? key}) {
       final base = header ? theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold) : theme.textTheme.bodyMedium;
+      final inner = width - 12;
+      final direction = Directionality.of(context);
+      final scaler = MediaQuery.textScalerOf(context);
+      final (mode, size) = compareCellLayout(text, base, inner, direction, textScaler: scaler);
+      final style = base?.copyWith(fontSize: size);
+      final Widget child;
+      if (mode == CompareCellMode.text) {
+        child = Text(text, key: key, style: style);
+      } else {
+        // The pieces keep the text's own reading order (a Latin title stays left to right in Arabic).
+        final pieces = Wrap(
+          key: key,
+          textDirection: _rtlLetters.hasMatch(text) ? TextDirection.rtl : TextDirection.ltr,
+          children: [
+            for (final part in compareTitleParts(text))
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: inner),
+                child: Text(part, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style),
+              ),
+          ],
+        );
+        child = mode == CompareCellMode.ellipsis
+            ? Tooltip(message: text, triggerMode: TooltipTriggerMode.longPress, child: pieces)
+            : pieces;
+      }
       return Padding(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 10),
-        child: Text(
-          text,
-          key: key,
-          style: base?.copyWith(fontSize: compareFontSizeFor(text, base, width - 12, Directionality.of(context))),
-        ),
+        child: child,
       );
     }
     // TAQ-399: every listing column gets an equal share of the width and its text wraps, so no
