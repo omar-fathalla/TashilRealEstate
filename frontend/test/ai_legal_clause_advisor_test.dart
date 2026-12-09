@@ -165,8 +165,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('المستشار القانوني العقاري الذكي'), findsOneWidget);
-      expect(find.text('Google Search Grounded'), findsOneWidget);
-      expect(find.byType(ActiveAiModelText), findsOneWidget);
+      // TAQ-435: no result yet, so no model or grounding chip.
+      expect(find.text('Google Search Grounded'), findsNothing);
+      expect(find.byType(ActiveAiModelText), findsNothing);
       expect(find.byIcon(Icons.close_rounded), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
     });
