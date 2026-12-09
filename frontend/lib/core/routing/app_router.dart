@@ -79,6 +79,8 @@ String initialLocationFor(Uri browserUrl) {
     if (path == document.route) return document.route;
   }
   if (path == AccountDeletionScreen.route) return AccountDeletionScreen.route; // TAQ-347
+  // TAQ-475 (Retest 24 O2b): the plain retired address opens the portfolio too, not the marketplace.
+  if (path == '/investor-dashboard') return investorDashboardRedirect;
   return listingRouteForPath(path) ?? '/';
 }
 

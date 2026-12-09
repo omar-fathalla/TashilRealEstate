@@ -273,6 +273,16 @@ class PurchasePriceDialog extends StatefulWidget {
     return v;
   }
 
+  /// TAQ-475 (Retest 24 L2): the message for [text], or null when it is a valid price. A number
+  /// above [maxPurchasePrice] says so instead of asking for "a number above 0".
+  static String? errorKey(String text) {
+    if (parse(text) != null) return null;
+    final t = text.trim();
+    final v = (t.startsWith('-') || t.startsWith('−')) ? null : ListingNumbers.amount(t);
+    if (v != null && (v.isInfinite || v > maxPurchasePrice)) return 'ownerPortfolioPriceTooLarge';
+    return 'ownerPortfolioPriceInvalid';
+  }
+
   @override
   State<PurchasePriceDialog> createState() => _PurchasePriceDialogState();
 }
@@ -298,7 +308,7 @@ class _PurchasePriceDialogState extends State<PurchasePriceDialog> {
     final loc = AppLocalizations.of(context);
     final price = PurchasePriceDialog.parse(_ctrl.text);
     if (price == null) {
-      setState(() => _error = loc.tr('ownerPortfolioPriceInvalid'));
+      setState(() => _error = loc.tr(PurchasePriceDialog.errorKey(_ctrl.text)!));
       return;
     }
     Navigator.of(context).pop(_PriceResult(price));

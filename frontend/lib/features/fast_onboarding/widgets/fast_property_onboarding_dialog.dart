@@ -21,7 +21,6 @@ import 'package:tashil_real_estate/features/fast_onboarding/widgets/property_med
 import 'package:tashil_real_estate/features/fast_onboarding/widgets/voice_property_input_modal.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
-import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -592,29 +591,9 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         purchasePrice: _draft.purchasePrice,
       );
 
-      // 2. Add to Public Marketplace (السوق العقاري العام)
-      final propertyItem = PropertyItem(
-        id: propId,
-        countryCode: _draft.countryCode,
-        currencyCode: _draft.currency,
-        titles: content.titles,
-        descriptions: content.descriptions,
-        propertyTypeCode: _draft.propertyType,
-        locations: ListingContent.locationsFor(_draft),
-        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
-        pricePerMonth: _draft.monthlyRent,
-        bedrooms: _draft.bedrooms,
-        bathrooms: _draft.bathrooms,
-        areaSqM: _draft.areaSqm.toDouble(),
-        imageUrls: List<String>.from(_draft.photoUrls),
-        amenitiesMap: content.amenities,
-        isFurnished: content.isFurnished,
-        // TAQ-282: only the server features a listing (a new one never is).
-        isFeatured: false,
-        agencyNames: PropertyItem.platformAgencyNames,
-        // TAQ-269: a new listing has no reviews, so it shows no rating.
-        rating: 0,
-      );
+      // 2. TAQ-475 (Retest 24 H1): nothing goes to the marketplace from this form. The listing
+      // appears when the server's public copy arrives (the server may mask its texts).
+
       // 3. Persist to Owner's dedicated Firestore tree first; local lists change only once it is saved.
       final ownerId = PropertyLifecycleService().currentOwnerId;
       // TAQ-293: save once; the local list gets the uploaded photo URLs without a second save.
@@ -631,10 +610,10 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
       if (isEditing) {
         await PropertyLifecycleService().updateProperty(savedProp, persist: false);
-        PropertyRepository().updateProperty(propertyItem);
+        PropertyRepository().awaitServerCopy(propId);
       } else {
         await PropertyLifecycleService().addProperty(savedProp, persist: false);
-        PropertyRepository().addProperty(propertyItem);
+        PropertyRepository().awaitServerCopy(propId);
       }
 
       if (!mounted) return;
