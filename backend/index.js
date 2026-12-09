@@ -1014,3 +1014,6 @@ exports.mirrorSelfServiceRole = require("./self_service_claims").mirrorSelfServi
 // TAQ-193: audit trail for SuperAdmin-level changes, kept one year.
 exports.purgeExpiredAuditLog = require("./audit_log").purgeExpiredAuditLog;
 exports.auditSettingsChange = require("./audit_log").auditSettingsChange;
+
+// TAQ-355: daily purge of lease records 7 years after the lease ends. Dry run unless RETENTION_PURGE_MODE=execute.
+exports.purgeExpiredLeaseRecords = require("./retention_purge").purgeExpiredLeaseRecordsDaily;
