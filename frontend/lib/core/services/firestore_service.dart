@@ -218,6 +218,26 @@ class FirestoreService {
     }
   }
 
+  /// TAQ-446: the owner's `public_text_filtered` notice of one listing, read from the server (never the
+  /// local cache) so the edit form shows the current state, also right after a save and the sync. Null
+  /// when the doc cannot be read (offline, signed out); callers then keep what they already have.
+  Future<List<String>?> fetchPublicTextFiltered(String ownerId, String propertyId) async {
+    try {
+      if (FirebaseAuth.instance.currentUser == null || ownerId.isEmpty) return null;
+      final snap = await _db
+          .collection('Users')
+          .doc(ownerId)
+          .collection('properties')
+          .doc(propertyId)
+          .get(const GetOptions(source: Source.server));
+      if (!snap.exists) return null;
+      return ManagedPropertyModel.parsePublicTextFiltered(snap.data()?['public_text_filtered']);
+    } catch (e) {
+      debugPrint('Could not read the public text notice: $e');
+      return null;
+    }
+  }
+
   /// Real-time stream of an owner's dedicated properties tree
   Stream<List<ManagedPropertyModel>> streamOwnerProperties(String ownerId) {
     if (FirebaseAuth.instance.currentUser == null) {
