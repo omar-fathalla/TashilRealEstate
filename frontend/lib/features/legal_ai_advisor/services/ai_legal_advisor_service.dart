@@ -11,8 +11,10 @@ class AiLegalAdvisorService {
   AiLegalAdvisorService._internal();
 
 
-  /// TAQ-409: how long the app waits for the online audit (it was 10 s).
-  static const Duration legalAuditTimeout = Duration(seconds: 30);
+  /// TAQ-409: how long the app waits for the online audit (it was 10 s). TAQ-427: 40 s (it was 30 s).
+  /// The answer takes 8-13 s on the server, but the app's clock also runs while it gets its tokens,
+  /// reaches the server (4-6 s seen) and, on a slow phone, draws the result (3-6 s).
+  static const Duration legalAuditTimeout = Duration(seconds: 40);
 
   /// Audit a custom lease clause draft with the server-configured Gemini model and Google Search grounding (TAQ-296)
   Future<LegalClauseAuditResult> auditAndRefineClause({

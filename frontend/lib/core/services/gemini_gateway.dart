@@ -101,17 +101,30 @@ class GeminiGateway {
     return call;
   }
 
+  /// TAQ-427: how long the app waited for one call, from the first line of the call to its end. The
+  /// server logs only its own handler time, so this is what splits the phone's and network's share from it.
+  /// Only the feature, the status and the milliseconds are logged, never the request or the answer.
+  static void _logElapsed(GeminiFeature feature, Stopwatch watch, int status, Duration timeout) {
+    debugPrint('[TAQ-427] ${feature.wireName} status=$status elapsed=${watch.elapsedMilliseconds}ms waits=${timeout.inMilliseconds}ms');
+  }
+
   static Future<http.Response> _send(GeminiFeature feature, Map<String, dynamic> payload, Duration timeout) async {
+    final watch = Stopwatch()..start();
     try {
       final data = await _invoke(payload, timeout).timeout(timeout);
       if (data is Map) recordServedModel(data['modelVersion']);
+      _logElapsed(feature, watch, 200, timeout);
       return http.Response(jsonEncode(data), 200, headers: _jsonHeaders);
     } on FirebaseFunctionsException catch (error) {
-      return _failure(statusForCode(error.code), error.message ?? error.code, details: _plainDetails(error.details));
+      final status = statusForCode(error.code);
+      _logElapsed(feature, watch, status, timeout);
+      return _failure(status, error.message ?? error.code, details: _plainDetails(error.details));
     } on TimeoutException {
+      _logElapsed(feature, watch, 504, timeout);
       return _failure(504, 'deadline-exceeded');
     } catch (error) {
       debugPrint('GeminiGateway ${feature.wireName} failed: ${error.runtimeType}');
+      _logElapsed(feature, watch, 503, timeout);
       return _failure(503, 'unavailable');
     }
   }
