@@ -30,10 +30,12 @@ const { appCheckEnforced } = require("./config");
 const {
   MARKETPLACE_LOCALES,
   cleanText,
+  filteredTextFields,
   localizedText,
   agencyListingIdentity,
   listingContactFields,
 } = require("./listing_contact");
+const { isDeepStrictEqual } = require("node:util");
 const { claimOrCheckOwner, registeredOwner } = require("./property_owners");
 const { loadSplitPercents, splitsFor } = require("./payments");
 
@@ -476,6 +478,35 @@ async function isClaimablePlaceholder(current) {
 }
 
 /**
+ * TAQ-440: records on the owner's private doc which of the owner's texts the public copy changed
+ * (field names only). Server-only: firestore.rules refuse every client write of it. Written inside
+ * the transaction that writes the public copy, so the two cannot disagree, and only when the value
+ * changes, so the private-doc write it causes does not start the sync again.
+ */
+function setPublicTextFiltered(tx, privateRef, privateSnap, fields) {
+  if (!privateRef || !privateSnap || !privateSnap.exists) return;
+  const stored = privateSnap.get("public_text_filtered");
+  if (fields.length === 0) {
+    if (stored !== undefined) tx.update(privateRef, { public_text_filtered: FieldValue.delete() });
+    return;
+  }
+  if (!isDeepStrictEqual(stored, fields)) tx.update(privateRef, { public_text_filtered: fields });
+}
+
+/** True when the private doc changed only in the server-written `public_text_filtered` notice. */
+function onlyTextFilteredChanged(change) {
+  const before = change && change.before;
+  const after = change && change.after;
+  if (!before || !before.exists || !after || !after.exists) return false;
+  const rest = (snap) => {
+    const { public_text_filtered: _notice, ...others } = snap.data() || {};
+    return others;
+  };
+  return isDeepStrictEqual(rest(before), rest(after)) &&
+    !isDeepStrictEqual(before.get("public_text_filtered"), after.get("public_text_filtered"));
+}
+
+/**
  * Applies `mutate(tx, marketDocRef, current)` only when /Properties/{propertyId} is absent or
  * already belongs to ownerId. Property ids are global, so any owner can create a private doc
  * with someone else's listing id; without this check that owner could overwrite, conceal, or
@@ -483,12 +514,14 @@ async function isClaimablePlaceholder(current) {
  * replace an unpublished placeholder left by a non-owner, so it cannot block the real owner.
  * Returns false when the write was refused.
  */
-async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlaceholder = false } = {}) {
+async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlaceholder = false, privateRef = null } = {}) {
   const marketDocRef = db.collection("Properties").doc(propertyId);
   const moderationRef = db.collection(MODERATION_COLLECTION).doc(propertyId);
   return db.runTransaction(async (tx) => {
     const current = await tx.get(marketDocRef);
     const moderation = moderationFromSnap(await tx.get(moderationRef));
+    // TAQ-440: read with the others, so `mutate` can write the owner's notice in the same transaction.
+    const privateSnap = privateRef ? await tx.get(privateRef) : null;
     const registered = await registeredOwner(tx, db, propertyId);
     if (registered && registered !== ownerId) {
       logger.warn(`Refusing to sync [${propertyId}] from owner [${ownerId}]: the id is registered to [${registered}].`);
@@ -500,7 +533,7 @@ async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlace
           `Replacing the unpublished placeholder [${propertyId}] held by ` +
           `[${current.get("owner_id") || "no owner"}] with the listing of owner [${ownerId}].`
         );
-        mutate(tx, marketDocRef, { exists: false, data: () => null }, moderation);
+        mutate(tx, marketDocRef, { exists: false, data: () => null }, moderation, privateSnap);
         return true;
       }
       logger.warn(
@@ -509,7 +542,7 @@ async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlace
       );
       return false;
     }
-    mutate(tx, marketDocRef, current, moderation);
+    mutate(tx, marketDocRef, current, moderation, privateSnap);
     return true;
   });
 }
@@ -567,6 +600,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       return null;
     }
 
+    // TAQ-440: our own notice write is not an owner edit; syncing again would only rewrite the same public copy.
+    if (onlyTextFilteredChanged(event.data)) return null;
     const afterData = event.data.after.data();
     if (afterData.id_conflict === true) {
       logger.warn(`Not syncing [${propertyId}] from owner [${ownerId}]: the private doc is flagged id_conflict.`);
@@ -598,15 +633,19 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       logger.info(`Syncing published property [${propertyId}] for owner [${ownerId}] to /Properties`);
       try {
         // Full replace (no merge) so stale or previously leaked fields are purged.
-        const written = await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation) => tx.set(
-          ref,
-          sanitizeForMarketplace(afterData, ownerId, propertyId, {
-            agencyId,
-            agency,
-            current: current.exists ? current.data() : null,
-            moderation,
-          }),
-        ), { claimPlaceholder: true });
+        const privateRef = db.doc(`Users/${ownerId}/properties/${propertyId}`);
+        const written = await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
+          tx.set(
+            ref,
+            sanitizeForMarketplace(afterData, ownerId, propertyId, {
+              agencyId,
+              agency,
+              current: current.exists ? current.data() : null,
+              moderation,
+            }),
+          );
+          setPublicTextFiltered(tx, privateRef, privateSnap, filteredTextFields(afterData));
+        }, { claimPlaceholder: true, privateRef });
         if (written) logger.info(`Successfully synchronized sanitized property [${propertyId}] to public marketplace.`);
       } catch (err) {
         logger.error(`Error syncing property [${propertyId}] to /Properties`, err);
@@ -689,9 +728,11 @@ async function liftHold(db, propertyId, preHidePublished) {
   const goLive = Boolean(decision && decision.wantsPublic && !decision.refusal);
   if (decision && decision.refusal) logger.warn(`Not republishing [${propertyId}] after moderation: ${decision.refusal}.`);
 
+  const privateRef = ownerId ? db.doc(`Users/${ownerId}/properties/${propertyId}`) : null;
   await db.runTransaction(async (tx) => {
     const current = await tx.get(ref);
     const moderation = moderationFromSnap(await tx.get(db.collection(MODERATION_COLLECTION).doc(propertyId)));
+    const privateSnap = goLive && privateRef ? await tx.get(privateRef) : null;
     if (!current.exists || current.get("owner_id") !== ownerId || moderation.hidden) return;
     if (goLive) {
       tx.set(ref, sanitizeForMarketplace(privateData, ownerId, propertyId, {
@@ -700,6 +741,7 @@ async function liftHold(db, propertyId, preHidePublished) {
         current: current.data(),
         moderation: NOT_MODERATED,
       }));
+      setPublicTextFiltered(tx, privateRef, privateSnap, filteredTextFields(privateData));
     } else {
       tx.update(ref, { is_published: false, moderation_hidden: false, updated_at: FieldValue.serverTimestamp() });
     }

@@ -89,6 +89,9 @@ class FastPropertyDraft {
   String? storedCity;
   String? storedCityCode;
 
+  // TAQ-440: the owner's texts the public copy changed (from the server's notice), so the form can say so.
+  final List<String> publicTextFiltered;
+
   FastPropertyDraft({
     // Section 1: Location
     // TAQ-297: unknown until the address is resolved (0 hides the coordinates and map pin); a
@@ -144,6 +147,7 @@ class FastPropertyDraft {
     this.storedDistrict,
     this.storedCity,
     this.storedCityCode,
+    this.publicTextFiltered = const [],
   }) : photoUrls = photoUrls ?? [];
 
   Map<String, dynamic> toJson() => {
