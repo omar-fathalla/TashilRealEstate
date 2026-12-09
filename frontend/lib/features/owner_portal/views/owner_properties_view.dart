@@ -360,8 +360,15 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
     }
   }
 
+  // TAQ-475 (Retest 24 M1): the Properties list follows a country switch at once, also one made from
+  // this page (the other-country banner); the dashboard keeps this view as a const child.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: CountryController.currentCountry,
+        builder: (context, country, child) => _buildForCountry(context),
+      );
+
+  Widget _buildForCountry(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;

@@ -33,8 +33,15 @@ class OwnerOverviewView extends StatefulWidget {
 class _OwnerOverviewViewState extends State<OwnerOverviewView> {
   String _selectedStatus = 'all';
 
+  // TAQ-475 (Retest 24 M1): the overview follows a country switch at once, also one made from
+  // this page (the other-country banner); the dashboard keeps this view as a const child.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: CountryController.currentCountry,
+        builder: (context, country, child) => _buildForCountry(context),
+      );
+
+  Widget _buildForCountry(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -84,7 +91,7 @@ class _OwnerOverviewViewState extends State<OwnerOverviewView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          loc.tr('portfolioOverview'),
+                          loc.tr('navOverview'), // TAQ-475 (Retest 24 L1): not the Portfolio item's word
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurface,
