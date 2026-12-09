@@ -119,7 +119,7 @@ test("a bad purchase price gives no yield: 0, missing, negative, absurd, not a n
 test("orphans: a deleted listing loses its card, a hidden one is marked, an ended lease updates; _total follows", async () => {
   await ps.recomputeOwner("u1", opts());
   await db.doc("Users/u1/properties/p2").delete();
-  assert.deepEqual(await ps.recomputePropertyAndTotal("u1", "p2", opts()), { property: "removed", total: "written" });
+  assert.deepEqual(await ps.recomputePropertyAndTotal("u1", "p2", opts()), { property: "removed", total: "written", healed: false });
   assert.equal(await summary("u1", "p2"), undefined);
   assert.equal((await summary("u1", "_total")).properties_count, 1);
 
@@ -178,4 +178,75 @@ test("a failed recompute keeps the last values and marks the card stale; never 0
   assert.equal(await summary("u1", "p3"), undefined, "no summary yet stays pending, not a zero card");
   await ps.recomputeProperty("u1", "p1", opts());
   assert.equal((await summary("u1", "p1")).state, "ready", "the next good recompute clears stale");
+});
+
+// ---- TAQ-460 (Retest 23 O1): self-heal, orphans, currencies --------------------------------------
+async function sevenListings(uid) {
+  for (let i = 1; i <= 7; i++) {
+    await db.doc(`Users/${uid}/properties/q${i}`).set({ titles: { en: `Q${i}` }, countryCode: i === 7 ? "AE" : "EG" });
+  }
+}
+
+test("self-heal: an owner with 7 listings and no summaries is healed by one trigger; a repeat writes nothing", async () => {
+  await sevenListings("u7");
+  const c = counter();
+  const first = await ps.recomputePropertyAndTotal("u7", "q1", opts({ deps: c.deps }));
+  assert.equal(first.healed, true);
+  const written = c.writes.filter((w) => !w.startsWith("delete:")).sort();
+  assert.deepEqual(written, [...[1, 2, 3, 4, 5, 6, 7].map((i) => `Users/u7/portfolio_summary/q${i}`), "Users/u7/portfolio_summary/_total"].sort());
+  assert.ok(c.writes.every((w) => w.startsWith("Users/u7/portfolio_summary/")), "only portfolio_summary is written, no fan-out");
+  const total = await summary("u7", "_total");
+  assert.equal(total.properties_count, 7, "the total counts every listing, not only the ones that had a summary");
+  assert.ok((await summary("u7", ps.HEAL_ID)).at, "the heal claim holds only a time");
+  assert.deepEqual(Object.keys(await summary("u7", ps.HEAL_ID)), ["at"]);
+  c.writes.length = 0;
+  const again = await ps.recomputePropertyAndTotal("u7", "q1", opts({ deps: c.deps }));
+  assert.equal(again.healed, false, "in step: no second heal");
+  assert.deepEqual(c.writes, [], "idempotent: the repeat writes nothing, so there is no loop");
+});
+
+test("self-heal is rate-limited per owner and removes an orphan summary once the window has passed", async () => {
+  await sevenListings("u7");
+  await ps.recomputePropertyAndTotal("u7", "q1", opts());
+  await db.doc("Users/u7/portfolio_summary/ghost").set({ property_id: "ghost", state: "ready", currency: "EGP", by_currency: {} });
+  const c = counter();
+  const within = await ps.recomputePropertyAndTotal("u7", "q1", opts({ deps: c.deps, nowMs: NOW + 60 * 1000 }));
+  assert.equal(within.healed, false, "a second heal within the window is skipped");
+  assert.ok(await summary("u7", "ghost"), "the orphan waits for the next window (or the daily job)");
+  const later = await ps.recomputePropertyAndTotal("u7", "q1", opts({ deps: c.deps, nowMs: NOW + ps.HEAL_WINDOW_MS + 1000 }));
+  assert.equal(later.healed, true);
+  assert.equal(await summary("u7", "ghost"), undefined, "the orphan summary is deleted");
+  assert.ok(c.writes.includes("delete:Users/u7/portfolio_summary/ghost"));
+  assert.equal((await summary("u7", "_total")).properties_count, 7, "the count matches the listings again");
+});
+
+test("deleted and demo listings get no summary and are not counted; bookkeeping docs are never a listing", async () => {
+  await sevenListings("u7");
+  await db.doc("Users/u7/properties/q6").update({ isDeleted: true });
+  await db.doc("Users/u7/properties/prop-eg-101").set({ titles: { en: "demo" }, countryCode: "EG" });
+  await db.doc("Users/u7/portfolio_summary/q6").set({ property_id: "q6", state: "ready", currency: "EGP", by_currency: {} });
+  await ps.recomputePropertyAndTotal("u7", "q1", opts());
+  assert.equal(await summary("u7", "q6"), undefined, "a deleted listing's summary is removed");
+  assert.equal(await summary("u7", "prop-eg-101"), undefined);
+  const total = await summary("u7", "_total");
+  assert.equal(total.properties_count, 6, "_total and _heal are not counted as listings");
+  assert.equal(await ps.summariesOutOfStep(db, "u7"), false);
+});
+
+test("currency comes from the listing country, and _total keeps currencies separate", async () => {
+  await db.doc("Users/u8/properties/eg").set({ countryCode: "EG", currencyCode: "AED", purchasePrice: 1000000 });
+  await db.doc("Users/u8/properties/ae").set({ countryCode: "AE", currencyCode: "EGP", purchasePrice: 100000 });
+  await db.doc("Leases/LE").set({ owner_id: "u8", property_id: "eg", status: "active", startDate: "2026-01-01", endDate: "2027-01-01" });
+  await db.doc("Leases/LA").set({ owner_id: "u8", property_id: "ae", status: "active", startDate: "2026-01-01", endDate: "2027-01-01" });
+  await db.doc("Transactions/te").set({ leaseId: "LE", owner_id: "u8", status: "paid", rentAmount: 5000, currencyCode: "EGP", period: "2026-10", paidAt: "2026-10-02T10:00:00Z" });
+  await db.doc("Transactions/ta").set({ leaseId: "LA", owner_id: "u8", status: "paid", rentAmount: 3000, currencyCode: "AED", period: "2026-10", paidAt: "2026-10-02T10:00:00Z" });
+  await ps.recomputeOwner("u8", opts());
+  assert.equal((await summary("u8", "eg")).currency, "EGP", "a client currency field is ignored");
+  assert.equal((await summary("u8", "ae")).currency, "AED");
+  assert.equal((await summary("u8", "ae")).gross_yield_pct, 3);
+  const total = await summary("u8", "_total");
+  assert.deepEqual(total.by_currency.EGP, { rent_paid_12m: 5000, months_paid_12m: 1, properties: 1 });
+  assert.deepEqual(total.by_currency.AED, { rent_paid_12m: 3000, months_paid_12m: 1, properties: 1 });
+  assert.equal(ps.listingCurrency({ countryCode: "ae" }), "AED");
+  assert.equal(ps.listingCurrency({}), "EGP");
 });

@@ -17,6 +17,7 @@ import 'package:tashil_real_estate/features/owner_portal/models/managed_property
 import 'package:tashil_real_estate/features/owner_portal/utils/owner_country_filter.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/property_value_dialog.dart';
+import 'package:tashil_real_estate/features/owner_portal/widgets/other_country_listings_banner.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/monthly_payment_schedule_dialog.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/publish_listing_dialog.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/marketplace_visitor_preview_dialog.dart';
@@ -398,6 +399,8 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
                     isMobile: isMobile,
                   ),
                   const SizedBox(height: 18),
+                  // TAQ-460 (Retest 23 F1): the owner's listings in the other country, from the server.
+                  OtherCountryListingsBanner(refresh: PropertyLifecycleService().propertiesNotifier),
 
                   // Agency invites and mandates, and agency registration (TAQ-149).
                   const OwnerMandatesPanel(),

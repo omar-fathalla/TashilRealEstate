@@ -103,7 +103,9 @@ class FirestoreService {
         debugPrint('⚠️ Skip Firestore write: user is unauthenticated');
         return false;
       }
-      final propData = property.toMap();
+      // TAQ-460: the purchase price is written only by the portfolio price dialog (a price-only update
+      // the rules require), never by the listing form, so a full save leaves it as it is.
+      final propData = property.toMap()..remove('purchasePrice');
       propData['owner_id'] = ownerId;
       propData['updated_at'] = FieldValue.serverTimestamp();
       // Lease functions accept an agency lease only when the property doc names the agency too.

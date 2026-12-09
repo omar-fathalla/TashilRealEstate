@@ -134,6 +134,12 @@ void main() {
     final dash = File('lib/features/owner_portal/owner_dashboard.dart').readAsStringSync();
     expect(dash, contains('const OwnerPortfolioView()'));
     expect(dash, isNot(contains('InvestorDashboardView')));
+    // TAQ-460 (O2): the sample investor dashboard is removed; its old route redirects to the portfolio.
+    expect(Directory('lib/features/investor_dashboard/views').existsSync(), isFalse);
+    expect(File('lib/features/investor_dashboard/investor_dashboard_screen.dart').existsSync(), isFalse);
+    final router = File('lib/core/routing/app_router.dart').readAsStringSync();
+    expect(router, contains("GoRoute(path: '/investor-dashboard', redirect:"));
+    expect(router, isNot(contains('InvestorDashboardScreen')));
     final view = File('lib/features/owner_portal/views/owner_portfolio_view.dart').readAsStringSync();
     expect(view, isNot(contains('InvestorAnalyticsService')));
     expect(view, isNot(contains('PortfolioAssetItem')));

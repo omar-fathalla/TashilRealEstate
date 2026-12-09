@@ -79,9 +79,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   // Section 2 Controllers
   late TextEditingController _rentCtrl;
   late TextEditingController _depositCtrl;
-  // TAQ-452: private purchase price (portfolio yield). A blank field clears a stored price to 0.
-  late TextEditingController _purchaseCtrl;
-  bool _hadPurchasePrice = false;
+  // TAQ-460: the private purchase price is set only from the portfolio card (a price-only write the
+  // rules check); the listing form carries the stored value through untouched.
 
   // Section 3 Controllers
   late TextEditingController _areaCtrl;
@@ -182,10 +181,6 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
     _rentCtrl = TextEditingController(
       text: _draft.monthlyRent > 0 ? _draft.monthlyRent.toInt().toString() : '',
-    );
-    _hadPurchasePrice = (_draft.purchasePrice ?? 0) > 0;
-    _purchaseCtrl = TextEditingController(
-      text: (_draft.purchasePrice ?? 0) > 0 ? _draft.purchasePrice!.toInt().toString() : '',
     );
     _depositCtrl = TextEditingController(
       text: (_draft.securityDeposit != null && _draft.securityDeposit! > 0)
@@ -322,7 +317,6 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     _unitNumberCtrl.dispose();
     _rentCtrl.dispose();
     _depositCtrl.dispose();
-    _purchaseCtrl.dispose();
     _areaCtrl.dispose();
     _bedroomsCtrl.dispose();
     _bathroomsCtrl.dispose();
@@ -377,7 +371,6 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       _unitNumberCtrl.clear();
       _rentCtrl.clear();
       _depositCtrl.clear();
-      _purchaseCtrl.clear();
       _areaCtrl.clear();
       _bedroomsCtrl.clear();
       _bathroomsCtrl.clear();
@@ -584,7 +577,6 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     _draft.unitNumber = _unitNumberCtrl.text.trim();
     _draft.monthlyRent = ListingNumbers.amount(_rentCtrl.text.trim()) ?? _draft.monthlyRent;
     _draft.securityDeposit = ListingNumbers.amount(_depositCtrl.text.trim());
-    _draft.purchasePrice = ListingNumbers.amount(_purchaseCtrl.text.trim()) ?? (_hadPurchasePrice ? 0 : null);
     _draft.areaSqm = ListingNumbers.count(_areaCtrl.text.trim()) ?? _draft.areaSqm;
     _draft.bedrooms = ListingNumbers.count(_bedroomsCtrl.text.trim()) ?? _draft.bedrooms;
     _draft.bathrooms = ListingNumbers.count(_bathroomsCtrl.text.trim()) ?? _draft.bathrooms;
@@ -1655,28 +1647,6 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           ),
           const SizedBox(height: 14),
 
-          // TAQ-452: optional, private purchase price for the owner's portfolio yield.
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildFieldBadge(isMandatory: false, label: loc.tr('purchasePrice'), loc: loc, theme: theme),
-              const SizedBox(height: 6),
-              RepaintBoundary(child: TextFormField(
-                key: const Key('purchasePriceField'),
-                onTapOutside: unfocusOnTapOutside,
-                controller: _purchaseCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: const [LatinDigitsFormatter()],
-                decoration: InputDecoration(
-                  hintText: loc.tr('ownerPurchasePriceHint'),
-                  prefixIcon: const Icon(Icons.account_balance_outlined, size: 18),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-              )),
-            ],
-          ),
-          const SizedBox(height: 14),
 
           // M3 Switches for Financial Options
           LayoutBuilder(

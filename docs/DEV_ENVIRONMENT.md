@@ -328,7 +328,8 @@ How the roles map to the backend (`backend/authz.js`, `firestore.rules`, TAQ-91)
   contract documents.
 - **Where each lands**: `Admin` -> `/admin`, `SuperAdmin` -> `/super-admin` (it may also open
   `/admin`), `Investor` -> `/` (the marketplace). `/super-admin` stays SuperAdmin-only.
-  `/investor-dashboard` stays public, as before.
+  `/investor-dashboard` no longer has a page (TAQ-460): it redirects to the owner's portfolio
+  (`/owner?tab=portfolio`), where the Owner portal's role gate applies.
 
 ## Creating the test users
 

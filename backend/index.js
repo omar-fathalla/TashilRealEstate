@@ -506,6 +506,24 @@ function onlyTextFilteredChanged(change) {
     !isDeepStrictEqual(before.get("public_text_filtered"), after.get("public_text_filtered"));
 }
 
+/** Owner-private fields the public listing never carries (sanitizeForMarketplace drops them). */
+const PRIVATE_ONLY_FIELDS = ["purchasePrice"];
+
+/**
+ * TAQ-460: true when an owner edit changed only private fields (the purchase price) and `updatedAt`.
+ * The public copy would not change, so the sync, the public text filter and moderation are skipped;
+ * only the portfolio summary recomputes (portfolioOnOwnerProperty).
+ */
+function onlyPrivateFieldsChanged(change) {
+  const before = change && change.before;
+  const after = change && change.after;
+  if (!before || !before.exists || !after || !after.exists) return false;
+  const ignore = new Set([...PRIVATE_ONLY_FIELDS, "updatedAt"]);
+  const rest = (snap) => Object.fromEntries(Object.entries(snap.data() || {}).filter(([k]) => !ignore.has(k)));
+  if (!isDeepStrictEqual(rest(before), rest(after))) return false;
+  return PRIVATE_ONLY_FIELDS.some((k) => !isDeepStrictEqual(before.get(k), after.get(k)));
+}
+
 /**
  * Applies `mutate(tx, marketDocRef, current)` only when /Properties/{propertyId} is absent or
  * already belongs to ownerId. Property ids are global, so any owner can create a private doc
@@ -602,6 +620,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
 
     // TAQ-440: our own notice write is not an owner edit; syncing again would only rewrite the same public copy.
     if (onlyTextFilteredChanged(event.data)) return null;
+    // TAQ-460: a purchase-price edit is private; the public copy, its text filter and moderation stay as they are.
+    if (onlyPrivateFieldsChanged(event.data)) return null;
     const afterData = event.data.after.data();
     if (afterData.id_conflict === true) {
       logger.warn(`Not syncing [${propertyId}] from owner [${ownerId}]: the private doc is flagged id_conflict.`);

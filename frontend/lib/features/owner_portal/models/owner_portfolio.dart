@@ -113,7 +113,8 @@ class OwnerPortfolio {
     for (final d in docs) {
       if (d.key == totalId) {
         total = PortfolioTotal.fromMap(d.value);
-      } else {
+      } else if (!d.key.startsWith('_')) {
+        // TAQ-460: other "_" docs (e.g. `_heal`, the server's self-heal claim) are bookkeeping, not a listing.
         props[d.key] = PortfolioPropertySummary.fromMap(d.key, d.value);
       }
     }
