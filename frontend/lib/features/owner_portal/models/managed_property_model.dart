@@ -204,6 +204,11 @@ class ManagedPropertyModel {
   final double? securityDeposit;
   final bool? isNegotiable;
 
+  /// TAQ-440: which of the owner's texts the public copy changed because they looked like a phone
+  /// number, as written by the server (`titles`, `descriptions`, `locations`, `buildingName`).
+  /// Read-only here: [toMap] never writes it and the rules refuse every client write of it.
+  final List<String> publicTextFiltered;
+
   const ManagedPropertyModel({
     required this.id,
     required this.countryCode,
@@ -236,6 +241,7 @@ class ManagedPropertyModel {
     this.buildingAge,
     this.securityDeposit,
     this.isNegotiable,
+    this.publicTextFiltered = const [],
   });
 
   String getTitle(String lang) => titles[lang] ?? titles['ar'] ?? '';
@@ -289,6 +295,7 @@ class ManagedPropertyModel {
     String? buildingAge,
     double? securityDeposit,
     bool? isNegotiable,
+    List<String>? publicTextFiltered,
   }) {
     return ManagedPropertyModel(
       id: id ?? this.id,
@@ -322,7 +329,16 @@ class ManagedPropertyModel {
       buildingAge: buildingAge ?? this.buildingAge,
       securityDeposit: securityDeposit ?? this.securityDeposit,
       isNegotiable: isNegotiable ?? this.isNegotiable,
+      publicTextFiltered: publicTextFiltered ?? this.publicTextFiltered,
     );
+  }
+
+  static const List<String> _publicTextFields = ['titles', 'descriptions', 'locations', 'buildingName'];
+
+  /// TAQ-440: the known field names of the server's notice, in the server's order; anything else is ignored.
+  static List<String> parsePublicTextFiltered(dynamic raw) {
+    if (raw is! List) return const [];
+    return [for (final f in _publicTextFields) if (raw.contains(f)) f];
   }
 
   /// A stored property value, or null when it is missing, not a number or not above zero.
@@ -404,6 +420,7 @@ class ManagedPropertyModel {
       descriptionEn: getDescription('en'),
       descriptionHi: getDescription('hi'),
       photoUrls: images,
+      publicTextFiltered: publicTextFiltered,
       storedLocations: Map<String, String>.from(locations),
       storedDistrict: district,
       storedCity: city,
@@ -578,6 +595,7 @@ class ManagedPropertyModel {
       buildingAge: map['buildingAge'] is String ? map['buildingAge'] as String : null,
       securityDeposit: map['securityDeposit'] is num ? (map['securityDeposit'] as num).toDouble() : null,
       isNegotiable: map['isNegotiable'] is bool ? map['isNegotiable'] as bool : null,
+      publicTextFiltered: parsePublicTextFiltered(map['public_text_filtered']),
       amenitiesMap: {
         if (map['amenitiesMap'] is Map)
           for (final e in (map['amenitiesMap'] as Map).entries)

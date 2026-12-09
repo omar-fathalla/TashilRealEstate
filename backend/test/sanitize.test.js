@@ -246,3 +246,19 @@ test("TAQ-269: a listing is furnished only when the owner says so", () => {
   assert.equal(sanitizeForMarketplace({ pricePerMonth: 1, isFurnished: true }, "o", "p").isFurnished, true);
   assert.equal(sanitizeForMarketplace({ pricePerMonth: 1, isFurnished: "yes" }, "o", "p").isFurnished, false);
 });
+
+// --- TAQ-440: which owner texts the public copy changes ---
+
+test("TAQ-440: filteredTextFields names the changed fields only, in a fixed order, never the text", () => {
+  const { filteredTextFields } = require("../listing_contact");
+  assert.deepEqual(filteredTextFields({ titles: { ar: "ABCD0123456789" } }), ["titles"]);
+  assert.deepEqual(filteredTextFields({ titles: { ar: "Villa 12345678" } }), [], "8 digits are not a phone number");
+  assert.deepEqual(filteredTextFields({ title: "ABCD0123456789" }), ["titles"], "the flat title is read like localizedText does");
+  assert.deepEqual(
+    filteredTextFields({ buildingName: "T 0123456789", locations: { hi: "x 0123456789" }, descriptions: { en: "call 01012345678" }, titles: { ar: "ok" } }),
+    ["descriptions", "locations", "buildingName"],
+  );
+  assert.deepEqual(filteredTextFields({ descriptions: { ar: "x".repeat(5000) } }), [], "a cut for length is not a hidden contact");
+  assert.deepEqual(filteredTextFields({ titles: { ar: 5, en: null } }), []);
+  assert.deepEqual(filteredTextFields(null), []);
+});

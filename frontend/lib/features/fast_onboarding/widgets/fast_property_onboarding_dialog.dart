@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/features/owner_portal/widgets/public_text_filtered_notice.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/widgets/photo_upload_error_banner.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_notice.dart';
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
@@ -1233,15 +1234,29 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                         ),
                         const SizedBox(height: 14),
 
+                        // TAQ-440: the server's notice that the public copy hid what looked like a phone number.
+                        if (_draft.publicTextFiltered.isNotEmpty) ...[
+                          PublicTextFilteredBanner(fields: _draft.publicTextFiltered),
+                          const SizedBox(height: 10),
+                        ],
                         TextFormField(
                           controller: _titleArCtrl,
                           decoration: InputDecoration(
                             labelText: '${loc.tr('propertyTitleField')} (إجباري 🔴)',
+                            helperText: PublicTextFiltered.hintFor(loc, _draft.publicTextFiltered, 'titles'),
+                            helperMaxLines: 3,
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           ),
                           validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                          onChanged: (v) => _draft.titleAr = v,
+                          // TAQ-441: like the description (TAQ-269), once the owner types a title that title is what
+                          // every language shows; a voice-fill title in English or Hindi no longer replaces it.
+                          onChanged: (v) {
+                            _draft.titleAr = v;
+                            _draft.titleEn = '';
+                            _draft.titleHi = '';
+                            _titleEnCtrl.clear();
+                          },
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -1263,8 +1278,11 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                           maxLines: 3,
                           decoration: InputDecoration(
                             hintText: loc.tr('detailedDescriptionHint'),
-                            helperText: loc.tr('publicDescriptionContactNotice'),
-                            helperMaxLines: 3,
+                            helperText: [
+                              PublicTextFiltered.hintFor(loc, _draft.publicTextFiltered, 'descriptions'),
+                              loc.tr('publicDescriptionContactNotice'),
+                            ].whereType<String>().join('\n'),
+                            helperMaxLines: 6,
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             contentPadding: const EdgeInsets.all(12),
                           ),

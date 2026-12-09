@@ -36,6 +36,7 @@ test.beforeEach(async () => {
     "PropertyOwners/taken": { owner_id: "ownerA", property_id: "taken" },
     "PropertyOwners/gone": { owner_id: "ownerA", property_id: "gone" },
     "Users/ownerB/properties/flagged": { title: "B's copy", id_conflict: true },
+    "Users/ownerA/properties/noticed": { title: "A's flat", public_text_filtered: ["titles"] },
   });
   const mk = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
   ctx.ownerA = mk("ownerA", { role: "Owner" });
@@ -100,4 +101,27 @@ test("TAQ-137: an anonymous session keeps editing and deleting a doc it already 
   await assertSucceeds(updateDoc(doc(anon, "Users/anonY/properties/old"), { title: "edited" }));
   await assertSucceeds(getDoc(doc(anon, "Users/anonY/properties/old")));
   await assertSucceeds(deleteDoc(doc(anon, "Users/anonY/properties/old")));
+});
+
+test("TAQ-440: public_text_filtered is server-only: no client creates, changes or clears it, SuperAdmin included", async () => {
+  await assertFails(setDoc(P(ctx.ownerA, "ownerA", "new-n1"), { title: "x", public_text_filtered: ["titles"] }));
+  await assertFails(setDoc(P(ctx.ownerA, "ownerA", "new-n2"), { title: "x", public_text_filtered: [] }));
+  await assertFails(setDoc(P(ctx.sa, "ownerA", "new-n3"), { title: "x", public_text_filtered: ["titles"] }));
+  await assertFails(updateDoc(P(ctx.ownerA, "ownerA", "taken"), { public_text_filtered: ["titles"] }));
+  await assertFails(updateDoc(P(ctx.ownerA, "ownerA", "noticed"), { public_text_filtered: [] }));
+  await assertFails(updateDoc(P(ctx.ownerA, "ownerA", "noticed"), { public_text_filtered: ["titles", "descriptions"] }));
+  await assertFails(updateDoc(P(ctx.ownerA, "ownerA", "noticed"), { public_text_filtered: deleteField() }));
+  await assertFails(updateDoc(P(ctx.sa, "ownerA", "noticed"), { public_text_filtered: deleteField() }));
+  await assertFails(setDoc(P(ctx.ownerA, "ownerA", "noticed"), { title: "a full replace would drop the notice" }));
+  await assertFails(setDoc(P(ctx.ownerA, "ownerA", "noticed"), { title: "x", public_text_filtered: ["descriptions"] }, { merge: true }));
+});
+
+test("TAQ-440: the owner still saves their listing, and can read the notice, around a server-written one", async () => {
+  await assertSucceeds(setDoc(P(ctx.ownerA, "ownerA", "noticed"), { title: "owner edit" }, { merge: true }));
+  await assertSucceeds(updateDoc(P(ctx.ownerA, "ownerA", "noticed"), { title: "owner edit 2", pricePerMonth: 9000 }));
+  await assertSucceeds(setDoc(P(ctx.ownerA, "ownerA", "new-n4"), { title: "a normal new listing" }));
+  const snap = await assertSucceeds(getDoc(P(ctx.ownerA, "ownerA", "noticed")));
+  if (JSON.stringify(snap.get("public_text_filtered")) !== JSON.stringify(["titles"])) throw new Error("the notice was changed by an owner edit");
+  await assertFails(getDoc(P(ctx.ownerB, "ownerA", "noticed")));
+  await assertSucceeds(deleteDoc(P(ctx.ownerA, "ownerA", "noticed")));
 });
