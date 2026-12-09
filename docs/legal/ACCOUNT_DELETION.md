@@ -58,7 +58,16 @@ no Auth user, so no rule ever grants it access. The same uid always gets the sam
 
 ## Known limits (follow-ups)
 
-- No automated job yet deletes the anonymised records after 7 years (TAQ-347 follow-up ticket).
+- **Retention purge (TAQ-355).** The daily `purgeExpiredLeaseRecords` (03:45 Cairo) deletes a lease, and its
+  `Invoices` and `Transactions` (`leaseId`) and `Maintenance` and `RentRowStates` (`lease_id`), once the lease
+  `end_date` is more than 7 years ago. It also covers records of people who never deleted their account. Leases
+  still `draft`, `pending_tenant_approval` or `active` are never touched. It is a dry run (count, log and one
+  `retention_purge_dry_run` audit entry, nothing deleted) unless the function env var `RETENTION_PURGE_MODE=execute`
+  is set for that project. A real run writes a `retention_purge` entry with counts only. Each run handles at most
+  200 leases, oldest first. Execute mode is off on every project until Mohamed turns it on.
+- **AgencyAdmin accounts** stay support-only (decision under t123u, 9 Dec 2026): the agency is closed with support
+  (its agents and listings moved or removed), the role is then changed, and the person can delete the account in
+  the app. No self-service path for AgencyAdmin is added.
 - Free text typed into leases, maintenance requests or applications is kept as written in the retained records.
 - An `AgencyAdmin` cannot delete the account in the app; support closes the agency first.
 - A phone-only user must sign in again with the SMS code (within 5 minutes) before deleting.
