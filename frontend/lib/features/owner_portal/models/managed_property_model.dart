@@ -203,6 +203,9 @@ class ManagedPropertyModel {
   final String? buildingAge;
   final double? securityDeposit;
   final bool? isNegotiable;
+  /// TAQ-452: what the owner paid for the property, private (never synced to the public copy); the
+  /// server uses it for the portfolio's gross yield. Null = not entered; 0 = cleared by the owner.
+  final double? purchasePrice;
 
   /// TAQ-440: which of the owner's texts the public copy changed because they looked like a phone
   /// number, as written by the server (`titles`, `descriptions`, `locations`, `buildingName`).
@@ -241,6 +244,7 @@ class ManagedPropertyModel {
     this.buildingAge,
     this.securityDeposit,
     this.isNegotiable,
+    this.purchasePrice,
     this.publicTextFiltered = const [],
   });
 
@@ -295,6 +299,7 @@ class ManagedPropertyModel {
     String? buildingAge,
     double? securityDeposit,
     bool? isNegotiable,
+    double? purchasePrice,
     List<String>? publicTextFiltered,
   }) {
     return ManagedPropertyModel(
@@ -329,6 +334,7 @@ class ManagedPropertyModel {
       buildingAge: buildingAge ?? this.buildingAge,
       securityDeposit: securityDeposit ?? this.securityDeposit,
       isNegotiable: isNegotiable ?? this.isNegotiable,
+      purchasePrice: purchasePrice ?? this.purchasePrice,
       publicTextFiltered: publicTextFiltered ?? this.publicTextFiltered,
     );
   }
@@ -406,6 +412,7 @@ class ManagedPropertyModel {
       monthlyRent: pricePerMonth,
       // TAQ-284: the stored specs, blank when the owner left them blank (no invented deposit).
       securityDeposit: securityDeposit,
+      purchasePrice: purchasePrice,
       floor: floor,
       buildingAge: BuildingAge.values.where((a) => a.name == buildingAge).firstOrNull,
       isNegotiable: isNegotiable ?? false,
@@ -472,6 +479,7 @@ class ManagedPropertyModel {
       'buildingAge': buildingAge,
       'securityDeposit': securityDeposit,
       'isNegotiable': isNegotiable,
+      if (purchasePrice != null) 'purchasePrice': purchasePrice,
       'updatedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -595,6 +603,7 @@ class ManagedPropertyModel {
       buildingAge: map['buildingAge'] is String ? map['buildingAge'] as String : null,
       securityDeposit: map['securityDeposit'] is num ? (map['securityDeposit'] as num).toDouble() : null,
       isNegotiable: map['isNegotiable'] is bool ? map['isNegotiable'] as bool : null,
+      purchasePrice: map['purchasePrice'] is num ? (map['purchasePrice'] as num).toDouble() : null,
       publicTextFiltered: parsePublicTextFiltered(map['public_text_filtered']),
       amenitiesMap: {
         if (map['amenitiesMap'] is Map)

@@ -1059,3 +1059,10 @@ exports.auditSettingsChange = require("./audit_log").auditSettingsChange;
 
 // TAQ-355: daily purge of lease records 7 years after the lease ends. Dry run unless RETENTION_PURGE_MODE=execute.
 exports.purgeExpiredLeaseRecords = require("./retention_purge").purgeExpiredLeaseRecordsDaily;
+
+// TAQ-450: the owner's portfolio summary (Users/{uid}/portfolio_summary), written by the server only.
+exports.portfolioOnTransaction = require("./portfolio_summary").portfolioOnTransaction;
+exports.portfolioOnLease = require("./portfolio_summary").portfolioOnLease;
+exports.portfolioOnOwnerProperty = require("./portfolio_summary").portfolioOnOwnerProperty;
+exports.portfolioOnPublicProperty = require("./portfolio_summary").portfolioOnPublicProperty;
+exports.portfolioDaily = require("./portfolio_summary").portfolioDaily;
