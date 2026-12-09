@@ -1081,9 +1081,11 @@ test("TAQ-342: the valuation log line has sizes and enums only", async () => {
 test("TAQ-409: the server stops asking Gemini a few seconds before the app's deadline", () => {
   const f = gw.upstreamTimeoutFor;
   assert.equal(f(undefined), gw.UPSTREAM_TIMEOUT_MS, "no deadline: the default");
-  assert.equal(f(30000), 26000, "legal advisor: app waits 30 s, server stops at 26 s");
-  assert.equal(f(15000), 11000, "voice fill: app waits 15 s, server stops at 11 s");
-  assert.equal(f(5000), 1000);
+  // TAQ-427: margin 8 s (at most 30 % of the deadline for a short one)
+  assert.equal(f(40000), 32000, "legal advisor: app waits 40 s, server stops at 32 s");
+  assert.equal(f(30000), 22000, "a 30 s deadline: server stops at 22 s");
+  assert.equal(f(15000), 10500, "voice fill: app waits 15 s, server stops at 10.5 s");
+  assert.equal(f(5000), 3500);
   assert.equal(f(60000), gw.UPSTREAM_TIMEOUT_MS, "never longer than the default");
   for (const bad of [4999, 0, -1, 120001, NaN, Infinity, "30000", null, {}, [30000]]) {
     assert.equal(f(bad), gw.UPSTREAM_TIMEOUT_MS, `ignored: ${JSON.stringify(bad)}`);
@@ -1092,7 +1094,7 @@ test("TAQ-409: the server stops asking Gemini a few seconds before the app's dea
 
 test("TAQ-409: a legal audit that outlasts the app's deadline is refunded, not charged", async () => {
   const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-409");
-  // Gemini does not answer until aborted. deadlineMs 5000 makes the server stop after 1 s.
+  // Gemini does not answer until aborted. deadlineMs 5000 makes the server stop after 3.5 s (TAQ-427: 30 % margin for a short deadline).
   reply = (url, init) =>
     new Promise((resolve, reject) => {
       init.signal.addEventListener("abort", () => {
@@ -1103,7 +1105,7 @@ test("TAQ-409: a legal audit that outlasts the app's deadline is refunded, not c
     });
   const started = Date.now();
   await expectCode(call({ feature: "legal_advisor", uid: "owner-409", deadlineMs: 5000 }), "deadline-exceeded");
-  assert.ok(Date.now() - started < 4000, "the server gave up at its own deadline, not at 45 s");
+  assert.ok(Date.now() - started < 8000, "the server gave up at its own deadline, not at 45 s");
   let doc = (await userRef.get()).data();
   assert.equal(doc.dayCount, 0, "no AI use is charged for an answer the app never gets");
   assert.deepEqual(doc.dayHolds, {}, "no hold is left open");
