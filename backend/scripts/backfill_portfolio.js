@@ -26,9 +26,8 @@ const { getFirestore } = require("firebase-admin/firestore");
 const { readOnly } = require("./read_only");
 const { prodProjectsFromConfig } = require("./prod_projects");
 
+/** The only non-production, non-demo target. Anything else (another product's project) is refused. */
 const DEV_PROJECTS = ["tashil-aqar-dev"];
-/** Never a target, whatever the flags (an unrelated project). */
-const NEVER = ["tashil-dev"];
 
 function parseArgs(argv) {
   const args = { project: "", write: false, prod: false };
@@ -45,7 +44,6 @@ function parseArgs(argv) {
 }
 
 function resolveTarget(project, { prod = false, confirm = "", prodProjects = prodProjectsFromConfig() } = {}) {
-  if (NEVER.includes(project)) throw new Error(`Refusing to run against "${project}".`);
   if (prodProjects.includes(project)) {
     if (!prod) throw new Error(`Refusing to run against "${project}": it is the production project. It needs the product owner's approval at release time, --prod and BACKFILL_PROD_OK=${project}.`);
     if (confirm !== project) throw new Error(`Refusing to run against "${project}": set BACKFILL_PROD_OK=${project} to confirm the production backfill.`);

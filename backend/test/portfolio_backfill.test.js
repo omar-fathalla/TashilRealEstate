@@ -59,11 +59,11 @@ test("real run writes only portfolio_summary, the owners end in step, and a seco
   assert.deepEqual([again.create, again.update, again.delete, again.totals], [0, 0, 0, 0], "re-runnable: nothing left to write");
 });
 
-test("the target guard: dev and demo- run, tashil-dev never, production only with --prod and the confirmation", () => {
+test("the target guard: dev and demo- run, any other project never, production only with --prod and the confirmation", () => {
   assert.equal(resolveTarget("tashil-aqar-dev", { prodProjects: ["p-prod"] }), "tashil-aqar-dev");
   assert.equal(resolveTarget("demo-x", { prodProjects: ["p-prod"] }), "demo-x");
-  assert.throws(() => resolveTarget("tashil-dev", { prodProjects: ["p-prod"] }), /Refusing/);
-  assert.throws(() => resolveTarget("tashil-dev", { prod: true, confirm: "tashil-dev", prodProjects: ["tashil-dev"] }), /Refusing/);
+  assert.throws(() => resolveTarget("other-product-dev", { prodProjects: ["p-prod"] }), /Refusing/);
+  assert.throws(() => resolveTarget("other-product-dev", { prod: true, confirm: "other-product-dev", prodProjects: ["p-prod"] }), /Refusing/);
   assert.throws(() => resolveTarget("p-prod", { prodProjects: ["p-prod"] }), /production project/);
   assert.throws(() => resolveTarget("p-prod", { prod: true, prodProjects: ["p-prod"] }), /BACKFILL_PROD_OK/);
   assert.equal(resolveTarget("p-prod", { prod: true, confirm: "p-prod", prodProjects: ["p-prod"] }), "p-prod");
