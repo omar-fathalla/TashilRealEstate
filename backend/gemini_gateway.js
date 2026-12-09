@@ -130,14 +130,19 @@ const UPSTREAM_TIMEOUT_MS = 45000;
 // as a settled 200 the app will not see. A missing or out-of-range value keeps the default.
 const MIN_CLIENT_DEADLINE_MS = 5000;
 const MAX_CLIENT_DEADLINE_MS = 120000;
-const DEADLINE_MARGIN_MS = 4000;
+// TAQ-427: 8 s (it was 4 s). The app's clock also covers the token fetches, the network and a cold start,
+// which took 4-6 s in Retest 18, so 4 s was not enough. A short deadline (voice fill, 15 s) keeps a smaller
+// margin (30 %), so its server limit does not drop below the answers it needs (1.6-4.7 s).
+const DEADLINE_MARGIN_MS = 8000;
+const DEADLINE_MARGIN_RATIO = 0.3;
 
 function upstreamTimeoutFor(deadlineMs) {
   const n = Number(deadlineMs);
   if (typeof deadlineMs !== "number" || !Number.isFinite(n) || n < MIN_CLIENT_DEADLINE_MS || n > MAX_CLIENT_DEADLINE_MS) {
     return UPSTREAM_TIMEOUT_MS;
   }
-  return Math.min(UPSTREAM_TIMEOUT_MS, n - DEADLINE_MARGIN_MS);
+  const margin = Math.min(DEADLINE_MARGIN_MS, Math.floor(n * DEADLINE_MARGIN_RATIO));
+  return Math.min(UPSTREAM_TIMEOUT_MS, n - margin);
 }
 
 // Swapped in tests so no request leaves the machine and the clock can be moved.
