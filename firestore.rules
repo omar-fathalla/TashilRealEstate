@@ -152,6 +152,21 @@ service cloud.firestore {
         || (image != '' && !(image in known));
     }
 
+    // TAQ-452 / TAQ-460: the owner's private purchase price (portfolio yield only; never public).
+    // Absent, or a number > 0 and at most 1e11 (the server's sane cap).
+    function purchasePriceOk(data) {
+      return !('purchasePrice' in data)
+        || (data.purchasePrice is number && data.purchasePrice > 0 && data.purchasePrice <= 100000000000);
+    }
+
+    // A change of the purchase price is a price-only write (the portfolio price dialog): it touches
+    // purchasePrice and updatedAt and nothing else, so it cannot change a listing's status, moderation
+    // or public text along the way. Clearing the price deletes the field.
+    function purchasePriceUpdateOk() {
+      return !changedKeys().hasAny(['purchasePrice'])
+        || (changedKeys().hasOnly(['purchasePrice', 'updatedAt']) && purchasePriceOk(request.resource.data));
+    }
+
     match /Users/{userId} {
       // Profiles hold national ID and bank details, so they are private to their owner.
       allow read: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId);
@@ -177,11 +192,13 @@ service cloud.firestore {
         allow create: if propertyIdFreeFor(propertyId, userId)
           && !('id_conflict' in request.resource.data)
           && !('public_text_filtered' in request.resource.data)
+          && purchasePriceOk(request.resource.data)
           && (isSuperAdmin()
             || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor')
               && !isAnonymousSession()
               && (!privateImagesAdded() || !listingModerationHidden(propertyId))));
         allow update: if !changedKeys().hasAny(['id_conflict', 'id_conflict_at', 'public_text_filtered'])
+          && purchasePriceUpdateOk()
           && (isSuperAdmin()
             || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor')
               && (!privateImagesAdded() || !listingModerationHidden(propertyId))));

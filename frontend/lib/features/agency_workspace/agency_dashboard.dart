@@ -32,7 +32,7 @@ import 'package:tashil_real_estate/features/lease_builder/views/leases_managemen
 import 'package:tashil_real_estate/features/rent_collection/views/rent_collection_view.dart';
 import 'package:tashil_real_estate/features/financial_kpi_dashboard/views/financial_kpi_dashboard_view.dart';
 import 'package:tashil_real_estate/features/financial_kpi_dashboard/models/financial_kpi_model.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/views/pricing_view.dart';
 import 'package:tashil_real_estate/features/requests/views/requests_inbox_view.dart';
 import 'package:tashil_real_estate/features/maintenance/views/maintenance_views.dart';
 
@@ -112,7 +112,8 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
       LeasesManagementView(controller: _portfolio),
       RentCollectionView(portfolio: _portfolio),
       FinancialKpiDashboardView(role: FinancialPortalRole.agency, portfolio: _portfolio),
-      const InvestorDashboardView(),
+      // TAQ-460: Dynamic Pricing (the sample investor dashboard is removed).
+      const PricingView(),
       const RequestsInboxView(agency: true),
       const MaintenanceManagerView(agency: true),
       const AgencyTeamView(),
@@ -338,15 +339,16 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
             isExpanded: isExpanded,
             onTap: () => setState(() => _selectedIndex = 5),
           ),
-        if (_showMockTabs)
-          TashilRailDestination(
-            icon: Icons.show_chart_outlined,
-            selectedIcon: Icons.show_chart_rounded,
-            label: loc.tr('investorDashboardTitle'),
-            isSelected: _selectedIndex == 6,
-            isExpanded: isExpanded,
-            onTap: () => setState(() => _selectedIndex = 6),
-          ),
+        // TAQ-460 (Retest 23 O2): Pricing replaces the sample investor dashboard; it is no mock tab.
+        TashilRailDestination(
+          key: const Key('agencyNavPricing'),
+          icon: Icons.price_change_outlined,
+          selectedIcon: Icons.price_change_rounded,
+          label: loc.tr('navPricing'),
+          isSelected: _selectedIndex == 6,
+          isExpanded: isExpanded,
+          onTap: () => setState(() => _selectedIndex = 6),
+        ),
         TashilRailDestination(
           icon: Icons.inbox_outlined,
           selectedIcon: Icons.inbox_rounded,
@@ -720,17 +722,17 @@ class _AgencyDashboardState extends State<AgencyDashboard> {
               setState(() => _selectedIndex = 5);
             },
           ),
-        if (_showMockTabs)
-          TashilDrawerDestination(
-            icon: Icons.show_chart_outlined,
-            selectedIcon: Icons.show_chart_rounded,
-            label: loc.tr('investorDashboardTitle'),
-            isSelected: _selectedIndex == 6,
-            onTap: () {
-              Navigator.pop(context);
-              setState(() => _selectedIndex = 6);
-            },
-          ),
+        TashilDrawerDestination(
+          key: const Key('agencyDrawerPricing'),
+          icon: Icons.price_change_outlined,
+          selectedIcon: Icons.price_change_rounded,
+          label: loc.tr('navPricing'),
+          isSelected: _selectedIndex == 6,
+          onTap: () {
+            Navigator.pop(context);
+            setState(() => _selectedIndex = 6);
+          },
+        ),
         TashilDrawerDestination(
           icon: Icons.inbox_outlined,
           selectedIcon: Icons.inbox_rounded,

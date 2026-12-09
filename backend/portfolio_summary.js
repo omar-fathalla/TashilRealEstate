@@ -19,6 +19,11 @@
  * - A failed recompute keeps the last values and marks the card `stale`; no summary yet = pending.
  * - A summary is written only when its content changed, so the sync's own write-backs cause no write
  *   and no loop. One Transaction change writes its property's summary and `_total`, nothing else.
+ * - Self-heal (TAQ-460, Retest 23 O1): when a trigger finds the owner's summaries out of step with the
+ *   owner's listings (a listing with no summary, or a summary with no listing), it recomputes that one
+ *   owner, at most once per HEAL_WINDOW_MS (claimed in `_heal`), and writes only portfolio_summary.
+ *   Docs whose id starts with "_" (`_total`, `_heal`) are bookkeeping, never a listing.
+ * - Currency is the listing country's (EG -> EGP, AE -> AED), never a client field.
  */
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
@@ -34,6 +39,10 @@ const TZ = "Africa/Cairo";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUMMARY = "portfolio_summary";
 const TOTAL_ID = "_total";
+const HEAL_ID = "_heal";
+/** At most one self-heal per owner in this window (TAQ-460). */
+const HEAL_WINDOW_MS = 15 * 60 * 1000;
+const isBookkeeping = (id) => String(id || "").startsWith("_");
 const MAX_PURCHASE_PRICE = 1e11;
 /** A gross yield above this is a typo in the price (e.g. 1 EGP), not a figure: no yield. */
 const MAX_YIELD_PCT = 1000;
@@ -161,10 +170,9 @@ function validPurchasePrice(v) {
   const n = num(v);
   return n !== null && n > 0 && n <= MAX_PURCHASE_PRICE ? n : null;
 }
+/** The listing country's currency; a client-set currency field is ignored (TAQ-460). */
 function listingCurrency(property) {
-  const code = String((property && property.currencyCode) || "").toUpperCase();
-  if (/^[A-Z]{3}$/.test(code)) return code;
-  return property && property.countryCode === "AE" ? "AED" : "EGP";
+  return String((property && property.countryCode) || "").toUpperCase() === "AE" ? "AED" : "EGP";
 }
 function listingStatus(publicDoc) {
   if (publicDoc && publicDoc.moderation_hidden === true) return "hidden";
@@ -332,7 +340,7 @@ async function recomputeProperty(uid, propertyId, { db = getFirestore(), nowMs =
 
 async function recomputeTotal(uid, { db = getFirestore(), deps = defaultDeps } = {}) {
   const snap = await db.collection("Users").doc(uid).collection(SUMMARY).get();
-  const summaries = snap.docs.filter((d) => d.id !== TOTAL_ID).map((d) => d.data());
+  const summaries = snap.docs.filter((d) => !isBookkeeping(d.id)).map((d) => d.data());
   const ref = summaryRef(db, uid, TOTAL_ID);
   const existing = snap.docs.find((d) => d.id === TOTAL_ID);
   if (!summaries.length) {
@@ -346,23 +354,69 @@ async function recomputeTotal(uid, { db = getFirestore(), deps = defaultDeps } =
   return "written";
 }
 
-/** Recompute one listing, then the total only if the listing's summary changed. */
+/** The owner's real listing ids (not deleted, not demo). */
+async function liveListingIds(db, uid) {
+  const props = await db.collection("Users").doc(uid).collection("properties").select("isDeleted", "is_deleted").get();
+  return new Set(props.docs.filter((d) => d.get("isDeleted") !== true && d.get("is_deleted") !== true).map((d) => d.id).filter((id) => !isMockProperty(id)));
+}
+
+/** True when the summaries do not match the listings one to one (missing or orphan summaries). */
+async function summariesOutOfStep(db, uid) {
+  const [ids, summaries] = await Promise.all([liveListingIds(db, uid), db.collection("Users").doc(uid).collection(SUMMARY).select().get()]);
+  const have = new Set(summaries.docs.map((d) => d.id).filter((id) => !isBookkeeping(id)));
+  if (have.size !== ids.size) return true;
+  for (const id of ids) if (!have.has(id)) return true;
+  return false;
+}
+
+/**
+ * Claims this owner's self-heal slot: true at most once per HEAL_WINDOW_MS (a transaction, so two
+ * triggers at once heal once). The claim doc holds only a time.
+ */
+async function claimHeal(db, uid, nowMs) {
+  const ref = summaryRef(db, uid, HEAL_ID);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const last = snap.exists ? toMs(snap.get("at")) : NaN;
+    if (Number.isFinite(last) && nowMs - last < HEAL_WINDOW_MS) return false;
+    tx.set(ref, { at: new Date(nowMs) });
+    return true;
+  });
+}
+
+/**
+ * Recompute one listing, then the total only if the listing's summary changed. If the owner's
+ * summaries are out of step with the listings, heal the whole owner once (rate limited, TAQ-460).
+ */
 async function recomputePropertyAndTotal(uid, propertyId, options = {}) {
   if (!uid || !propertyId) return { property: "skipped", total: "skipped" };
-  const property = await recomputeProperty(uid, propertyId, options);
-  const total = ["written", "removed"].includes(property) ? await recomputeTotal(uid, options) : "unchanged";
-  return { property, total };
+  const db = options.db || getFirestore();
+  const deps = options.deps || defaultDeps;
+  const nowMs = options.nowMs || Date.now();
+  const property = await recomputeProperty(uid, propertyId, { ...options, db, deps });
+  let healed = false;
+  try {
+    if (await summariesOutOfStep(db, uid) && await claimHeal(db, uid, nowMs)) {
+      healed = true;
+      logger.info("Portfolio self-heal", { uid });
+      const total = await recomputeOwner(uid, { ...options, db, deps });
+      return { property, total, healed };
+    }
+  } catch (err) {
+    logger.error("Portfolio self-heal check failed", { uid, message: err && err.message });
+  }
+  const total = ["written", "removed"].includes(property) ? await recomputeTotal(uid, { db, deps }) : "unchanged";
+  return { property, total, healed };
 }
 
 /** Every listing of one owner, orphan summaries removed, then the total. */
 async function recomputeOwner(uid, options = {}) {
   const db = options.db || getFirestore();
   const deps = options.deps || defaultDeps;
-  const props = await db.collection("Users").doc(uid).collection("properties").get();
-  const ids = new Set(props.docs.filter((d) => d.get("isDeleted") !== true && d.get("is_deleted") !== true).map((d) => d.id).filter((id) => !isMockProperty(id)));
+  const ids = await liveListingIds(db, uid);
   for (const id of ids) await recomputeProperty(uid, id, { ...options, db, deps });
-  const existing = await db.collection("Users").doc(uid).collection(SUMMARY).get();
-  for (const d of existing.docs) if (d.id !== TOTAL_ID && !ids.has(d.id)) await deps.remove(d.ref);
+  const existing = await db.collection("Users").doc(uid).collection(SUMMARY).select().get();
+  for (const d of existing.docs) if (!isBookkeeping(d.id) && !ids.has(d.id)) await deps.remove(d.ref);
   return recomputeTotal(uid, { db, deps });
 }
 
@@ -449,9 +503,9 @@ const portfolioDaily = onSchedule({ schedule: "10 4 * * *", timeZone: TZ, maxIns
 const TRIGGER_PATHS = ["Transactions/{transactionId}", "Leases/{leaseId}", "Users/{uid}/properties/{propertyId}", "Properties/{propertyId}"];
 
 module.exports = {
-  SUMMARY, TOTAL_ID, SUMMARY_FIELDS, TOTAL_FIELDS, MAX_PURCHASE_PRICE, TRIGGER_PATHS,
+  SUMMARY, TOTAL_ID, HEAL_ID, HEAL_WINDOW_MS, SUMMARY_FIELDS, TOTAL_FIELDS, MAX_PURCHASE_PRICE, TRIGGER_PATHS,
   valuationWindow, cairoDateString, netRent, leaseInterval, occupancyPct, validPurchasePrice,
   computePropertySummary, computeTotal, recomputeProperty, recomputeTotal, recomputePropertyAndTotal,
-  recomputeOwner, recomputeAllOwners, ownersWithProperties, onTransactionChange, onLeaseChange, onPublicPropertyChange,
+  recomputeOwner, recomputeAllOwners, liveListingIds, summariesOutOfStep, listingCurrency, ownersWithProperties, onTransactionChange, onLeaseChange, onPublicPropertyChange,
   portfolioOnTransaction, portfolioOnLease, portfolioOnOwnerProperty, portfolioOnPublicProperty, portfolioDaily,
 };

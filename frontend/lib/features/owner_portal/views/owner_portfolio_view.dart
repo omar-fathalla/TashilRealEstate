@@ -1,8 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/utils/latin_digits_formatter.dart';
+import 'package:tashil_real_estate/core/utils/listing_numbers.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/owner_portfolio.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/owner_portfolio_service.dart';
@@ -12,8 +15,30 @@ import 'package:tashil_real_estate/features/owner_portal/services/property_lifec
 /// account, so this shows the owner's OWN listings with the real figures the server computed
 /// (`Users/{uid}/portfolio_summary`). No sample data. A card exists only for a listing the owner still
 /// has; a listing without a summary yet is pending; a stale summary keeps its last values.
+/// Writes (or, with null, clears) the private purchase price of one of the owner's listings.
+typedef PurchasePriceWriter = Future<void> Function(String propertyId, double? price);
+
+/// The server's cap on a purchase price (backend MAX_PURCHASE_PRICE, firestore.rules).
+const double maxPurchasePrice = 1e11;
+
+final RegExp _mockListingId = RegExp(r'^prop-(eg|ae)-10\d$');
+
+/// The owner's listings the portfolio covers: demo ids excluded (the server's own rule).
+List<ManagedPropertyModel> portfolioListings(List<ManagedPropertyModel> all) =>
+    all.where((p) => !_mockListingId.hasMatch(p.id)).toList();
+
+/// True while the total cannot be trusted yet: no total, a listing without a ready summary, or a
+/// total that covers a different number of listings (TAQ-460, Retest 23 O1). Shown as "calculating",
+/// never as 0%.
+bool portfolioTotalPending(List<ManagedPropertyModel> listings, OwnerPortfolio portfolio) {
+  final total = portfolio.total;
+  if (total == null || total.state == 'pending') return true;
+  if (total.propertiesCount != listings.length) return true;
+  return listings.any((p) => portfolio.properties[p.id] == null || portfolio.properties[p.id]!.isPending);
+}
+
 class OwnerPortfolioView extends StatefulWidget {
-  const OwnerPortfolioView({super.key, this.properties, this.portfolio, this.onAdd});
+  const OwnerPortfolioView({super.key, this.properties, this.portfolio, this.onAdd, this.writePrice});
 
   /// The owner's listings (defaults to the Owner portal's own list).
   final ValueListenable<List<ManagedPropertyModel>>? properties;
@@ -23,6 +48,20 @@ class OwnerPortfolioView extends StatefulWidget {
 
   /// "Add" opens the normal listing flow (defaults to /fast-onboarding).
   final VoidCallback? onAdd;
+
+  /// Saves the purchase price (defaults to a price-only update of the owner's private listing doc).
+  final PurchasePriceWriter? writePrice;
+
+  /// The default writer: `{purchasePrice, updatedAt}` only, as firestore.rules require; clearing
+  /// deletes the field. Status, moderation and the public listing are not touched.
+  static Future<void> savePurchasePrice(String propertyId, double? price) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) throw StateError('signed out');
+    await FirebaseFirestore.instance.collection('Users').doc(uid).collection('properties').doc(propertyId).update({
+      'purchasePrice': price ?? FieldValue.delete(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
 
   @override
   State<OwnerPortfolioView> createState() => _OwnerPortfolioViewState();
@@ -61,7 +100,8 @@ class _OwnerPortfolioViewState extends State<OwnerPortfolioView> {
     );
   }
 
-  Widget _body(BuildContext context, List<ManagedPropertyModel> props, OwnerPortfolio portfolio) {
+  Widget _body(BuildContext context, List<ManagedPropertyModel> all, OwnerPortfolio portfolio) {
+    final props = portfolioListings(all);
     final loc = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final updated = portfolio.total?.computedAt;
@@ -105,7 +145,7 @@ class _OwnerPortfolioViewState extends State<OwnerPortfolioView> {
             ),
           )
         else ...[
-          _totals(context, loc, props.length, portfolio.total),
+          _totals(context, loc, props.length, portfolioTotalPending(props, portfolio) ? null : portfolio.total),
           const SizedBox(height: 12),
           for (final p in props) _card(context, loc, p, portfolio.properties[p.id]),
         ],
@@ -177,9 +217,132 @@ class _OwnerPortfolioViewState extends State<OwnerPortfolioView> {
             style: theme.textTheme.bodySmall));
       }
     }
+    children.add(Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: TextButton.icon(
+        key: Key('portfolioPrice-${p.id}'),
+        onPressed: () => _editPrice(context, p),
+        icon: const Icon(Icons.edit_outlined, size: 18),
+        label: Text(loc.tr('ownerPortfolioEditPrice')),
+      ),
+    ));
     return Card(
       key: ValueKey('portfolio-card-${p.id}'),
       child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children)),
+    );
+  }
+
+  /// The listing country's currency; the owner never picks one (TAQ-460).
+  static String currencyFor(ManagedPropertyModel p) => p.countryCode == 'AE' ? 'AED' : 'EGP';
+
+  Future<void> _editPrice(BuildContext context, ManagedPropertyModel p) async {
+    final loc = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final result = await showDialog<_PriceResult>(
+      context: context,
+      builder: (_) => PurchasePriceDialog(initial: p.purchasePrice, currency: currencyFor(p)),
+    );
+    if (result == null || !mounted) return;
+    try {
+      await (widget.writePrice ?? OwnerPortfolioView.savePurchasePrice)(p.id, result.price);
+      messenger?.showSnackBar(SnackBar(content: Text(loc.tr('ownerPortfolioPriceSaved'))));
+    } catch (_) {
+      messenger?.showSnackBar(SnackBar(content: Text(loc.tr('ownerPortfolioPriceFailed'))));
+    }
+  }
+}
+
+class _PriceResult {
+  final double? price;
+  const _PriceResult(this.price);
+}
+
+/// TAQ-460 (Retest 23 F2): sets the private purchase price on its own, without the listing form (whose
+/// required fields blocked the save). The currency is the listing country's and is only shown.
+class PurchasePriceDialog extends StatefulWidget {
+  const PurchasePriceDialog({super.key, required this.currency, this.initial});
+  final String currency;
+  final double? initial;
+
+  /// The price typed, or null when it is not a number in (0, [maxPurchasePrice]].
+  static double? parse(String text) {
+    final t = text.trim();
+    if (t.startsWith('-') || t.startsWith('−')) return null;
+    final v = ListingNumbers.amount(t);
+    if (v == null || !v.isFinite || v <= 0 || v > maxPurchasePrice) return null;
+    return v;
+  }
+
+  @override
+  State<PurchasePriceDialog> createState() => _PurchasePriceDialogState();
+}
+
+class _PurchasePriceDialogState extends State<PurchasePriceDialog> {
+  late final TextEditingController _ctrl;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.initial;
+    _ctrl = TextEditingController(text: v != null && v > 0 ? (v == v.roundToDouble() ? v.toInt().toString() : '$v') : '');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final loc = AppLocalizations.of(context);
+    final price = PurchasePriceDialog.parse(_ctrl.text);
+    if (price == null) {
+      setState(() => _error = loc.tr('ownerPortfolioPriceInvalid'));
+      return;
+    }
+    Navigator.of(context).pop(_PriceResult(price));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final hasPrice = (widget.initial ?? 0) > 0;
+    return AlertDialog(
+      title: Text(loc.tr('ownerPortfolioEditPrice')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(loc.tr('ownerPortfolioPricePrivate'), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('purchasePriceDialogField'),
+            controller: _ctrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [LatinDigitsFormatter()],
+            onSubmitted: (_) => _save(),
+            decoration: InputDecoration(
+              labelText: loc.tr('purchasePrice'),
+              hintText: loc.tr('ownerPurchasePriceHint'),
+              suffixText: widget.currency,
+              errorText: _error,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        if (hasPrice)
+          TextButton(
+            key: const Key('purchasePriceDialogClear'),
+            onPressed: () => Navigator.of(context).pop(const _PriceResult(null)),
+            child: Text(loc.tr('ownerPortfolioPriceClear')),
+          ),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(loc.tr('cancel'))),
+        FilledButton(key: const Key('purchasePriceDialogSave'), onPressed: _save, child: Text(loc.tr('save'))),
+      ],
     );
   }
 }

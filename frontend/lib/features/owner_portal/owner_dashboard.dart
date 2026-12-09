@@ -36,13 +36,28 @@ import 'package:flutter/services.dart';
 import 'package:tashil_real_estate/core/services/user_profile_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/dialogs/edit_profile_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/views/pricing_view.dart';
 
 class OwnerDashboard extends StatefulWidget {
   /// The owner's real leases and payments (TAQ-162). Tests pass a fake; by default the dashboard
   /// watches the signed-in owner's own records.
   final PortfolioController? portfolio;
 
-  const OwnerDashboard({super.key, this.portfolio});
+  /// The view shown first (e.g. [portfolioViewIndex] for `/owner?tab=portfolio`).
+  final int initialView;
+
+  const OwnerDashboard({super.key, this.portfolio, this.initialView = 0});
+
+  /// View indexes reachable by a link (TAQ-460: `/investor-dashboard` redirects to the portfolio).
+  static const int portfolioViewIndex = 5;
+  static const int pricingViewIndex = 9;
+
+  /// The view for a `tab` query value; unknown values open the overview.
+  static int viewForTab(String? tab) => switch (tab) {
+        'portfolio' => portfolioViewIndex,
+        'pricing' => pricingViewIndex,
+        _ => 0,
+      };
 
   /// Displays the M3 profile details bottom sheet
   static void showProfileDetailsModal(
@@ -82,6 +97,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     // Rent Collection, Leases and Financials read the same owner-scoped records (TAQ-162).
     _portfolio = widget.portfolio ?? PortfolioController(agencyOnly: false, includeRequests: false);
     _portfolio.start();
+    _selectedIndex = widget.initialView >= 0 && widget.initialView <= OwnerDashboard.pricingViewIndex ? widget.initialView : 0;
     _views = [
       const OwnerOverviewView(),
       const OwnerPropertiesView(),
@@ -93,6 +109,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       const OwnerMaintenanceView(),
       const OwnerTrashView(),
       const RequestsInboxView(),
+      // TAQ-460 (Retest 23 O2): Dynamic Pricing, its own item now that the sample dashboard is gone.
+      const PricingView(),
     ];
   }
 
@@ -328,7 +346,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                     TashilRailDestination(
                       icon: Icons.dashboard_outlined,
                       selectedIcon: Icons.dashboard_rounded,
-                      label: loc.tr('portfolioOverview'),
+                      label: loc.tr('navOverview'),
                       isSelected: _selectedIndex == 0,
                       isExpanded: isExpanded,
                       onTap: () => _selectView(0),
@@ -369,12 +387,22 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                       onTap: () => _selectView(4),
                     ),
                     TashilRailDestination(
-                      icon: Icons.show_chart_outlined,
-                      selectedIcon: Icons.show_chart_rounded,
-                      label: loc.tr('navAnalytics'),
+                      key: const Key('ownerNavPortfolio'),
+                      icon: Icons.pie_chart_outline_rounded,
+                      selectedIcon: Icons.pie_chart_rounded,
+                      label: loc.tr('portfolioOverview'),
                       isSelected: _selectedIndex == 5,
                       isExpanded: isExpanded,
                       onTap: () => _selectView(5),
+                    ),
+                    TashilRailDestination(
+                      key: const Key('ownerNavPricing'),
+                      icon: Icons.price_change_outlined,
+                      selectedIcon: Icons.price_change_rounded,
+                      label: loc.tr('navPricing'),
+                      isSelected: _selectedIndex == 9,
+                      isExpanded: isExpanded,
+                      onTap: () => _selectView(9),
                     ),
                     TashilRailDestination(
                       icon: Icons.build_outlined,
@@ -1485,8 +1513,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         },
       ),
       bottomNavigationBar: NavigationBar(
-        // TAQ-262: the bar shows 6 of the 9 views; map bar slots to view indexes so
-        // «الصيانة» opens maintenance (view 6), not the investor dashboard (view 5).
+        // TAQ-262: the bar shows 6 of the 10 views; map bar slots to view indexes so
+        // «الصيانة» opens maintenance (view 6), not the portfolio (view 5).
         selectedIndex: ownerBottomBarSlotFor(_selectedIndex),
         onDestinationSelected: (slot) => _selectView(ownerBottomBarViews[slot]),
         destinations: [
@@ -1623,7 +1651,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         TashilDrawerDestination(
           icon: Icons.dashboard_outlined,
           selectedIcon: Icons.dashboard_rounded,
-          label: loc.tr('portfolioOverview'),
+          label: loc.tr('navOverview'),
           isSelected: _selectedIndex == 0,
           onTap: () {
             Navigator.pop(context);
@@ -1674,13 +1702,25 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           },
         ),
         TashilDrawerDestination(
-          icon: Icons.show_chart_outlined,
-          selectedIcon: Icons.show_chart_rounded,
-          label: loc.tr('navAnalytics'),
+          key: const Key('ownerDrawerPortfolio'),
+          icon: Icons.pie_chart_outline_rounded,
+          selectedIcon: Icons.pie_chart_rounded,
+          label: loc.tr('portfolioOverview'),
           isSelected: _selectedIndex == 5,
           onTap: () {
             Navigator.pop(context);
             _selectView(5);
+          },
+        ),
+        TashilDrawerDestination(
+          key: const Key('ownerDrawerPricing'),
+          icon: Icons.price_change_outlined,
+          selectedIcon: Icons.price_change_rounded,
+          label: loc.tr('navPricing'),
+          isSelected: _selectedIndex == 9,
+          onTap: () {
+            Navigator.pop(context);
+            _selectView(9);
           },
         ),
         TashilDrawerDestination(

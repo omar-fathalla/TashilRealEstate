@@ -382,6 +382,13 @@ class ManagedPropertyModel {
     );
   }
 
+  /// The listing's photo refs for the edit form: [imageUrls], else [image]; blank or whitespace refs
+  /// are dropped (an empty `image` is 0 photos, not 1).
+  static List<String> draftPhotoRefs(List<String> imageUrls, String image) {
+    final refs = imageUrls.isNotEmpty ? imageUrls : [image];
+    return refs.where((r) => r.trim().isNotEmpty).toList();
+  }
+
   /// Converts this managed property to FastPropertyDraft for editing in the onboarding dialog
   FastPropertyDraft toDraft() {
     final locAr = getLocation('ar');
@@ -400,7 +407,8 @@ class ManagedPropertyModel {
       city = '';
     }
 
-    final images = imageUrls.isNotEmpty ? List<String>.from(imageUrls) : [image];
+    // TAQ-460 (Retest 23 F2): a blank or whitespace ref is no photo, so it never counts toward the minimum.
+    final images = draftPhotoRefs(imageUrls, image);
 
     return FastPropertyDraft(
       countryCode: countryCode,
