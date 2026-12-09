@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
 
+/// TAQ-446: reads the owner's `public_text_filtered` notice fresh from the server for one listing, or null
+/// when it cannot be read (offline, signed out): the form then keeps the notice it opened with.
+typedef PublicTextFilteredLoader = Future<List<String>?> Function(String propertyId);
+
 /// TAQ-440: tells the owner which of their texts the public copy changed because it looked like a
 /// phone number. The names come from the server's `public_text_filtered` notice (field names only).
 class PublicTextFiltered {

@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/features/owner_portal/widgets/public_text_filtered_notice.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/widgets/photo_upload_error_banner.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_notice.dart';
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
@@ -43,10 +44,14 @@ class FastOnboardingScreen extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
   final String? existingPropertyId;
 
+  /// TAQ-446: how the edit form reads the owner's text notice fresh each time it opens; tests pass their own.
+  final PublicTextFilteredLoader? publicTextFilteredLoader;
+
   const FastOnboardingScreen({
     super.key,
     this.initialDraft,
     this.existingPropertyId,
+    this.publicTextFilteredLoader,
   });
 
   @override
@@ -60,6 +65,10 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   final _locationService = LocationGeocodingService();
 
   late FastPropertyDraft _draft;
+
+  // TAQ-446: the server's notice of which texts the public copy changed. Kept apart from `_draft`, which
+  // a voice fill replaces, and read fresh from the owner doc every time the form opens.
+  List<String> _publicTextFiltered = const [];
 
   // Section 1 Controllers
   late TextEditingController _cityCtrl;
@@ -129,6 +138,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
     final isUAE = CountryController.isUAE;
     if (widget.initialDraft != null) {
       _draft = widget.initialDraft!;
+      _publicTextFiltered = widget.initialDraft!.publicTextFiltered;
     } else {
       _draft = FastPropertyDraft(
         countryCode: isUAE ? 'AE' : 'EG',
@@ -215,6 +225,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           : (_draft.district.isNotEmpty || _draft.city.isNotEmpty ? '${_draft.district} ${_draft.city}'.trim() : ''),
     );
 
+    if (isEditing) _refreshPublicTextFiltered();
     if (widget.initialDraft != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -269,6 +280,20 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
   /// TAQ-400/403: leave the form (system Back and the app-bar arrow). Editing a saved listing with
   /// changes asks before they are lost.
+  Future<void> _refreshPublicTextFiltered() async {
+    final loader = widget.publicTextFilteredLoader ??
+        (String id) => FirestoreService().fetchPublicTextFiltered(FirebaseAuth.instance.currentUser?.uid ?? '', id);
+    List<String>? fresh;
+    try {
+      fresh = await loader(widget.existingPropertyId!);
+    } catch (e) {
+      debugPrint('Could not refresh the public text notice: $e');
+    }
+    final loaded = fresh;
+    if (!mounted || loaded == null) return;
+    setState(() => _publicTextFiltered = loaded);
+  }
+
   Future<void> _leaveForm() async {
     if (_hasUnsavedEdits && !await _confirmDiscard()) return;
     if (!mounted) return;
@@ -933,6 +958,12 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                             const SizedBox(height: 16),
                           ],
 
+                          // TAQ-440/446: the server's notice that the public copy hid what looked like a phone number.
+                          if (_publicTextFiltered.isNotEmpty) ...[
+                            PublicTextFilteredBanner(fields: _publicTextFiltered),
+                            const SizedBox(height: 16),
+                          ],
+
                           // 1. HERO AI VOICE ACTION BANNER
                           _buildVoiceAutofillBanner(loc, isMobile, theme),
                           if (_showLocalFillBanner) ...[
@@ -1380,6 +1411,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     controller: _districtCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('districtHint'),
+                      helperText: PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'locations'),
+                      helperMaxLines: 3,
                       prefixIcon: const Icon(Icons.map_rounded, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1425,6 +1458,8 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                     controller: _buildingNameCtrl,
                     decoration: InputDecoration(
                       hintText: loc.tr('buildingCompoundHint'),
+                      helperText: PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'buildingName'),
+                      helperMaxLines: 3,
                       prefixIcon: const Icon(Icons.domain_rounded, size: 18),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -2051,12 +2086,21 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             controller: _titleArCtrl,
             decoration: InputDecoration(
               hintText: loc.tr('propertyTitleHint'),
+              helperText: PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'titles'),
+              helperMaxLines: 3,
               prefixIcon: const Icon(Icons.title_rounded, size: 18),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
             validator: (val) => (val == null || val.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-            onChanged: (v) => _draft.titleAr = v,
+            // TAQ-441: like the description (TAQ-269), once the owner types a title that title is what
+            // every language shows; a voice-fill title in English or Hindi no longer replaces it.
+            onChanged: (v) {
+              _draft.titleAr = v;
+              _draft.titleEn = '';
+              _draft.titleHi = '';
+              _titleEnCtrl.clear();
+            },
           )),
           const SizedBox(height: 18),
 
@@ -2082,8 +2126,11 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
             maxLines: 4,
             decoration: InputDecoration(
               hintText: loc.tr('detailedDescriptionHint'),
-              helperText: loc.tr('publicDescriptionContactNotice'),
-              helperMaxLines: 3,
+              helperText: [
+                PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'descriptions'),
+                loc.tr('publicDescriptionContactNotice'),
+              ].whereType<String>().join('\n'),
+              helperMaxLines: 6,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               contentPadding: const EdgeInsets.all(12),
             ),
