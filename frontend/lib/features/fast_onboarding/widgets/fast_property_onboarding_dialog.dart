@@ -588,6 +588,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         buildingAge: _draft.buildingAge?.name,
         securityDeposit: _draft.securityDeposit,
         isNegotiable: _draft.isNegotiable,
+        // TAQ-452: the dialog has no price field; keep the owner's stored price.
+        purchasePrice: _draft.purchasePrice,
       );
 
       // 2. Add to Public Marketplace (السوق العقاري العام)

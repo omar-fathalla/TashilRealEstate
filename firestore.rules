@@ -188,6 +188,14 @@ service cloud.firestore {
         allow delete: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor'));
       }
 
+      // Owner portfolio summary (TAQ-450, TAQ-452): Users/{uid}/portfolio_summary/{propertyId|_total},
+      // written only by the server (Admin SDK). Only the owner and a SuperAdmin read it; NO client writes
+      // it, a SuperAdmin included. It holds totals and counts of the owner's own listings, no tenant field.
+      match /portfolio_summary/{summaryId} {
+        allow read: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
       // Saved listings (TAQ-249): Users/{uid}/favorites/{propertyId}. Private to the user, Investor
       // included (saving is not listing, so the Investor block on properties above does not apply).
       // A favorite is a bookmark of a public listing: only `property_id` (equal to the doc id) and

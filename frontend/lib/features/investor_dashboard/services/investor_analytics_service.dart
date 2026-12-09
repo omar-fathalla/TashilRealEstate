@@ -62,15 +62,6 @@ class InvestorAnalyticsService {
     _recomputeSummary('AE');
   }
 
-  void addAsset(PortfolioAssetItem asset) {
-    if (asset.countryCode == 'AE') {
-      final updatedList = List<PortfolioAssetItem>.from(_aeSummaryNotifier.value.assets)..add(asset);
-      _updateSummaryList('AE', updatedList);
-    } else {
-      final updatedList = List<PortfolioAssetItem>.from(_egSummaryNotifier.value.assets)..add(asset);
-      _updateSummaryList('EG', updatedList);
-    }
-  }
 
   void removeAsset(String assetId, String countryCode) {
     if (countryCode == 'AE') {

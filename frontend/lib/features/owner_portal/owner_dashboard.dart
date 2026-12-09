@@ -14,6 +14,7 @@ import 'views/owner_properties_view.dart';
 import 'views/owner_financials_view.dart';
 import 'views/owner_maintenance_view.dart';
 import 'views/owner_trash_view.dart';
+import 'views/owner_portfolio_view.dart';
 import 'services/property_lifecycle_service.dart';
 import 'models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/rent_collection/models/rent_invoice_model.dart';
@@ -23,7 +24,6 @@ import 'package:tashil_real_estate/features/lease_builder/models/lease_contract_
 import 'package:tashil_real_estate/features/lease_builder/views/leases_management_view.dart';
 import 'package:tashil_real_estate/features/portfolio/services/portfolio_controller.dart';
 import 'package:tashil_real_estate/features/lease_builder/services/legal_clauses_service.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/dividers/tashil_dividers.dart';
 import 'package:tashil_real_estate/core/design_system/drawer/tashil_navigation_drawer.dart';
@@ -88,7 +88,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       RentCollectionView(portfolio: _portfolio),
       LeasesManagementView(controller: _portfolio),
       OwnerFinancialsView(portfolio: _portfolio),
-      const InvestorDashboardView(),
+      // TAQ-453 (TAQ-192 option B): the portfolio of the owner's own listings, real server figures.
+      const OwnerPortfolioView(),
       const OwnerMaintenanceView(),
       const OwnerTrashView(),
       const RequestsInboxView(),
