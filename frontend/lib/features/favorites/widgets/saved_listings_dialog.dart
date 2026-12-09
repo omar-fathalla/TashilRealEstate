@@ -291,14 +291,18 @@ class CompareListingsDialog extends StatelessWidget {
       final scaler = MediaQuery.textScalerOf(context);
       final (mode, size) = compareCellLayout(text, base, inner, direction, textScaler: scaler);
       final style = base?.copyWith(fontSize: size);
+      // TAQ-426 / TAQ-434: a Latin-only title (no Arabic letters) in the RTL sheet.
+      final latinInRtl = direction == TextDirection.rtl && !_rtlLetters.hasMatch(text);
       final Widget child;
       if (mode == CompareCellMode.text) {
-        child = Text(text, key: key, style: style);
+        // TAQ-434: lines of a Latin title end at the column's start edge (the right in RTL), like the Arabic cells.
+        child = Text(text, key: key, style: style, textAlign: latinInRtl ? TextAlign.right : null);
       } else {
         // The pieces keep the text's own reading order (a Latin title stays left to right in Arabic).
         final pieces = Wrap(
           key: key,
           textDirection: _rtlLetters.hasMatch(text) ? TextDirection.rtl : TextDirection.ltr,
+          alignment: latinInRtl ? WrapAlignment.end : WrapAlignment.start,
           children: [
             for (final part in compareTitleParts(text))
               ConstrainedBox(
@@ -313,8 +317,7 @@ class CompareListingsDialog extends StatelessWidget {
       }
       // TAQ-426: a Latin-only title (no Arabic letters) keeps its own left-to-right order in the RTL
       // sheet. Each part is its own paragraph, and a trailing "-" or space would otherwise take the
-      // sheet's right-to-left direction ("-QA", "c808 S23p"). It still starts at the column's start edge.
-      final latinInRtl = direction == TextDirection.rtl && !_rtlLetters.hasMatch(text);
+      // sheet's right-to-left direction ("-QA", "c808 S23p"). TAQ-434: it also sits at the column's start edge (the right in RTL), each line ending there like the Arabic cells.
       return Padding(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 10),
         child: latinInRtl
