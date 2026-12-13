@@ -654,3 +654,125 @@ test("TAQ-135: the clean-up script lists and unpublishes hidden listings that ar
   assert.equal((await publicDoc("b-4")).is_published, true);
   assert.deepEqual((await backfill(db)).found, []);
 });
+
+// --- TAQ-440: the owner is told when the public copy hid what looks like a phone number ---
+
+const PHONE_TITLE = "QA ABCDEFGHIJKLMNOPQRSTUVWXYZABCD0123456789";
+const PHONE_TITLE_PUBLIC = "QA ABCDEFGHIJKLMNOPQRSTUVWXYZABCD";
+
+/** Records, per transaction, which documents it set or updated, while `fn` runs. */
+async function recordTransactions(fn) {
+  const original = db.runTransaction.bind(db);
+  const log = [];
+  db.runTransaction = (body, options) => original(async (tx) => {
+    const writes = [];
+    const spy = new Proxy(tx, {
+      get(target, prop) {
+        const value = target[prop];
+        if (prop === "set" || prop === "update") {
+          return (ref, ...rest) => { writes.push(`${prop}:${ref.path}`); return value.call(target, ref, ...rest); };
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const result = await body(spy);
+    log.push(writes);
+    return result;
+  }, options);
+  try {
+    await fn();
+  } finally {
+    db.runTransaction = original;
+  }
+  return log;
+}
+
+test("TAQ-440: a title with a phone-number-like run is cut in the public copy and the owner doc names the field", async () => {
+  await ownerWrites("ownerA", "tf-1", privateListing({ titles: { ar: PHONE_TITLE, en: "Clean", hi: "Clean" } }));
+  const pub = await publicDoc("tf-1");
+  assert.equal(pub.titles.ar, PHONE_TITLE_PUBLIC);
+  const priv = (await db.doc("Users/ownerA/properties/tf-1").get()).data();
+  assert.deepEqual(priv.public_text_filtered, ["titles"]);
+  assert.equal(priv.titles.ar, PHONE_TITLE, "the owner's own text is never changed");
+  assert.equal(JSON.stringify(priv.public_text_filtered).includes("0123"), false, "field names only, never the text");
+});
+
+test("TAQ-440: every filtered field is named, in a fixed order, and clean text names none", async () => {
+  await ownerWrites("ownerA", "tf-2", privateListing({
+    titles: { ar: "Flat", en: "Flat", hi: "Flat" },
+    descriptions: { ar: "Call 01012345678 now", en: "ok", hi: "ok" },
+    locations: { ar: "Cairo", en: "Cairo 0123456789", hi: "Cairo" },
+    buildingName: "Tower 0123456789",
+  }));
+  assert.deepEqual((await db.doc("Users/ownerA/properties/tf-2").get()).get("public_text_filtered"), ["descriptions", "locations", "buildingName"]);
+
+  await ownerWrites("ownerA", "tf-3", privateListing({ titles: { ar: "Villa 12345678", en: "Villa", hi: "Villa" } }));
+  const clean = (await db.doc("Users/ownerA/properties/tf-3").get()).data();
+  assert.equal("public_text_filtered" in clean, false);
+  assert.equal((await publicDoc("tf-3")).titles.ar, "Villa 12345678");
+});
+
+test("TAQ-440: the flag and the public copy are written in ONE transaction", async () => {
+  await ownerWrites("ownerA", "tf-4", privateListing({ titles: { ar: PHONE_TITLE, en: "E", hi: "H" } }));
+  await db.doc("Users/ownerA/properties/tf-4").update({ public_text_filtered: FieldValueDelete() });
+  const log = await recordTransactions(async () => {
+    const after = await db.doc("Users/ownerA/properties/tf-4").get();
+    await fns.syncOwnerPropertyToMarketplace.run({ params: { ownerId: "ownerA", propertyId: "tf-4" }, data: { before: null, after } });
+  });
+  const both = log.filter((writes) => writes.includes("set:Properties/tf-4") && writes.includes("update:Users/ownerA/properties/tf-4"));
+  assert.equal(both.length, 1, `public set and flag update share one transaction: ${JSON.stringify(log)}`);
+  assert.equal(log.flat().filter((w) => w === "update:Users/ownerA/properties/tf-4").length, 1, "and the flag is written nowhere else");
+  assert.deepEqual((await db.doc("Users/ownerA/properties/tf-4").get()).get("public_text_filtered"), ["titles"]);
+});
+
+function FieldValueDelete() {
+  return require("firebase-admin/firestore").FieldValue.delete();
+}
+
+test("TAQ-440: fixing the text clears the flag and republishes the full text, in the same sync", async () => {
+  await ownerWrites("ownerA", "tf-5", privateListing({ titles: { ar: PHONE_TITLE, en: "E", hi: "H" } }));
+  assert.deepEqual((await db.doc("Users/ownerA/properties/tf-5").get()).get("public_text_filtered"), ["titles"]);
+  await ownerWrites("ownerA", "tf-5", privateListing({ titles: { ar: "QA ABCD 0123456", en: "E", hi: "H" } }));
+  const priv = (await db.doc("Users/ownerA/properties/tf-5").get()).data();
+  assert.equal("public_text_filtered" in priv, false);
+  assert.equal((await publicDoc("tf-5")).titles.ar, "QA ABCD 0123456");
+});
+
+test("TAQ-440 no-loop guard: an unchanged result writes nothing to the owner doc, and the notice write alone does not sync again", async () => {
+  await ownerWrites("ownerA", "tf-6", privateListing({ titles: { ar: PHONE_TITLE, en: "E", hi: "H" } }));
+  const ref = db.doc("Users/ownerA/properties/tf-6");
+
+  // Same text again: the stored flag already matches, so no write to the owner doc.
+  const log = await recordTransactions(async () => {
+    const after = await ref.get();
+    await fns.syncOwnerPropertyToMarketplace.run({ params: { ownerId: "ownerA", propertyId: "tf-6" }, data: { before: null, after } });
+  });
+  assert.equal(log.flat().some((w) => w.startsWith("update:Users/")), false, JSON.stringify(log));
+
+  // The event our own notice write causes: only `public_text_filtered` differs, so nothing runs.
+  const withFlag = await ref.get();
+  await ref.update({ public_text_filtered: FieldValueDelete() });
+  const withoutFlag = await ref.get();
+  const noticeOnly = await recordTransactions(async () => {
+    await fns.syncOwnerPropertyToMarketplace.run({ params: { ownerId: "ownerA", propertyId: "tf-6" }, data: { before: withoutFlag, after: withFlag } });
+  });
+  assert.deepEqual(noticeOnly, [], "no transaction at all for a notice-only change");
+
+  // An owner edit that also changes the flag still syncs.
+  const edited = await recordTransactions(async () => {
+    await ref.update({ pricePerMonth: 9100 });
+    const afterEdit = await ref.get();
+    await fns.syncOwnerPropertyToMarketplace.run({ params: { ownerId: "ownerA", propertyId: "tf-6" }, data: { before: withFlag, after: afterEdit } });
+  });
+  assert.ok(edited.length >= 1);
+  assert.equal((await publicDoc("tf-6")).pricePerMonth, 9100);
+});
+
+test("TAQ-440: lifting a moderation hold republishes the text and writes the flag in the same transaction", async () => {
+  await liveThenHidden("tf-7");
+  await db.doc("Users/ownerA/properties/tf-7").set(privateListing({ titles: { ar: PHONE_TITLE, en: "E", hi: "H" } }));
+  const log = await recordTransactions(() => liftByModeration("tf-7", { preHidePublished: true }));
+  assert.ok(log.some((writes) => writes.includes("set:Properties/tf-7") && writes.includes("update:Users/ownerA/properties/tf-7")), JSON.stringify(log));
+  assert.equal((await publicDoc("tf-7")).titles.ar, PHONE_TITLE_PUBLIC);
+  assert.deepEqual((await db.doc("Users/ownerA/properties/tf-7").get()).get("public_text_filtered"), ["titles"]);
+});

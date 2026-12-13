@@ -276,7 +276,9 @@ class _AiLegalClauseAdvisorDialogState
                         ),
                       ),
                     )
-                  else ...[
+                  // TAQ-435: the model and grounding chips belong to a result. With no result yet (a
+                  // fresh or reopened dialog) they stay hidden, so an earlier run's chips never show.
+                  else if (_auditResult != null) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(

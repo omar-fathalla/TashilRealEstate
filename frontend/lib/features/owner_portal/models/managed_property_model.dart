@@ -203,6 +203,14 @@ class ManagedPropertyModel {
   final String? buildingAge;
   final double? securityDeposit;
   final bool? isNegotiable;
+  /// TAQ-452: what the owner paid for the property, private (never synced to the public copy); the
+  /// server uses it for the portfolio's gross yield. Null = not entered; 0 = cleared by the owner.
+  final double? purchasePrice;
+
+  /// TAQ-440: which of the owner's texts the public copy changed because they looked like a phone
+  /// number, as written by the server (`titles`, `descriptions`, `locations`, `buildingName`).
+  /// Read-only here: [toMap] never writes it and the rules refuse every client write of it.
+  final List<String> publicTextFiltered;
 
   const ManagedPropertyModel({
     required this.id,
@@ -236,6 +244,8 @@ class ManagedPropertyModel {
     this.buildingAge,
     this.securityDeposit,
     this.isNegotiable,
+    this.purchasePrice,
+    this.publicTextFiltered = const [],
   });
 
   String getTitle(String lang) => titles[lang] ?? titles['ar'] ?? '';
@@ -289,6 +299,8 @@ class ManagedPropertyModel {
     String? buildingAge,
     double? securityDeposit,
     bool? isNegotiable,
+    double? purchasePrice,
+    List<String>? publicTextFiltered,
   }) {
     return ManagedPropertyModel(
       id: id ?? this.id,
@@ -322,7 +334,17 @@ class ManagedPropertyModel {
       buildingAge: buildingAge ?? this.buildingAge,
       securityDeposit: securityDeposit ?? this.securityDeposit,
       isNegotiable: isNegotiable ?? this.isNegotiable,
+      purchasePrice: purchasePrice ?? this.purchasePrice,
+      publicTextFiltered: publicTextFiltered ?? this.publicTextFiltered,
     );
+  }
+
+  static const List<String> _publicTextFields = ['titles', 'descriptions', 'locations', 'buildingName'];
+
+  /// TAQ-440: the known field names of the server's notice, in the server's order; anything else is ignored.
+  static List<String> parsePublicTextFiltered(dynamic raw) {
+    if (raw is! List) return const [];
+    return [for (final f in _publicTextFields) if (raw.contains(f)) f];
   }
 
   /// A stored property value, or null when it is missing, not a number or not above zero.
@@ -360,6 +382,13 @@ class ManagedPropertyModel {
     );
   }
 
+  /// The listing's photo refs for the edit form: [imageUrls], else [image]; blank or whitespace refs
+  /// are dropped (an empty `image` is 0 photos, not 1).
+  static List<String> draftPhotoRefs(List<String> imageUrls, String image) {
+    final refs = imageUrls.isNotEmpty ? imageUrls : [image];
+    return refs.where((r) => r.trim().isNotEmpty).toList();
+  }
+
   /// Converts this managed property to FastPropertyDraft for editing in the onboarding dialog
   FastPropertyDraft toDraft() {
     final locAr = getLocation('ar');
@@ -378,7 +407,8 @@ class ManagedPropertyModel {
       city = '';
     }
 
-    final images = imageUrls.isNotEmpty ? List<String>.from(imageUrls) : [image];
+    // TAQ-460 (Retest 23 F2): a blank or whitespace ref is no photo, so it never counts toward the minimum.
+    final images = draftPhotoRefs(imageUrls, image);
 
     return FastPropertyDraft(
       countryCode: countryCode,
@@ -390,6 +420,7 @@ class ManagedPropertyModel {
       monthlyRent: pricePerMonth,
       // TAQ-284: the stored specs, blank when the owner left them blank (no invented deposit).
       securityDeposit: securityDeposit,
+      purchasePrice: purchasePrice,
       floor: floor,
       buildingAge: BuildingAge.values.where((a) => a.name == buildingAge).firstOrNull,
       isNegotiable: isNegotiable ?? false,
@@ -404,6 +435,7 @@ class ManagedPropertyModel {
       descriptionEn: getDescription('en'),
       descriptionHi: getDescription('hi'),
       photoUrls: images,
+      publicTextFiltered: publicTextFiltered,
       storedLocations: Map<String, String>.from(locations),
       storedDistrict: district,
       storedCity: city,
@@ -455,6 +487,7 @@ class ManagedPropertyModel {
       'buildingAge': buildingAge,
       'securityDeposit': securityDeposit,
       'isNegotiable': isNegotiable,
+      if (purchasePrice != null) 'purchasePrice': purchasePrice,
       'updatedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -578,6 +611,8 @@ class ManagedPropertyModel {
       buildingAge: map['buildingAge'] is String ? map['buildingAge'] as String : null,
       securityDeposit: map['securityDeposit'] is num ? (map['securityDeposit'] as num).toDouble() : null,
       isNegotiable: map['isNegotiable'] is bool ? map['isNegotiable'] as bool : null,
+      purchasePrice: map['purchasePrice'] is num ? (map['purchasePrice'] as num).toDouble() : null,
+      publicTextFiltered: parsePublicTextFiltered(map['public_text_filtered']),
       amenitiesMap: {
         if (map['amenitiesMap'] is Map)
           for (final e in (map['amenitiesMap'] as Map).entries)

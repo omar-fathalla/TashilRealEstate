@@ -41,20 +41,22 @@ void main() {
     await cloud.close();
   });
 
-  test('a just-published listing stays until the server copy replaces it with its photos', () async {
+  test('a just-published listing is pending until the server copy arrives, and is never filled from the form', () async {
     final cloud = StreamController<List<PropertyItem>>();
     final repo = PropertyRepository.forTesting(cloud.stream);
     cloud.add(const []);
     await pumpEventQueue();
-    repo.addProperty(_item('new'));
+    repo.awaitServerCopy('new');
     cloud.add(const []);
     await pumpEventQueue();
-    expect(repo.getPropertyById('new'), isNotNull);
+    expect(repo.getPropertyById('new'), isNull, reason: 'TAQ-475: nothing from the owner form');
+    expect(repo.isPending('new'), isTrue);
 
     cloud.add([_item('new', images: const ['https://example.test/1.jpg', 'https://example.test/2.jpg', 'https://example.test/3.jpg'])]);
     await pumpEventQueue();
     expect(repo.getPropertyById('new')!.imageUrls, hasLength(3));
     expect(repo.getPropertiesByCountry('EG').where((p) => p.id == 'new'), hasLength(1));
+    expect(repo.isPending('new'), isFalse);
 
     // Once the server has it, hiding it removes it.
     cloud.add(const []);

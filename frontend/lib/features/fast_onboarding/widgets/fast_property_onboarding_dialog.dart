@@ -1,3 +1,4 @@
+import 'package:tashil_real_estate/features/owner_portal/widgets/public_text_filtered_notice.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/widgets/photo_upload_error_banner.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/voice_fill_notice.dart';
 import 'package:tashil_real_estate/core/services/media/offline_publish_resume.dart';
@@ -20,7 +21,6 @@ import 'package:tashil_real_estate/features/fast_onboarding/widgets/property_med
 import 'package:tashil_real_estate/features/fast_onboarding/widgets/voice_property_input_modal.dart';
 import 'package:tashil_real_estate/features/owner_portal/models/managed_property_model.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
-import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
@@ -36,16 +36,21 @@ class FastPropertyOnboardingDialog extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
   final String? existingPropertyId;
 
+  /// TAQ-446: how the edit form reads the owner's text notice fresh each time it opens; tests pass their own.
+  final PublicTextFilteredLoader? publicTextFilteredLoader;
+
   const FastPropertyOnboardingDialog({
     super.key,
     this.initialDraft,
     this.existingPropertyId,
+    this.publicTextFilteredLoader,
   });
 
   static Future<void> show(
     BuildContext context, {
     FastPropertyDraft? initialDraft,
     String? existingPropertyId,
+    PublicTextFilteredLoader? publicTextFilteredLoader,
   }) {
     return TashilTransitions.showM3Dialog(
       context: context,
@@ -53,6 +58,7 @@ class FastPropertyOnboardingDialog extends StatefulWidget {
       builder: (_) => FastPropertyOnboardingDialog(
         initialDraft: initialDraft,
         existingPropertyId: existingPropertyId,
+        publicTextFilteredLoader: publicTextFilteredLoader,
       ),
     );
   }
@@ -68,6 +74,10 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
   final _locationService = LocationGeocodingService();
 
   late FastPropertyDraft _draft;
+
+  // TAQ-446: the server's notice of which texts the public copy changed. Kept apart from `_draft`, which
+  // a voice fill replaces, and read fresh from the owner doc every time the form opens.
+  List<String> _publicTextFiltered = const [];
 
   late TextEditingController _cityCtrl;
   late TextEditingController _districtCtrl;
@@ -139,6 +149,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
     final isUAE = CountryController.isUAE;
     if (widget.initialDraft != null) {
       _draft = widget.initialDraft!;
+      _publicTextFiltered = widget.initialDraft!.publicTextFiltered;
     } else {
       _draft = FastPropertyDraft(
         countryCode: isUAE ? 'AE' : 'EG',
@@ -220,6 +231,21 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       AiFillField.descriptionEn: _descEnCtrl,
     });
     _addressSearchCtrl = TextEditingController();
+    if (isEditing) _refreshPublicTextFiltered();
+  }
+
+  Future<void> _refreshPublicTextFiltered() async {
+    final loader = widget.publicTextFilteredLoader ??
+        (String id) => FirestoreService().fetchPublicTextFiltered(PropertyLifecycleService().currentOwnerId, id);
+    List<String>? fresh;
+    try {
+      fresh = await loader(widget.existingPropertyId!);
+    } catch (e) {
+      debugPrint('Could not refresh the public text notice: $e');
+    }
+    final loaded = fresh;
+    if (!mounted || loaded == null) return;
+    setState(() => _publicTextFiltered = loaded);
   }
 
   @override
@@ -561,31 +587,13 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         buildingAge: _draft.buildingAge?.name,
         securityDeposit: _draft.securityDeposit,
         isNegotiable: _draft.isNegotiable,
+        // TAQ-452: the dialog has no price field; keep the owner's stored price.
+        purchasePrice: _draft.purchasePrice,
       );
 
-      // 2. Add to Public Marketplace (السوق العقاري العام)
-      final propertyItem = PropertyItem(
-        id: propId,
-        countryCode: _draft.countryCode,
-        currencyCode: _draft.currency,
-        titles: content.titles,
-        descriptions: content.descriptions,
-        propertyTypeCode: _draft.propertyType,
-        locations: ListingContent.locationsFor(_draft),
-        cityCode: ListingContent.cityCodeFor(_draft, cityCode),
-        pricePerMonth: _draft.monthlyRent,
-        bedrooms: _draft.bedrooms,
-        bathrooms: _draft.bathrooms,
-        areaSqM: _draft.areaSqm.toDouble(),
-        imageUrls: List<String>.from(_draft.photoUrls),
-        amenitiesMap: content.amenities,
-        isFurnished: content.isFurnished,
-        // TAQ-282: only the server features a listing (a new one never is).
-        isFeatured: false,
-        agencyNames: PropertyItem.platformAgencyNames,
-        // TAQ-269: a new listing has no reviews, so it shows no rating.
-        rating: 0,
-      );
+      // 2. TAQ-475 (Retest 24 H1): nothing goes to the marketplace from this form. The listing
+      // appears when the server's public copy arrives (the server may mask its texts).
+
       // 3. Persist to Owner's dedicated Firestore tree first; local lists change only once it is saved.
       final ownerId = PropertyLifecycleService().currentOwnerId;
       // TAQ-293: save once; the local list gets the uploaded photo URLs without a second save.
@@ -602,10 +610,10 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
       if (isEditing) {
         await PropertyLifecycleService().updateProperty(savedProp, persist: false);
-        PropertyRepository().updateProperty(propertyItem);
+        PropertyRepository().awaitServerCopy(propId);
       } else {
         await PropertyLifecycleService().addProperty(savedProp, persist: false);
-        PropertyRepository().addProperty(propertyItem);
+        PropertyRepository().awaitServerCopy(propId);
       }
 
       if (!mounted) return;
@@ -968,6 +976,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                 controller: _districtCtrl,
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('districtLabel')} (إجباري 🔴)',
+                                  helperText: PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'locations'),
+                                  helperMaxLines: 3,
                                   prefixIcon: const Icon(Icons.map_rounded, size: 18),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -986,6 +996,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                                 controller: _buildingNameCtrl,
                                 decoration: InputDecoration(
                                   labelText: '${loc.tr('buildingCompoundLabel')} (اختياري 🟢)',
+                                  helperText: PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'buildingName'),
+                                  helperMaxLines: 3,
                                   prefixIcon: const Icon(Icons.domain_rounded, size: 18),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1233,15 +1245,29 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                         ),
                         const SizedBox(height: 14),
 
+                        // TAQ-440: the server's notice that the public copy hid what looked like a phone number.
+                        if (_publicTextFiltered.isNotEmpty) ...[
+                          PublicTextFilteredBanner(fields: _publicTextFiltered),
+                          const SizedBox(height: 10),
+                        ],
                         TextFormField(
                           controller: _titleArCtrl,
                           decoration: InputDecoration(
                             labelText: '${loc.tr('propertyTitleField')} (إجباري 🔴)',
+                            helperText: PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'titles'),
+                            helperMaxLines: 3,
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                           ),
                           validator: (v) => (v == null || v.trim().isEmpty) ? loc.tr('fieldRequiredError') : null,
-                          onChanged: (v) => _draft.titleAr = v,
+                          // TAQ-441: like the description (TAQ-269), once the owner types a title that title is what
+                          // every language shows; a voice-fill title in English or Hindi no longer replaces it.
+                          onChanged: (v) {
+                            _draft.titleAr = v;
+                            _draft.titleEn = '';
+                            _draft.titleHi = '';
+                            _titleEnCtrl.clear();
+                          },
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -1263,8 +1289,11 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
                           maxLines: 3,
                           decoration: InputDecoration(
                             hintText: loc.tr('detailedDescriptionHint'),
-                            helperText: loc.tr('publicDescriptionContactNotice'),
-                            helperMaxLines: 3,
+                            helperText: [
+                              PublicTextFiltered.hintFor(loc, _publicTextFiltered, 'descriptions'),
+                              loc.tr('publicDescriptionContactNotice'),
+                            ].whereType<String>().join('\n'),
+                            helperMaxLines: 6,
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             contentPadding: const EdgeInsets.all(12),
                           ),

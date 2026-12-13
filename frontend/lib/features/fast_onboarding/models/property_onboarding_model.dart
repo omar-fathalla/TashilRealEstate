@@ -42,6 +42,8 @@ class FastPropertyDraft {
   PaymentFrequency paymentFrequency;
   // 🟢 الاختياري:
   double? securityDeposit;
+  /// TAQ-452: private purchase price for the portfolio yield; never part of the public copy.
+  double? purchasePrice;
   bool isBillsIncluded;
   bool isNegotiable;
 
@@ -89,6 +91,9 @@ class FastPropertyDraft {
   String? storedCity;
   String? storedCityCode;
 
+  // TAQ-440: the owner's texts the public copy changed (from the server's notice), so the form can say so.
+  final List<String> publicTextFiltered;
+
   FastPropertyDraft({
     // Section 1: Location
     // TAQ-297: unknown until the address is resolved (0 hides the coordinates and map pin); a
@@ -106,6 +111,7 @@ class FastPropertyDraft {
     this.currency = 'EGP',
     this.paymentFrequency = PaymentFrequency.monthly,
     this.securityDeposit = 50000,
+    this.purchasePrice,
     this.isBillsIncluded = false,
     // TAQ-284: optional specs start blank; nothing is assumed for the owner.
     this.isNegotiable = false,
@@ -144,6 +150,7 @@ class FastPropertyDraft {
     this.storedDistrict,
     this.storedCity,
     this.storedCityCode,
+    this.publicTextFiltered = const [],
   }) : photoUrls = photoUrls ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -161,6 +168,7 @@ class FastPropertyDraft {
         'currency': currency,
         'paymentFrequency': paymentFrequency.name,
         'securityDeposit': securityDeposit,
+        'purchasePrice': purchasePrice,
         'isBillsIncluded': isBillsIncluded,
         'isNegotiable': isNegotiable,
 
@@ -247,6 +255,7 @@ class FastPropertyDraft {
       currency: json['currency']?.toString() ?? 'EGP',
       paymentFrequency: parseFrequency(json['paymentFrequency']),
       securityDeposit: (json['securityDeposit'] as num?)?.toDouble() ?? 50000,
+      purchasePrice: (json['purchasePrice'] as num?)?.toDouble(),
       isBillsIncluded: json['isBillsIncluded'] == true,
       isNegotiable: json['isNegotiable'] == true,
       propertyType: json['propertyType']?.toString() ?? 'apartment',

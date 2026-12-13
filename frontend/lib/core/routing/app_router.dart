@@ -18,7 +18,6 @@ import 'package:tashil_real_estate/features/smart_valuation/smart_valuation_scre
 import 'package:tashil_real_estate/features/lease_builder/lease_builder_screen.dart';
 import 'package:tashil_real_estate/features/rent_collection/rent_collection_screen.dart';
 import 'package:tashil_real_estate/features/image_moderation/image_moderation_screen.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/investor_dashboard_screen.dart';
 import 'package:tashil_real_estate/features/market_index/market_index_screen.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/fast_onboarding_screen.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
@@ -28,6 +27,9 @@ import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/owner_portal/payment_schedule_screen.dart';
 import 'package:tashil_real_estate/features/account/account_deletion_screen.dart';
 import 'package:tashil_real_estate/features/legal/legal_page_screen.dart';
+
+/// TAQ-460: where the retired `/investor-dashboard` link goes (the owner's real portfolio).
+const String investorDashboardRedirect = '/owner?tab=portfolio';
 
 /// Decides where a navigation to [uri] should go, using [RouteAccess]:
 /// - protected routes wait on `/auth-check` while the role is still loading,
@@ -77,6 +79,8 @@ String initialLocationFor(Uri browserUrl) {
     if (path == document.route) return document.route;
   }
   if (path == AccountDeletionScreen.route) return AccountDeletionScreen.route; // TAQ-347
+  // TAQ-475 (Retest 24 O2b): the plain retired address opens the portfolio too, not the marketplace.
+  if (path == '/investor-dashboard') return investorDashboardRedirect;
   return listingRouteForPath(path) ?? '/';
 }
 
@@ -123,7 +127,9 @@ GoRouter buildAppRouter({
       route('/checkout', (state) => TenantCheckoutScreen(invoiceId: state.uri.queryParameters['invoice'])),
       route('/payment-schedule', (state) => PaymentScheduleScreen(propertyId: state.uri.queryParameters['property'])),
       route('/image-moderation', (_) => const ImageModerationScreen()),
-      route('/investor-dashboard', (_) => const InvestorDashboardScreen()),
+      // TAQ-460 (Retest 23 O2): the sample investor dashboard is gone; old links open the owner's
+      // real portfolio (the Owner portal's own role gate applies there).
+      GoRoute(path: '/investor-dashboard', redirect: (context, state) => investorDashboardRedirect),
       route('/market-index', (_) => const MarketIndexScreen()),
       route('/fast-onboarding', (state) {
         final extra = state.extra as Map<String, dynamic>?;
@@ -141,7 +147,7 @@ GoRouter buildAppRouter({
       route('/super-admin', (_) => const SuperAdminDashboard()),
       route('/admin', (state) => AdminDashboard(initialView: state.uri.queryParameters['view'])),
       route('/agency', (_) => const AgencyDashboard()),
-      route('/owner', (_) => const OwnerDashboard()),
+      route('/owner', (state) => OwnerDashboard(initialView: OwnerDashboard.viewForTab(state.uri.queryParameters['tab']))),
       route('/tenant', (_) => const TenantDashboard()),
     ],
   );

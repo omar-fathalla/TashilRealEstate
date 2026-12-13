@@ -3,12 +3,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
-import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
 import 'package:tashil_real_estate/features/owner_portal/owner_dashboard.dart';
 import 'package:tashil_real_estate/features/agency_workspace/agency_dashboard.dart';
 import 'package:tashil_real_estate/features/super_admin/super_admin_dashboard.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/views/pricing_view.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/widgets/dynamic_pricing_tab_view.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/widgets/dynamic_yield_curve_tab_view.dart';
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 
 void main() {
@@ -70,7 +71,7 @@ void main() {
       expect(find.text('Investor & Portfolio Analytics'), findsNothing);
     });
 
-    testWidgets('OwnerDashboard includes Investor Dashboard in Rail and Drawer', (tester) async {
+    testWidgets('TAQ-460: OwnerDashboard shows Overview, Portfolio and Pricing; no Analytics or investor dashboard', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -81,11 +82,37 @@ void main() {
       await tester.pumpWidget(wrapWithApp(const OwnerDashboard()));
       await tester.pumpAndSettle();
 
-      // Verify the Investor Dashboard destination is present in Owner Navigation
-      expect(find.text('التحليلات'), findsWidgets);
+      expect(find.byKey(const Key('ownerNavPortfolio')), findsOneWidget);
+      expect(find.byKey(const Key('ownerNavPricing')), findsOneWidget);
+      expect(find.text('نظرة عامة'), findsWidgets);
+      expect(find.text('المحفظة'), findsWidgets);
+      expect(find.text('التسعير'), findsWidgets);
+      expect(find.text('التحليلات'), findsNothing);
+      expect(find.text('لوحة المستثمر وتحليلات المحفظة العقارية'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('ownerNavPricing')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PricingView), findsOneWidget);
+      expect(find.byType(DynamicPricingTabView), findsOneWidget);
     });
 
-    testWidgets('AgencyDashboard hides the Investor mockup by default and shows it behind the flag (TAQ-152)', (tester) async {
+    testWidgets('TAQ-460: /owner?tab=portfolio and ?tab=pricing open those views', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      expect(OwnerDashboard.viewForTab('portfolio'), OwnerDashboard.portfolioViewIndex);
+      expect(OwnerDashboard.viewForTab('pricing'), OwnerDashboard.pricingViewIndex);
+      expect(OwnerDashboard.viewForTab('nope'), 0);
+      expect(OwnerDashboard.viewForTab(null), 0);
+      await tester.pumpWidget(wrapWithApp(const OwnerDashboard(initialView: OwnerDashboard.pricingViewIndex)));
+      await tester.pumpAndSettle();
+      expect(find.byType(PricingView), findsOneWidget);
+    });
+
+    testWidgets('TAQ-460: AgencyDashboard has Pricing (not a mock tab) and no investor dashboard', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -96,13 +123,13 @@ void main() {
       await tester.pumpWidget(wrapWithApp(const AgencyDashboard()));
       await tester.pumpAndSettle();
       expect(find.text('لوحة المستثمر وتحليلات المحفظة العقارية'), findsNothing);
-
-      await tester.pumpWidget(wrapWithApp(const AgencyDashboard(key: ValueKey('flag-on'), showMockTabs: true)));
+      expect(find.byKey(const Key('agencyNavPricing')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('agencyNavPricing')));
       await tester.pumpAndSettle();
-      expect(find.text('لوحة المستثمر وتحليلات المحفظة العقارية'), findsWidgets);
+      expect(find.byType(PricingView), findsOneWidget);
     });
 
-    testWidgets('SuperAdminDashboard includes and renders Investor Dashboard at index 5', (tester) async {
+    testWidgets('TAQ-460: SuperAdminDashboard renders Pricing at index 5', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -112,52 +139,29 @@ void main() {
 
       await tester.pumpWidget(wrapWithApp(const SuperAdminDashboard(initialIndex: 5)));
       await tester.pumpAndSettle();
-
-      // Verify InvestorDashboardView is actively rendered
-      expect(find.byType(InvestorDashboardView), findsOneWidget);
-      expect(find.text('لوحة المستثمر وتحليلات المحفظة العقارية'), findsWidgets);
+      expect(find.byType(PricingView), findsOneWidget);
+      expect(find.byType(DynamicPricingTabView), findsOneWidget);
+      expect(find.byKey(const Key('adminNavPricing')), findsOneWidget);
+      expect(find.text('لوحة المستثمر وتحليلات المحفظة العقارية'), findsNothing);
     });
 
-    testWidgets('InvestorDashboardView renders M3 Connected Button Group and Elevated Cards', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
+    testWidgets('TAQ-460: PricingView switches between the optimizer and the full curve, in AR, EN and HI', (tester) async {
+      tester.view.physicalSize = const Size(1600, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
-
-      await tester.pumpWidget(wrapWithApp(const InvestorDashboardView()));
+      for (final locale in const [Locale('ar'), Locale('en'), Locale('hi')]) {
+        await tester.pumpWidget(wrapWithApp(PricingView(key: ValueKey(locale.languageCode)), locale: locale));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('pricingSampleNotice')), findsOneWidget);
+        expect(find.byType(TashilConnectedButtonGroup<int>), findsOneWidget);
+        expect(find.byType(DynamicPricingTabView), findsOneWidget);
+      }
+      await tester.tap(find.descendant(of: find.byType(TashilConnectedButtonGroup<int>), matching: find.byIcon(Icons.show_chart_rounded)).first);
       await tester.pumpAndSettle();
-
-      // 1. Verify 4 M3 elevated KPI Hero cards exist
-      expect(find.byType(TashilCard), findsWidgets);
-      expect(find.text('قيمة المحفظة العقارية الحية'), findsOneWidget);
-      // TAQ-181: the sample-data notice is shown.
-      expect(find.byKey(const Key('investorSampleDataNotice')), findsOneWidget);
-      expect(find.text('بيانات تجريبية: الأرقام في هذه الصفحة أمثلة توضيحية وليست محفظة حقيقية.'), findsOneWidget);
-      expect(find.text('صافي التدفقات النقدية السنوية'), findsOneWidget);
-      expect(find.text('صافي عائد الاستثمار'), findsOneWidget);
-      expect(find.text('معدل إشغال المحفظة'), findsOneWidget);
-
-      // 2. Verify M3 TashilConnectedButtonGroup<int> subtab switcher
-      expect(find.byType(TashilConnectedButtonGroup<int>), findsOneWidget);
-      expect(find.text('أصول المحفظة والعوائد'), findsOneWidget);
-      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsOneWidget);
-      expect(find.text('حركة التدفقات النقدية'), findsOneWidget);
-      expect(find.text('سجل التحويلات'), findsOneWidget);
-      expect(find.text('الرسوم والمؤشرات'), findsOneWidget);
-
-      // 3. Verify AnimatedSwitcher is present for smooth transitions
-      expect(find.byType(AnimatedSwitcher), findsWidgets);
-
-      // 4. Test switching subtab to Monthly Cash Flow
-      final cashFlowTabFinder = find.text('حركة التدفقات النقدية');
-      await tester.ensureVisible(cashFlowTabFinder);
-      await tester.tap(cashFlowTabFinder);
-      await tester.pumpAndSettle();
-
-      // Verify cash flow subtab content is displayed
-      expect(find.text('اضغط لعرض تفاصيل الوحدات والتحصيل'), findsOneWidget);
+      expect(find.byType(DynamicYieldCurveTabView), findsOneWidget);
     });
 
     testWidgets('PublicHeaderNavbar does NOT expose AI Image Moderation in dropdown or drawer', (tester) async {
