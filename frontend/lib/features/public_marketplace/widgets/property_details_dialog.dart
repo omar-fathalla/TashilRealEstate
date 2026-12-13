@@ -360,7 +360,7 @@ class _PropertyDetailsDialogState extends State<PropertyDetailsDialog> {
                                         child: _buildSpecItem(
                                           theme,
                                           Icons.chair_outlined,
-                                          widget.property.isFurnished ? loc.tr('furnished') : loc.tr('unfurnished'),
+                                          loc.tr(widget.property.furnishingLabelKey), // TAQ-491
                                           isMobile,
                                         ),
                                       ),
