@@ -6,7 +6,7 @@ import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/features/dynamic_pricing/widgets/dynamic_pricing_tab_view.dart';
 import 'package:tashil_real_estate/features/dynamic_pricing/widgets/dynamic_yield_curve_tab_view.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/views/pricing_view.dart';
 import 'package:tashil_real_estate/features/owner_portal/views/owner_financials_view.dart';
 
 Widget _buildTestApp(Widget child, {Locale locale = const Locale('ar')}) {
@@ -66,11 +66,11 @@ void main() {
       expect(find.byType(DynamicPricingTabView), findsNothing);
     });
 
-    testWidgets('InvestorDashboardView contains Dynamic Pricing Engine and Full Interactive Curve as independent tabs', (tester) async {
+    testWidgets('TAQ-460: PricingView contains Dynamic Pricing Engine and Full Interactive Curve as independent tabs', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1600, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(_buildTestApp(const InvestorDashboardView()));
+      await tester.pumpWidget(_buildTestApp(const PricingView()));
       await tester.pumpAndSettle();
 
       final loc = AppLocalizations(const Locale('ar'));
@@ -79,12 +79,12 @@ void main() {
       final dynamicPricingTab = find.text(loc.tr('dynamicYieldOptimizerTitle'));
       final fullCurveTab = find.text(loc.tr('fullInteractiveCurveTab'));
 
-      expect(dynamicPricingTab, findsOneWidget);
+      expect(dynamicPricingTab, findsWidgets);
       expect(fullCurveTab, findsOneWidget);
 
       // Tap Dynamic Pricing tab
-      await tester.ensureVisible(dynamicPricingTab);
-      await tester.tap(dynamicPricingTab);
+      await tester.ensureVisible(dynamicPricingTab.first);
+      await tester.tap(dynamicPricingTab.first);
       await tester.pumpAndSettle();
 
       // Verify DynamicPricingTabView is loaded
@@ -101,19 +101,19 @@ void main() {
       expect(find.text(loc.tr('dynamicYieldOptimizerSubtitle')), findsOneWidget);
     });
 
-    testWidgets('Tapping "عرض المنحنى التفاعلي الكامل" inside DynamicPricingTabView switches to curve tab in InvestorDashboardView', (tester) async {
+    testWidgets('Tapping "عرض المنحنى التفاعلي الكامل" inside DynamicPricingTabView switches to curve tab in PricingView', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1600, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(_buildTestApp(const InvestorDashboardView()));
+      await tester.pumpWidget(_buildTestApp(const PricingView()));
       await tester.pumpAndSettle();
 
       final loc = AppLocalizations(const Locale('ar'));
 
       // Switch to Dynamic Pricing tab
       final dynamicPricingTab = find.text(loc.tr('dynamicYieldOptimizerTitle'));
-      await tester.ensureVisible(dynamicPricingTab);
-      await tester.tap(dynamicPricingTab);
+      await tester.ensureVisible(dynamicPricingTab.first);
+      await tester.tap(dynamicPricingTab.first);
       await tester.pumpAndSettle();
 
       expect(find.byType(DynamicPricingTabView), findsOneWidget);
@@ -137,7 +137,7 @@ void main() {
 
       // Test English
       LocaleController.setLocale(const Locale('en'));
-      await tester.pumpWidget(_buildTestApp(const InvestorDashboardView(), locale: const Locale('en')));
+      await tester.pumpWidget(_buildTestApp(const PricingView(), locale: const Locale('en')));
       await tester.pumpAndSettle();
 
       final enLoc = AppLocalizations(const Locale('en'));
@@ -153,7 +153,7 @@ void main() {
 
       // Test Hindi
       LocaleController.setLocale(const Locale('hi'));
-      await tester.pumpWidget(_buildTestApp(const InvestorDashboardView(), locale: const Locale('hi')));
+      await tester.pumpWidget(_buildTestApp(const PricingView(), locale: const Locale('hi')));
       await tester.pumpAndSettle();
 
       final hiLoc = AppLocalizations(const Locale('hi'));

@@ -5,7 +5,6 @@ import 'package:tashil_real_estate/core/design_system/cards/tashil_cards.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
 import 'package:tashil_real_estate/features/lease_builder/views/leases_management_view.dart';
 import 'package:tashil_real_estate/features/owner_portal/views/owner_financials_view.dart';
 import 'package:tashil_real_estate/features/owner_portal/views/owner_overview_view.dart';
@@ -225,18 +224,6 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(buildTestableWidget(const LeasesManagementView()));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(TashilKpiGrid), findsOneWidget);
-      expect(find.byType(TashilKpiCard), findsNWidgets(4));
-    });
-
-    testWidgets('InvestorDashboardView uses 4 TashilKpiCards in TashilKpiGrid', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(buildTestableWidget(const InvestorDashboardView()));
       await tester.pumpAndSettle();
 
       expect(find.byType(TashilKpiGrid), findsOneWidget);

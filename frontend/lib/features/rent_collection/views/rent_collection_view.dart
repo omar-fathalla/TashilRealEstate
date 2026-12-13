@@ -350,7 +350,8 @@ class _RentCollectionViewState extends State<RentCollectionView> {
       context.pop();
       return;
     }
-    context.go('/investor-dashboard');
+    // TAQ-460: the sample investor dashboard is gone; with nothing to go back to, open the home page.
+    context.go('/');
   }
 
   // --- 1. Header ---

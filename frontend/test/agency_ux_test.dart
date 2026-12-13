@@ -11,7 +11,6 @@ import 'package:tashil_real_estate/features/agency_workspace/services/agency_ide
 import 'package:tashil_real_estate/features/agency_workspace/widgets/agency_profile_dialog.dart';
 import 'package:tashil_real_estate/features/agency_workspace/views/crm_view.dart';
 import 'package:tashil_real_estate/features/financial_kpi_dashboard/views/financial_kpi_dashboard_view.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
 
 class FakeIdentitySource implements AgencyIdentitySource {
   final AgencyIdentity identity;
@@ -240,14 +239,14 @@ void main() {
       expect(FeatureFlags.agencyMockTabs, isFalse);
     });
 
-    testWidgets('CRM and Investor are left out of the rail by default', (tester) async {
+    testWidgets('CRM is left out of the rail by default; the investor dashboard is gone (TAQ-460)', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
       await pumpApp(tester, AgencyDashboard(identitySource: FakeIdentitySource(sara)));
       expect(find.text('Clients'), findsNothing);
       expect(find.byType(CrmView), findsNothing);
-      expect(find.byType(InvestorDashboardView), findsNothing);
+      expect(find.text('Investor Dashboard & Portfolio Analytics'), findsNothing);
       expect(find.text('Contracts'), findsWidgets);
     });
 

@@ -485,3 +485,37 @@ test("TAQ-150: an agency listing carries its agency's name, the ORN once verifie
   });
   assert.ok(after, "the listing kept the old ORN or name");
 });
+
+test("TAQ-460: a price-only edit skips the sync, the text filter and moderation; only the summary recomputes", async () => {
+  await db.doc("Users/price-owner").set({ role: "Owner" });
+  const priv = db.doc("Users/price-owner/properties/price-smoke");
+  await priv.set({ isPublished: true, rentalStatus: "available", countryCode: "EG", titles: { en: "Price smoke" }, pricePerMonth: 9000 });
+  const live = await waitFor(async () => {
+    const snap = await db.doc("Properties/price-smoke").get();
+    return snap.exists && snap.get("is_published") === true ? snap : null;
+  });
+  assert.ok(live, "listing was not published");
+  const summary = db.doc("Users/price-owner/portfolio_summary/price-smoke");
+  assert.ok(await waitFor(async () => (await summary.get()).exists), "no summary for the listing");
+  // Let the sync's own write-backs settle, then take the public doc's update time.
+  await new Promise((r) => setTimeout(r, 2500));
+  const publicBefore = await db.doc("Properties/price-smoke").get();
+  const privBefore = await priv.get();
+
+  await priv.update({ purchasePrice: 1800000, updatedAt: new Date() });
+  const priced = await waitFor(async () => {
+    const s = await summary.get();
+    return s.get("purchase_price_set") === true ? s : null;
+  });
+  assert.ok(priced, "the summary did not pick up the price");
+  await new Promise((r) => setTimeout(r, 2500));
+  const publicAfter = await db.doc("Properties/price-smoke").get();
+  assert.equal(publicAfter.updateTime.toMillis(), publicBefore.updateTime.toMillis(), "the public doc was not rewritten");
+  assert.equal(publicAfter.get("purchasePrice"), undefined, "the price never reaches the public doc");
+  assert.equal(publicAfter.get("is_published"), true);
+  const privAfter = (await priv.get()).data();
+  assert.deepEqual(privAfter.public_text_filtered, privBefore.get("public_text_filtered"), "the text filter did not run again");
+  assert.equal(privAfter.isPublished, true);
+  assert.equal(privAfter.rentalStatus, "available");
+  assert.equal((await db.doc("PropertyModeration/price-smoke").get()).exists, false, "no moderation doc was created");
+});

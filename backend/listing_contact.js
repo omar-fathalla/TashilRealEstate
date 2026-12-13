@@ -22,6 +22,27 @@ function localizedText(map, flatFallback, maxLength) {
   return result;
 }
 
+// TAQ-440: the owner-typed texts of a listing that the public copy changes because they hold what
+// looks like a phone number, email or link. Field names only, never the text itself, in a fixed
+// order. The sync trigger stores them on the private doc in the same transaction as the public copy.
+const FILTERED_TEXT_MAPS = [["titles", "title"], ["descriptions", "description"], ["locations", "location"]];
+
+function textLosesContact(value) {
+  return typeof value === "string" && stripContacts(value).trim() !== value.trim();
+}
+
+function filteredTextFields(data) {
+  const fields = [];
+  const owner = data && typeof data === "object" ? data : {};
+  for (const [key, flatKey] of FILTERED_TEXT_MAPS) {
+    const map = owner[key];
+    const source = map && typeof map === "object" && !Array.isArray(map) ? map : null;
+    if (MARKETPLACE_LOCALES.some((locale) => textLosesContact(source ? source[locale] : owner[flatKey]))) fields.push(key);
+  }
+  if (textLosesContact(owner.buildingName)) fields.push("buildingName");
+  return fields;
+}
+
 // Listings from the owner tree are contacted through the platform, never the owner directly:
 // visitors use the viewing and rental request buttons, so a listing carries no phone number
 // (TAQ-150). A listing of an agency shows that agency's own name instead, and its ORN once a
@@ -72,6 +93,7 @@ function listingContactFields(agency) {
 module.exports = {
   MARKETPLACE_LOCALES,
   cleanText,
+  filteredTextFields,
   localizedText,
   PLATFORM_AGENCY_NAMES,
   PLATFORM_AGENCY_PHONE,

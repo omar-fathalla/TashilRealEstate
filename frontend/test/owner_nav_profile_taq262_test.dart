@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
+import 'package:tashil_real_estate/features/owner_portal/views/owner_portfolio_view.dart';
 import 'package:tashil_real_estate/features/owner_portal/owner_dashboard.dart';
 import 'package:tashil_real_estate/features/owner_portal/views/owner_maintenance_view.dart';
 
@@ -34,11 +34,11 @@ void main() {
   test('bar slots map to the matching views', () {
     expect(ownerBottomBarViews, [0, 1, 2, 3, 4, 6]);
     expect(ownerBottomBarSlotFor(6), 5, reason: 'maintenance view highlights the maintenance slot');
-    expect(ownerBottomBarSlotFor(5), 0, reason: 'analytics has no slot');
+    expect(ownerBottomBarSlotFor(5), 0, reason: 'the portfolio has no slot');
     expect(ownerBottomBarSlotFor(8), 0);
   });
 
-  testWidgets('tapping «الصيانة» in the bottom bar opens maintenance, not the investor dashboard', (tester) async {
+  testWidgets('tapping «الصيانة» in the bottom bar opens maintenance, not the portfolio', (tester) async {
     tester.view.physicalSize = const Size(400, 860);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -58,7 +58,7 @@ void main() {
     await tester.tap(find.descendant(of: bar, matching: find.text(loc.tr('navMaintenance'))));
     await tester.pumpAndSettle();
     expect(find.byType(OwnerMaintenanceView), findsOneWidget);
-    expect(find.byType(InvestorDashboardView), findsNothing);
+    expect(find.byType(OwnerPortfolioView), findsNothing);
     expect(tester.widget<NavigationBar>(bar).selectedIndex, 5);
   });
 

@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import '../models/property_item.dart';
+import '../recent_searches.dart';
 import '../../../core/utils/search_tokenizer.dart';
 import '../../../core/services/firestore_service.dart';
 import '../../../core/config/demo_data.dart';
@@ -21,17 +23,39 @@ class PaginatedResult {
 class PropertyRepository {
   static final PropertyRepository _instance = PropertyRepository._internal();
   factory PropertyRepository() => _instance;
-  PropertyRepository._internal() : _countryCache = initialCache(demo: DemoData.enabled) {
+  PropertyRepository._internal() : _countryCache = initialCache(demo: DemoData.enabled), _source = _firestoreSource {
     _sampleIds = _idsIn(_countryCache);
-    _watchFirestore();
+    _listen(_source());
+    _watchAuth(_firebaseUserIds);
   }
 
-  /// A repository fed by [cloud] instead of Firestore, for tests.
+  /// A repository fed by [cloud] instead of Firestore, for tests. With [userIds] it follows those
+  /// auth changes and re-subscribes through [source] (default: `cloud` again).
   @visibleForTesting
-  PropertyRepository.forTesting(Stream<List<PropertyItem>> cloud, {bool demo = false}) : _countryCache = initialCache(demo: demo) {
+  PropertyRepository.forTesting(
+    Stream<List<PropertyItem>> cloud, {
+    bool demo = false,
+    Stream<List<PropertyItem>> Function()? source,
+    Stream<String?> Function()? userIds,
+  }) : _countryCache = initialCache(demo: demo),
+       _source = source ?? (() => cloud) {
     _sampleIds = _idsIn(_countryCache);
     _listen(cloud);
+    if (userIds != null) _watchAuth(userIds);
   }
+
+  /// Where the published listings come from (a new stream on every call).
+  final Stream<List<PropertyItem>> Function() _source;
+
+  static Stream<List<PropertyItem>> _firestoreSource() {
+    try {
+      return FirestoreService().watchMarketplaceProperties();
+    } catch (e) {
+      return Stream<List<PropertyItem>>.error(e);
+    }
+  }
+
+  static Stream<String?> _firebaseUserIds() => FirebaseAuth.instance.authStateChanges().map((u) => u?.uid);
 
   static Set<String> _idsIn(Map<String, List<PropertyItem>> cache) => {for (final l in cache.values) ...l.map((p) => p.id)};
 
@@ -57,21 +81,22 @@ class PropertyRepository {
   /// Ids of the built-in demo listings, which no snapshot removes (demo builds only).
   late final Set<String> _sampleIds;
 
-  /// Listings this device just published, kept until the server's copy arrives (or for
-  /// [_pendingTtl]), so a new listing does not blink out between the write and the sync.
+  /// TAQ-475 (Retest 24 H1): listings this device just saved, until the server's public copy
+  /// arrives (or for [_pendingTtl]). Only their ids are kept: the cache is filled from the server's
+  /// public copy only, never from the owner's form text (which the server may mask).
   final Map<String, DateTime> _pendingLocal = {};
   static const _pendingTtl = Duration(minutes: 5);
 
-  /// TAQ-278: listens to the published listings instead of reading them once, so a listing the
-  /// owner hides disappears, and one shown again comes back, without restarting the app.
-  void _watchFirestore() {
-    Stream<List<PropertyItem>> stream;
-    try {
-      stream = FirestoreService().watchMarketplaceProperties();
-    } catch (e) {
-      stream = Stream<List<PropertyItem>>.error(e);
-    }
-    _listen(stream);
+  /// TAQ-475: the sign-out closes every listener before signing out (TAQ-336), this one included;
+  /// the auth change that follows (and every later sign-in or user switch) starts it again.
+  StreamSubscription<String?>? _authSub;
+  bool _authSeen = false;
+  String? _authUid;
+
+  /// True while this device waits for the server's public copy of [id] after a save.
+  bool isPending(String id) {
+    final at = _pendingLocal[id];
+    return at != null && DateTime.now().difference(at) <= _pendingTtl;
   }
 
   void _listen(Stream<List<PropertyItem>> stream) {
@@ -85,6 +110,47 @@ class PropertyRepository {
     );
   }
 
+  /// Stops listening (tests).
+  @visibleForTesting
+  Future<void> dispose() async {
+    await _authSub?.cancel();
+    await _cloudSub?.cancel();
+  }
+
+  void _watchAuth(Stream<String?> Function() userIds) {
+    try {
+      _authSub = userIds().listen(_onAuthUser, onError: (Object e) => debugPrint('Marketplace auth note: $e'));
+    } catch (e) {
+      debugPrint('Marketplace: no auth stream: $e');
+    }
+  }
+
+  void _onAuthUser(String? uid) {
+    if (!_authSeen) {
+      _authSeen = true;
+      _authUid = uid;
+      return;
+    }
+    if (uid == _authUid) return;
+    _authUid = uid;
+    resetForAuthChange();
+  }
+
+  /// TAQ-475 (Retest 24 H1): on sign-out, sign-in or a user switch the next user starts from the
+  /// server only: the in-memory listings (marketplace list, details, saved and compare all read
+  /// them), the pending saves and the recent searches are cleared, and the listener starts again.
+  @visibleForTesting
+  void resetForAuthChange() {
+    _pendingLocal.clear();
+    for (final list in _countryCache.values) {
+      list.removeWhere((p) => !_sampleIds.contains(p.id));
+    }
+    RecentSearches.clear();
+    isLoaded.value = false;
+    updatesNotifier.value++;
+    _listen(_source());
+  }
+
   void _markLoaded() {
     if (!isLoaded.value) {
       isLoaded.value = true;
@@ -93,15 +159,14 @@ class PropertyRepository {
   }
 
   /// Replaces the cloud listings with [cloud]: listings no longer published are dropped, new ones
-  /// added, changed ones updated (TAQ-282: the server's copy, with its public photo links,
-  /// replaces this device's optimistic one).
+  /// added, changed ones updated. Every entry is the server's public copy.
   @visibleForTesting
   void applyCloudSnapshot(List<PropertyItem> cloud) {
     final now = DateTime.now();
     final cloudIds = {for (final p in cloud) p.id};
     _pendingLocal.removeWhere((id, at) => cloudIds.contains(id) || now.difference(at) > _pendingTtl);
     for (final entry in _countryCache.entries) {
-      entry.value.removeWhere((p) => !_sampleIds.contains(p.id) && !_pendingLocal.containsKey(p.id));
+      entry.value.removeWhere((p) => !_sampleIds.contains(p.id));
     }
     for (final prop in cloud) {
       final list = _countryCache.putIfAbsent(prop.countryCode, () => []);
@@ -132,18 +197,13 @@ class PropertyRepository {
     return null;
   }
 
-  /// Adds a newly published property to the top of the repository
-  void addProperty(PropertyItem property) {
-    if (!_sampleIds.contains(property.id)) _pendingLocal[property.id] = DateTime.now();
-    final list = _countryCache.putIfAbsent(property.countryCode, () => []);
-    list.removeWhere((p) => p.id == property.id);
-    list.insert(0, property);
+  /// TAQ-475 (Retest 24 H1): this device just saved listing [id]. Nothing is added from the form:
+  /// the listing appears (or changes) when the server's public copy arrives, and is pending until
+  /// then. The previous public copy of an edited listing stays as it is.
+  void awaitServerCopy(String id) {
+    if (_sampleIds.contains(id)) return;
+    _pendingLocal[id] = DateTime.now();
     updatesNotifier.value++;
-  }
-
-  /// Updates an existing property
-  void updateProperty(PropertyItem property) {
-    addProperty(property);
   }
 
   /// Drops a deleted property from the local cache (TAQ-245).

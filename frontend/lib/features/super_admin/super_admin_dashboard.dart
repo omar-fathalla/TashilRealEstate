@@ -29,7 +29,7 @@ import 'package:tashil_real_estate/core/design_system/switches/tashil_switches.d
 import 'package:tashil_real_estate/features/architecture_hub/widgets/google_ai_architecture_hub_dialog.dart';
 import 'package:tashil_real_estate/features/portfolio/services/portfolio_controller.dart';
 import 'package:tashil_real_estate/features/rent_collection/views/rent_collection_view.dart';
-import 'package:tashil_real_estate/features/investor_dashboard/views/investor_dashboard_view.dart';
+import 'package:tashil_real_estate/features/dynamic_pricing/views/pricing_view.dart';
 import 'package:tashil_real_estate/features/image_moderation/widgets/ai_image_moderator_dialog.dart';
 import 'package:tashil_real_estate/features/ai_engine_hub/views/ai_engine_hub_view.dart';
 import 'package:tashil_real_estate/core/design_system/firebase_hub/firebase_enterprise_hub_dialog.dart';
@@ -309,7 +309,8 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     _buildEscrowAndAuditView(loc, isMobile, colorScheme),
     _buildDesignSystemHubView(loc, isMobile, colorScheme),
     RentCollectionView(portfolio: _portfolio),
-    const InvestorDashboardView(),
+    // TAQ-460: Dynamic Pricing (the sample investor dashboard is removed).
+    const PricingView(),
     const AiEngineHubView(),
   ];
 
@@ -515,9 +516,10 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           onTap: () => setState(() => _selectedIndex = 4),
         ),
         TashilRailDestination(
-          icon: Icons.show_chart_outlined,
-          selectedIcon: Icons.show_chart_rounded,
-          label: loc.tr('investorDashboardTitle'),
+          key: const Key('adminNavPricing'),
+          icon: Icons.price_change_outlined,
+          selectedIcon: Icons.price_change_rounded,
+          label: loc.tr('navPricing'),
           isSelected: _selectedIndex == 5,
           isExpanded: isExpanded,
           onTap: () => setState(() => _selectedIndex = 5),
@@ -1086,9 +1088,10 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           },
         ),
         TashilDrawerDestination(
-          icon: Icons.show_chart_outlined,
-          selectedIcon: Icons.show_chart_rounded,
-          label: loc.tr('investorDashboardTitle'),
+          key: const Key('adminDrawerPricing'),
+          icon: Icons.price_change_outlined,
+          selectedIcon: Icons.price_change_rounded,
+          label: loc.tr('navPricing'),
           isSelected: _selectedIndex == 5,
           onTap: () {
             Navigator.pop(context);
