@@ -302,6 +302,17 @@ _PropertyStatusBadgeStyle _getPropertyStatusBadgeStyle(
     );
   }
 
+  // TAQ-482: a listing held by moderation is never "Live on Marketplace" for its owner.
+  if (prop.moderationHidden) {
+    return _PropertyStatusBadgeStyle(
+      backgroundColor: isDark ? const Color(0xFF3C2A00) : const Color(0xFFFEF7E0),
+      borderColor: isDark ? const Color(0xFFFBBC04).withValues(alpha: 0.70) : const Color(0xFFFDD663),
+      foregroundColor: isDark ? const Color(0xFFFDD663) : const Color(0xFF8C4A00),
+      label: loc.tr('statusModerationHidden'),
+      icon: Icons.gpp_maybe_rounded,
+    );
+  }
+
   if (prop.isPublished) {
     return _PropertyStatusBadgeStyle(
       backgroundColor: isDark ? const Color(0xFF0D3322) : const Color(0xFFE6F4EA),
@@ -320,6 +331,48 @@ _PropertyStatusBadgeStyle _getPropertyStatusBadgeStyle(
     label: loc.tr('statusHiddenDraft'),
     icon: Icons.visibility_off_rounded,
   );
+}
+
+/// The status chip on an owner's property card (occupied, held by review, live, private draft).
+/// TAQ-482: public so widget tests can check the "Hidden by review" state in AR, EN and HI.
+class OwnerPropertyStatusBadge extends StatelessWidget {
+  final ManagedPropertyModel prop;
+
+  const OwnerPropertyStatusBadge({super.key, required this.prop});
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final statusStyle = _getPropertyStatusBadgeStyle(prop, loc, isDark);
+    return Container(
+      key: const ValueKey('ownerPropertyStatusBadge'),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: statusStyle.backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: statusStyle.borderColor,
+          width: 1.0,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(statusStyle.icon, color: statusStyle.foregroundColor, size: 12),
+          const SizedBox(width: 4),
+          Text(
+            statusStyle.label,
+            style: TextStyle(
+              color: statusStyle.foregroundColor,
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Official Material Design 3 (M3) Owner Properties View for Tashil Real Estate.
@@ -772,8 +825,6 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    final statusStyle = _getPropertyStatusBadgeStyle(prop, loc, isDark);
-
     return TashilCard.outlined(
       borderRadius: BorderRadius.circular(16),
       child: Column(
@@ -798,32 +849,7 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: statusStyle.backgroundColor,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: statusStyle.borderColor,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(statusStyle.icon, color: statusStyle.foregroundColor, size: 12),
-                            const SizedBox(width: 4),
-                            Text(
-                              statusStyle.label,
-                              style: TextStyle(
-                                color: statusStyle.foregroundColor,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      OwnerPropertyStatusBadge(prop: prop),
                       const SizedBox(width: 6),
                       Container(
                         width: 28,

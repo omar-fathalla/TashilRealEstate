@@ -40,6 +40,10 @@ class PropertyShareDialog extends StatefulWidget {
   final VoidCallback? onToggleVisibility;
   final bool isPublished;
 
+  /// TAQ-482: the listing is held by moderation. The owner gets a note instead of Hide/Show:
+  /// neither can lift the hold, only the review can.
+  final bool moderationHidden;
+
   const PropertyShareDialog({
     super.key,
     required this.id,
@@ -51,6 +55,7 @@ class PropertyShareDialog extends StatefulWidget {
     this.onDelete,
     this.onToggleVisibility,
     this.isPublished = true,
+    this.moderationHidden = false,
   });
 
   /// Factory helper for ManagedPropertyModel (Owner Portal)
@@ -68,7 +73,8 @@ class PropertyShareDialog extends StatefulWidget {
         countryCode: property.countryCode,
         onDelete: () => DeletePropertyFlow.run(hostContext, property),
         isPublished: property.isPublished,
-        onToggleVisibility: property.isOccupied ? null : () => toggleVisibility(hostContext, property),
+        moderationHidden: property.moderationHidden,
+        onToggleVisibility: property.isOccupied || property.moderationHidden ? null : () => toggleVisibility(hostContext, property),
       ),
     );
   }
@@ -411,7 +417,31 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
                   ),
                 ],
               ),
-              if (widget.onToggleVisibility != null) ...[
+              if (widget.moderationHidden) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const ValueKey('propertyModerationHeldNote'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.gpp_maybe_rounded, size: 20, color: colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          loc.tr('propModerationHeldNote'),
+                          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (widget.onToggleVisibility != null && !widget.moderationHidden) ...[
                 const SizedBox(height: 12),
                 TashilButton.outlined(
                   key: const ValueKey('propertyVisibilityAction'),
