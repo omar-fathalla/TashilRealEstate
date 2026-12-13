@@ -38,6 +38,7 @@ import 'package:tashil_real_estate/features/owner_portal/models/managed_property
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/edit_listing_state.dart';
 
 class FastOnboardingScreen extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
@@ -59,6 +60,9 @@ class FastOnboardingScreen extends StatefulWidget {
 
 class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   bool get isEditing => widget.existingPropertyId != null;
+
+  /// TAQ-480: the owner's answer to the draft prompt, reused when a queued save resumes by itself.
+  bool? _draftPublishChoice;
   final _formKey = GlobalKey<FormState>();
   final _service = GeminiOnboardingService();
   final _locationService = LocationGeocodingService();
@@ -716,6 +720,16 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       return;
     }
 
+    // TAQ-480 (Retest 24 O3): an edit keeps the stored publish state, rent status and installments;
+    // saving a Private Draft asks whether to publish it now or keep it as a draft.
+    var keep = isEditing ? EditListingState.from(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
+    if (keep.isDraft) {
+      final publish = auto ? _draftPublishChoice : await askPublishDraftOnSave(context);
+      if (publish == null || !mounted) return;
+      _draftPublishChoice = publish;
+      keep = keep.withPublish(publish);
+    }
+
     setState(() {
       _isSubmitting = true;
       _photoUploadErrorKey = null;
@@ -750,9 +764,9 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         areaSqM: _draft.areaSqm.toDouble(),
         image: _draft.photoUrls.isNotEmpty ? _draft.photoUrls.first : '',
         imageUrls: List<String>.from(_draft.photoUrls),
-        isPublished: true,
-        rentalStatus: PropertyRentalStatus.available,
-        installments: const [],
+        isPublished: keep.isPublished,
+        rentalStatus: keep.rentalStatus,
+        installments: keep.installments,
         isFurnished: content.isFurnished,
         amenitiesMap: content.amenities,
         // TAQ-284: kept in the owner's private doc so editing shows exactly what was entered.
