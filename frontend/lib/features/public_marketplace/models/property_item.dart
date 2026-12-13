@@ -38,6 +38,17 @@ class PropertyItem {
 
   bool get isVerifiedAgency => agencyOrn.isNotEmpty;
 
+  /// The owner form's semi-furnished amenity in each language (see ListingContent.amenitiesFor).
+  static const Set<String> semiFurnishedAmenities = {'Semi Furnished', 'نصف مفروش', 'अर्ध-सुसज्जित'};
+
+  /// TAQ-491 (Retest 26): a semi-furnished listing is stored as isFurnished == true plus the
+  /// "Semi Furnished" amenity, so the flag alone read as "Furnished".
+  bool get isSemiFurnished =>
+      isFurnished && amenitiesMap.values.any((list) => list.any((a) => semiFurnishedAmenities.contains(a.trim())));
+
+  /// The localization key of the listing's furnishing: furnished, semi-furnished or unfurnished.
+  String get furnishingLabelKey => !isFurnished ? 'unfurnished' : (isSemiFurnished ? 'semiFurnishedOption' : 'furnished');
+
   const PropertyItem({
     required this.id,
     this.countryCode = 'EG',
