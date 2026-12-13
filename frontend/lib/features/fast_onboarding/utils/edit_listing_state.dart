@@ -16,6 +16,7 @@ class EditListingState {
     required this.rentalStatus,
     required this.installments,
     required this.isDraft,
+    this.isHeld = false,
   });
 
   final bool isPublished;
@@ -24,6 +25,17 @@ class EditListingState {
 
   /// The stored listing is a Private Draft (not published), so the save asks before it goes live.
   final bool isDraft;
+
+  /// TAQ-492: moderation holds the stored listing hidden (the server mirror on the owner doc), so a
+  /// save keeps it hidden whatever the owner chose.
+  final bool isHeld;
+
+  /// TAQ-492: what the owner is told after the save.
+  ListingSaveOutcome get saveOutcome => isHeld
+      ? ListingSaveOutcome.held
+      : (!isPublished || rentalStatus != PropertyRentalStatus.available)
+          ? ListingSaveOutcome.notListed
+          : ListingSaveOutcome.live;
 
   static const EditListingState newListing = EditListingState(
     isPublished: true,
@@ -40,6 +52,7 @@ class EditListingState {
           rentalStatus: stored.rentalStatus,
           installments: stored.installments,
           isDraft: !stored.isPublished,
+          isHeld: stored.moderationHidden,
         );
 
   EditListingState withPublish(bool publish) => EditListingState(
@@ -47,8 +60,31 @@ class EditListingState {
         rentalStatus: rentalStatus,
         installments: installments,
         isDraft: isDraft,
+        isHeld: isHeld,
       );
 }
+
+/// TAQ-492: after a save the listing is live, held by moderation, or not listed (a private draft or
+/// a rented listing). Only a live listing is announced as live on the marketplace.
+enum ListingSaveOutcome { live, held, notListed }
+
+/// The title and body keys of the "saved" dialog of the full-screen form.
+({String title, String body}) listingSavedMessageKeys(ListingSaveOutcome outcome, {required bool editing}) =>
+    switch (outcome) {
+      ListingSaveOutcome.held => (title: 'listingChangesSavedTitle', body: 'listingSavedHeldDesc'),
+      ListingSaveOutcome.notListed => (title: 'listingChangesSavedTitle', body: 'listingSavedNotListedDesc'),
+      ListingSaveOutcome.live => (
+          title: editing ? 'listingUpdatedSuccessSnackbar' : 'propertyPublishedSuccessNotice',
+          body: 'propertyPublishedSuccessDesc',
+        ),
+    };
+
+/// The one-line snackbar key of the dialog form.
+String listingSavedSnackbarKey(ListingSaveOutcome outcome, {required bool editing}) => switch (outcome) {
+      ListingSaveOutcome.held => 'listingSavedHeldDesc',
+      ListingSaveOutcome.notListed => 'listingSavedNotListedDesc',
+      ListingSaveOutcome.live => editing ? 'listingUpdatedSuccessSnackbar' : 'propertyPublishedSuccessSnackbar',
+    };
 
 /// The owner's stored listing [id] from the loaded owner list (null when it is not there).
 ManagedPropertyModel? storedOwnerListing(String? id, {List<ManagedPropertyModel>? from}) {

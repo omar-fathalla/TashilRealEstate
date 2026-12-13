@@ -638,9 +638,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
       TashilSnackBar.showSuccess(
         context: context,
-        message: isEditing
-            ? shown.tr('listingUpdatedSuccessSnackbar')
-            : shown.tr('propertyPublishedSuccessSnackbar'),
+        // TAQ-492: a held, draft or rented listing is not announced as live.
+        message: shown.tr(listingSavedSnackbarKey(keep.saveOutcome, editing: isEditing)),
       );
     } catch (e) {
       if (mounted) {

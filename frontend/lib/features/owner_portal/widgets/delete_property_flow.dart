@@ -16,6 +16,8 @@ import 'package:tashil_real_estate/features/public_marketplace/repositories/prop
 /// can (TAQ-245). A rented property, or one with an active lease or a lease
 /// offer waiting for the tenant, is never deleted.
 String? propertyDeleteBlockReason(ManagedPropertyModel property, List<PortfolioLease> leases) {
+  // TAQ-493: a listing under moderation review is not deleted (firestore.rules refuse it too).
+  if (property.moderationHidden) return 'propDeleteBlockedReview';
   if (property.isOccupied) return 'propDeleteBlockedRented';
   final live = leases.any((l) => l.propertyId == property.id && (l.isActive || l.isOffer));
   return live ? 'propDeleteBlockedLease' : null;
@@ -40,7 +42,9 @@ class DeletePropertyFlow {
     final navigator = Navigator.of(context, rootNavigator: true);
 
     String? blockKey;
-    if (property.isOccupied) {
+    if (property.moderationHidden) {
+      blockKey = 'propDeleteBlockedReview'; // TAQ-493
+    } else if (property.isOccupied) {
       blockKey = 'propDeleteBlockedRented';
     } else if (!PropertyLifecycleService.isMockPropertyId(property.id)) {
       try {

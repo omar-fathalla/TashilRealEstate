@@ -818,14 +818,14 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       // TAQ-270: the form is done once it is saved. The dialog cannot be dismissed back into a
       // filled form (which invited a second publish); it leaves for the marketplace or «عقاراتي».
       final router = GoRouter.maybeOf(context);
+      // TAQ-492: a held, draft or rented listing is not announced as live.
+      final savedMsg = listingSavedMessageKeys(keep.saveOutcome, editing: isEditing);
       final goTo = await TashilAlertDialog.show<String>(
         context: context,
         barrierDismissible: false,
         iconData: Icons.verified_rounded,
-        title: isEditing
-            ? shown.tr('listingUpdatedSuccessSnackbar')
-            : shown.tr('propertyPublishedSuccessNotice'),
-        contentText: shown.tr('propertyPublishedSuccessDesc'),
+        title: shown.tr(savedMsg.title),
+        contentText: shown.tr(savedMsg.body),
         actions: [
           TashilButton.text(
             key: const ValueKey('publishDoneMyProperties'),
