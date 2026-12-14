@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
@@ -157,6 +160,10 @@ class AppSettingsDialog extends StatelessWidget {
                   const SizedBox(height: 20),
                   _buildLegalSection(context, loc, colorScheme),
 
+                  // TAQ-499: who runs the app and how to reach them (store listings point here too).
+                  const SizedBox(height: 20),
+                  _buildAboutSection(context, loc, colorScheme),
+
                   // Section 8 (TAQ-347): delete the account. Only for a signed-in, non-anonymous,
                   // non-staff user (TAQ-365).
                   if (!_staffRoles.contains(RoleSession.instance.role)) ...[
@@ -215,6 +222,106 @@ class AppSettingsDialog extends StatelessWidget {
           const SizedBox(height: 4),
           tile(LegalDocument.privacy, Icons.privacy_tip_outlined),
           tile(LegalDocument.terms, Icons.gavel_rounded),
+        ],
+      ),
+    );
+  }
+
+  /// TAQ-499: Switch Point's details as published on sw-point.com, plus the support channels.
+  static const String supportEmail = 'support@sw-point.com';
+  static const String supportPhone = '+201211857725';
+  static const String supportWhatsApp = '+971558715615';
+  static const String companyWebsite = 'https://www.sw-point.com';
+
+  /// TAQ-512: opens a link outside the app; false when no app can handle it. Tests replace it.
+  @visibleForTesting
+  static Future<bool> Function(Uri uri) openLink = _openExternally;
+
+  static Future<bool> _openExternally(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// TAQ-512: a snackbar-style message on the root overlay. A normal SnackBar would sit on the page
+  /// under this sheet or dialog and stay hidden behind it.
+  static void _showLinkFailed(BuildContext context, String message) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final scheme = Theme.of(context).colorScheme;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        left: 16,
+        right: 16,
+        bottom: 16 + MediaQuery.of(ctx).viewPadding.bottom,
+        child: Material(
+          key: const ValueKey('settingsAboutLinkFailed'),
+          color: scheme.inverseSurface,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(4),
+          child: Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(message, style: TextStyle(color: scheme.onInverseSurface)),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    Timer(const Duration(seconds: 4), () {
+      if (entry.mounted) entry.remove();
+    });
+  }
+
+  Widget _buildAboutSection(BuildContext context, AppLocalizations loc, ColorScheme colorScheme) {
+    // TAQ-511: the values keep left-to-right text (numbers, e-mail, URL) but sit at the same edge as
+    // their titles: right in Arabic, left otherwise.
+    final valueAlign = Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left;
+
+    Future<void> launch(Uri uri) async {
+      final opened = await openLink(uri);
+      if (opened || !context.mounted) return;
+      _showLinkFailed(context, loc.tr('settingsAboutOpenFailed'));
+    }
+
+    Widget tile(String id, IconData icon, String title, String value, Uri uri) => ListTile(
+          key: ValueKey('settingsAbout_$id'),
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: colorScheme.primary),
+          title: Text(loc.tr(title)),
+          subtitle: Text(value, textDirection: TextDirection.ltr, textAlign: valueAlign),
+          trailing: Icon(Icons.open_in_new_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+          onTap: () => launch(uri),
+        );
+
+    final details = TextStyle(color: colorScheme.onSurfaceVariant, height: 1.5);
+    return Material(
+      key: const ValueKey('settingsAboutSection'),
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            loc.tr('settingsAboutTitle'),
+            style: TextStyle(fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+          ),
+          const SizedBox(height: 8),
+          Text(loc.tr('settingsAboutOperator'), style: TextStyle(color: colorScheme.onSurface)),
+          Text(loc.tr('settingsAboutRegistration'), style: details),
+          Text(loc.tr('settingsAboutEgyptOffice'), style: details),
+          Text(loc.tr('settingsAboutUaeOffice'), style: details),
+          const SizedBox(height: 4),
+          tile('email', Icons.mail_outline_rounded, 'settingsAboutEmail', supportEmail,
+              Uri(scheme: 'mailto', path: supportEmail)),
+          tile('whatsapp', Icons.chat_outlined, 'settingsAboutWhatsApp', supportWhatsApp,
+              Uri.parse('https://wa.me/971558715615')),
+          tile('phone', Icons.call_outlined, 'settingsAboutPhone', supportPhone, Uri(scheme: 'tel', path: supportPhone)),
+          tile('website', Icons.language_rounded, 'settingsAboutWebsite', 'www.sw-point.com', Uri.parse(companyWebsite)),
         ],
       ),
     );

@@ -63,10 +63,15 @@ DEV_FIREBASE_WEB_API_KEY=<dev web key> npm run check:client-keys:build
 
 ## Build the Android app for dev (TAQ-252)
 
-Android has two product flavors. `prod` is today's app (`com.example.tashil_real_estate`,
-`frontend/android/app/google-services.json`, `tashil-proptech-os`) and stays the default
-(`default-flavor: prod` in `pubspec.yaml`), so `flutter build apk` / `flutter run` without
-`--flavor` behave as before. `dev` is a separate app:
+Android has two product flavors. `prod` is the store app (`ae.tashilaqar.app` since TAQ-499, built with
+`tool/build_android_prod.sh`) and stays the default (`default-flavor: prod` in `pubspec.yaml`). A build without
+`--flavor` therefore builds the store app and **stops early** (TAQ-509) unless the prod config
+(`frontend/android/app/src/prod/google-services.json`, gitignored, fetched by the script), the
+`PROD_FIREBASE_ANDROID_API_KEY` define and, for a release, `frontend/android/key.properties` (the Play upload
+keystore, gitignored) are present. `dev` is deliberately not the default: `FIREBASE_ENV` defaults to prod, so a
+dev app id with prod Dart options would be worse than a clear failure. The old tracked
+`android/app/google-services.json` (com.example client) was removed in TAQ-505 and is gitignored; do not
+write `flutterfire configure` output there. `dev` is a separate app:
 
 | | dev flavor |
 |---|---|

@@ -13,7 +13,7 @@ You can reach us about privacy, and use your rights in section 9, by email at **
 
 Switch Point's details, as published on https://sw-point.com: Egypt office: Commercial Market, Smouha, Alexandria, Egypt. UAE office: Dubai, United Arab Emirates. Switch Point states that it holds commercial registration in Alexandria, Egypt and in Dubai, UAE. The registration and data-protection details below are not published yet and will be added:
 
-- Egypt commercial register number: [TEMPORARY: Egypt commercial register no. — to be completed]
+- Egypt commercial register number: 32363
 - UAE trade licence number and issuing authority: [TEMPORARY: UAE trade licence no. and authority — to be completed]
 - UAE registered street address: [TEMPORARY: Dubai registered street address — to be completed]
 - Egyptian Personal Data Protection Centre licence or permit number: [TEMPORARY: PDPC licence or permit no. — to be completed]
