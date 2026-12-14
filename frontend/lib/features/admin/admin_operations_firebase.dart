@@ -18,7 +18,7 @@ class FirebaseAdminOperationsSource implements AdminOperationsSource {
 
   @override
   Stream<List<MaintenanceTicket>> watchMaintenance() {
-    return _maintenance.limit(200).snapshots().untilSignOut().map(
+    return _maintenance.limit(200).snapshots().untilSignOut(requiresSignIn: true).map(
           (snap) => snap.docs.map((d) => MaintenanceTicket.fromMap(d.id, d.data())).toList(),
         );
   }
@@ -52,7 +52,7 @@ class FirebaseAdminOperationsSource implements AdminOperationsSource {
 
   @override
   Stream<List<PortfolioLease>> watchContracts() {
-    return _db.collection('Leases').limit(200).snapshots().untilSignOut().map(
+    return _db.collection('Leases').limit(200).snapshots().untilSignOut(requiresSignIn: true).map(
           (snap) => snap.docs.map((d) => PortfolioLease.fromMap(d.id, d.data())).toList(),
         );
   }

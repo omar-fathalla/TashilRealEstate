@@ -6,6 +6,7 @@ import '../models/property_item.dart';
 import '../recent_searches.dart';
 import '../../../core/utils/search_tokenizer.dart';
 import '../../../core/services/firestore_service.dart';
+import '../../../core/services/signout_listeners.dart';
 import '../../../core/config/demo_data.dart';
 
 class PaginatedResult {
@@ -99,20 +100,63 @@ class PropertyRepository {
     return at != null && DateTime.now().difference(at) <= _pendingTtl;
   }
 
+  /// TAQ-528: the listener can end. The sign-out closes every guarded listener, and one opened during
+  /// the sign-out window (the auth change can land there) ends at once. An end during a sign-out
+  /// schedules one re-subscribe, with a growing delay and at most [_maxEndRetries] in a row. Any other
+  /// end, or the last retry, just shows what is there (loaded), so the marketplace never spins forever
+  /// and never loops tightly.
+  Object? _cloudToken;
+  Timer? _retryTimer;
+  int _endRetries = 0;
+  static const _maxEndRetries = 3;
+  static const _retryStep = Duration(milliseconds: 400);
+
   void _listen(Stream<List<PropertyItem>> stream) {
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _cloudSub?.cancel();
-    _cloudSub = stream.listen(
-      applyCloudSnapshot,
-      onError: (Object e) {
-        debugPrint('Marketplace hydration note: $e');
-        _markLoaded();
-      },
-    );
+    _cloudSub = null;
+    final token = Object();
+    _cloudToken = token;
+    try {
+      _cloudSub = stream.listen(
+        (items) {
+          _endRetries = 0;
+          applyCloudSnapshot(items);
+        },
+        onError: (Object e) {
+          debugPrint('Marketplace hydration note: $e');
+          _markLoaded();
+        },
+        onDone: () {
+          if (identical(_cloudToken, token)) _onCloudDone();
+        },
+      );
+    } catch (e) {
+      debugPrint('Marketplace listen note: $e');
+      _markLoaded();
+    }
+  }
+
+  void _onCloudDone() {
+    _cloudSub = null;
+    if (!SignOutListeners.signingOut || _endRetries >= _maxEndRetries) {
+      _markLoaded();
+      return;
+    }
+    _endRetries++;
+    _retryTimer = Timer(_retryStep * _endRetries, () {
+      _retryTimer = null;
+      _listen(_source());
+    });
   }
 
   /// Stops listening (tests).
   @visibleForTesting
   Future<void> dispose() async {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _cloudToken = null;
     await _authSub?.cancel();
     await _cloudSub?.cancel();
   }
@@ -148,6 +192,7 @@ class PropertyRepository {
     RecentSearches.clear();
     isLoaded.value = false;
     updatesNotifier.value++;
+    _endRetries = 0;
     _listen(_source());
   }
 

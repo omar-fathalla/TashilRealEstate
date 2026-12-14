@@ -56,7 +56,7 @@ void main() {
       if (!file.path.endsWith('.dart')) continue;
       final text = file.readAsStringSync();
       final all = RegExp(r'\.snapshots\(\)').allMatches(text).length;
-      final guarded = RegExp(r'\.snapshots\(\)\.untilSignOut\(\)').allMatches(text).length;
+      final guarded = RegExp(r'\.snapshots\(\)\.untilSignOut\((requiresSignIn: true)?\)').allMatches(text).length;
       if (all != guarded) missing.add(file.path);
     }
     expect(missing, isEmpty);

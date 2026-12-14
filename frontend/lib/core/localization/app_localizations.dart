@@ -2460,7 +2460,7 @@ class AppLocalizations {
       'fontCategoryModern': 'عصرية ونظيفة',
       'fontCategoryHeadlines': 'عناوين وشعارات',
       'fontCategoryClassic': 'كلاسيكية ونصوص',
-      'fontPreviewSample': 'سهل للعقارات الذكية • تجربة استثنائية',
+      'fontPreviewSample': 'تسهيل عقار • تجربة استثنائية',
       'currentActiveFont': 'الخط النشط حالياً',
       'applyFont': 'تطبيق الخط',
       'fontSelectedNotification': 'تم تغيير خط التطبيق بنجاح',
@@ -5481,7 +5481,7 @@ class AppLocalizations {
       'agPropsOtherCountry': 'इस देश में आपकी एजेंसी की कोई संपत्ति नहीं है। आपकी संपत्तियाँ दूसरे देश में हैं; उन्हें देखने के लिए सेटिंग्स में देश बदलें।',
       'mdInviteFieldHelp': 'मालिक को संपत्ति प्रबंधन का अनुरोध मिलता है; उनकी स्वीकृति के बाद आपकी भूमिका शुरू होती है।',
       'agencyLicence_unverified': 'एजेंसी लाइसेंस: अभी सत्यापित नहीं',
-      'agencyLicence_rejected': 'एजेंसी लाइसेंस: अस्वीकृत, तसहील टीम से संपर्क करें',
+      'agencyLicence_rejected': 'एजेंसी लाइसेंस: अस्वीकृत, Tashil Aqar टीम से संपर्क करें',
       'agencyLicence_pending': 'एजेंसी लाइसेंस: समीक्षा में',
       'agencyLicence_verified': 'एजेंसी लाइसेंस: सत्यापित',
       'mtConfirmResolvedBody': 'किरायेदार अनुरोध को ठीक हुआ देखेगा। पुष्टि करने से पहले सुनिश्चित करें कि मरम्मत सच में हो गई है।',
@@ -5771,7 +5771,7 @@ class AppLocalizations {
       'aboutProperty': 'संपत्ति के बारे में',
       'amenities': 'सुविधाएं और विशेषताएं',
       'agencyBroker': 'रियल एस्टेट एजेंसी / ब्रोकर',
-      'verifiedAgency': 'ताशिल पर सत्यापित अधिकृत एजेंसी',
+      'verifiedAgency': 'Tashil Aqar पर सत्यापित अधिकृत एजेंसी',
       'listingAgencyOrn': 'कार्यालय पंजीकरण संख्या',
       'shareCopied': 'संपत्ति लिंक कॉपी किया गया',
       'bookingTitle': 'संपत्ति देखने का अनुरोध करें',
@@ -5783,7 +5783,7 @@ class AppLocalizations {
       
       // Promo Banner
       'promoTitle': 'क्या आप संपत्ति के मालिक या रियल एस्टेट एजेंसी हैं?',
-      'promoSubtitle': 'अनुबंधों और किरायेदारों को डिजिटल रूप से प्रबंधित करने और किराये का भुगतान प्राप्त करने के लिए आज ही ताशिल से जुड़ें।',
+      'promoSubtitle': 'अनुबंधों और किरायेदारों को डिजिटल रूप से प्रबंधित करने और किराये का भुगतान प्राप्त करने के लिए आज ही Tashil Aqar से जुड़ें।',
       'joinPlatform': 'प्लेटफ़ॉर्म से जुड़ें',
       
       // Footer

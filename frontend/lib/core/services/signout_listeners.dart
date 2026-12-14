@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// TAQ-336: Firestore listeners that must stop before the user signs out. Closing them after
 /// sign-out lets the server reject the still-open query first, which logs a permission-denied
 /// for each one. Every role's `snapshots()` stream goes through [UntilSignOut.untilSignOut], and
@@ -18,11 +21,29 @@ class SignOutListeners {
   /// Whether a sign-out is in progress (TAQ-519).
   static bool get signingOut => _signingOut;
 
+  /// TAQ-528: whether a user is signed in. Used only by streams guarded with `requiresSignIn: true`
+  /// (role-scoped staff queries such as the admin and moderator dashboards): one opened after
+  /// sign-out can only be rejected with permission-denied. [endSignOut] runs as soon as
+  /// FirebaseAuth.signOut returns, but such a screen can still rebuild a moment later and listen
+  /// again. Public streams (the marketplace feed) never use it: visitors read them signed out, and on
+  /// a web cold start currentUser is null until the saved session loads. Without a Firebase app
+  /// (unit tests) it counts as signed in.
+  @visibleForTesting
+  static bool Function() isSignedIn = _firebaseSignedIn;
+
+  static bool _firebaseSignedIn() {
+    try {
+      return FirebaseAuth.instance.currentUser != null;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Open guarded listeners right now.
   static int get activeCount => _active.length;
 
-  static Stream<T> guard<T>(Stream<T> source) => Stream<T>.multi((controller) {
-        if (_signingOut) {
+  static Stream<T> guard<T>(Stream<T> source, {bool requiresSignIn = false}) => Stream<T>.multi((controller) {
+        if (_signingOut || (requiresSignIn && !isSignedIn())) {
           controller.closeSync();
           return;
         }
@@ -65,6 +86,7 @@ class SignOutListeners {
 }
 
 extension UntilSignOut<T> on Stream<T> {
-  /// TAQ-336: this listener is cancelled before sign-out.
-  Stream<T> untilSignOut() => SignOutListeners.guard(this);
+  /// TAQ-336: this listener is cancelled before sign-out. With [requiresSignIn] (TAQ-528, role-scoped
+  /// queries only) it also ends at once when it is listened to while nobody is signed in.
+  Stream<T> untilSignOut({bool requiresSignIn = false}) => SignOutListeners.guard(this, requiresSignIn: requiresSignIn);
 }
