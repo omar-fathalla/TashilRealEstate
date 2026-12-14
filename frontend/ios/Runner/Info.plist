@@ -69,11 +69,11 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>تطبيق تسهيل عقار يحتاج إلى الوصول لمكتبة الصور لاختيار صور العقارات والمستندات / Tashil Aqar needs photo library access to upload property photos.</string>
+	<string>تطبيق Tashil Aqar يحتاج إلى الوصول لمكتبة الصور لاختيار صور العقارات والمستندات / Tashil Aqar needs photo library access to upload property photos.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>تطبيق تسهيل عقار يحتاج إلى الوصول للكاميرا لالتقاط صور المعاينات والعقارات / Tashil Aqar needs camera access to capture property photos.</string>
+	<string>تطبيق Tashil Aqar يحتاج إلى الوصول للكاميرا لالتقاط صور المعاينات والعقارات / Tashil Aqar needs camera access to capture property photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>تطبيق تسهيل عقار يحتاج إلى الوصول للميكروفون لتسجيل الفيديوهات العقارية / Tashil Aqar needs microphone access for video tours.</string>
+	<string>تطبيق Tashil Aqar يحتاج إلى الوصول للميكروفون لتسجيل الفيديوهات العقارية / Tashil Aqar needs microphone access for video tours.</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>ar</string>
