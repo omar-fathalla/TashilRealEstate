@@ -187,9 +187,20 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
     _launchShareUrl(url);
   }
 
-  void _shareOnMessenger() {
-    final url = 'https://www.messenger.com/t/?link=${Uri.encodeComponent(_propertyUrl)}';
-    _launchShareUrl(url);
+  /// TAQ-530: the Messenger app's share link attaches the listing. Without the app there is no web
+  /// form we can use (facebook.com/dialog/send needs an app id), so the link is copied instead and
+  /// the user is told no app could open it.
+  Future<void> _shareOnMessenger() async {
+    final loc = AppLocalizations.of(context);
+    final url = 'fb-messenger://share?link=${Uri.encodeComponent(_propertyUrl)}';
+    final opened = await PropertyShareDialog.openLink(Uri.parse(url));
+    if (opened) return;
+    await Clipboard.setData(ClipboardData(text: _propertyUrl));
+    if (!mounted) return;
+    TashilSnackBar.showError(
+      context: context,
+      message: '${loc.tr('settingsAboutOpenFailed')}\n${loc.tr('linkCopiedSuccess')}',
+    );
   }
 
   @override
