@@ -24,6 +24,20 @@ export 'package:tashil_real_estate/core/config/public_site.dart' show publicSite
 /// Enables owners and visitors to generate and copy a unique direct link to their property,
 /// and share it directly across WhatsApp, Facebook, and Messenger.
 class PropertyShareDialog extends StatefulWidget {
+  /// TAQ-530: opens a share link outside the app. Tests replace it. It never asks canLaunchUrl first:
+  /// on Android 11+ that check needs package-visibility queries and returned false, so the share
+  /// buttons did nothing. launchUrl itself works without it; false means no app could handle the link.
+  @visibleForTesting
+  static Future<bool> Function(Uri uri) openLink = _openExternally;
+
+  static Future<bool> _openExternally(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
   final String id;
   final String imageUrl;
   final double pricePerMonth;
@@ -149,9 +163,10 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
   }
 
   Future<void> _launchShareUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final loc = AppLocalizations.of(context);
+    final opened = await PropertyShareDialog.openLink(Uri.parse(url));
+    if (!opened && mounted) {
+      TashilSnackBar.showError(context: context, message: loc.tr('settingsAboutOpenFailed'));
     }
   }
 
