@@ -1,9 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:tashil_real_estate/core/services/gemini_gateway.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
-import 'package:tashil_real_estate/core/services/ai_quota_manager.dart';
 import 'package:tashil_real_estate/features/market_index/models/market_index_model.dart';
+import 'package:tashil_real_estate/features/market_index/services/market_advisor_chat.dart';
 
 class AiMarketIndexService {
   static final AiMarketIndexService _instance = AiMarketIndexService._internal();
@@ -23,140 +22,29 @@ class AiMarketIndexService {
     return CountryController.isUAE ? _aeSummaryNotifier.value : _egSummaryNotifier.value;
   }
 
-  /// Ask Google Gemini AI Market Analyst for custom real estate market advisory
-  Future<String> askMarketAnalyst({
+  /// TAQ-527: asks Gemini (through the server, with Google Search grounding) the user's actual question,
+  /// together with the conversation so far. It never answers with text of its own: when Gemini cannot
+  /// answer it throws a [MarketAdvisorException] and the dialog shows an error with a retry.
+  Future<MarketAdvisorReply> askMarketAnalyst({
     required String userQuery,
     required String countryCode,
     required String langCode,
+    List<MarketAdvisorTurn> history = const [],
   }) async {
-    final quotaManager = AiQuotaManager();
-    final isEgypt = countryCode == 'EG';
-    final currency = isEgypt ? 'EGP' : 'AED';
-    final marketName = isEgypt ? 'Egyptian Real Estate Market (Aqarmap Index)' : 'Dubai & UAE Real Estate Market (DXB Index)';
-
-    // If quota is available, call Gemini 1.5 Flash
-    if (quotaManager.hasAvailableQuota) {
-      try {
-        final prompt = '''
-You are a senior Chief Real Estate Market Strategist specializing in the $marketName.
-The user is asking a strategic question about property market demand, price trends, rental yields, or investment timing.
-Currency: $currency
-Country: $countryCode
-
-User Question: "$userQuery"
-
-Provide a concise, highly insightful, authoritative, 2-3 paragraph analysis.
-- Explain the current supply/demand dynamics.
-- Highlight concrete price/rent momentum trends.
-- Give a clear, actionable recommendation for both Owners/Investors and Tenants.
-- Write the response 100% in ${langCode == 'ar' ? 'Arabic (فصحى مهنية راقية)' : langCode == 'hi' ? 'Hindi' : 'English'}.
-Do not mix languages.
-''';
-
-        final response = await GeminiGateway.generate(
-          feature: GeminiFeature.marketIndex,
-          request: {
-            'contents': [
-              {
-                'parts': [
-                  {'text': prompt}
-                ]
-              }
-            ],
-            'generationConfig': {
-              'temperature': 0.3,
-              'maxOutputTokens': 600,
-            }
-          },
-        ).timeout(const Duration(seconds: 12));
-
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-          final candidates = data['candidates'] as List?;
-          if (candidates != null && candidates.isNotEmpty) {
-            final parts = candidates[0]['content']['parts'] as List?;
-            if (parts != null && parts.isNotEmpty) {
-              final text = parts[0]['text'] as String?;
-              if (text != null && text.trim().isNotEmpty) {
-                quotaManager.recordUsage();
-                return text.trim();
-              }
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Gemini Market Index API call failed: $e');
-      }
-    }
-
-    // High-precision localized heuristic fallback
-    return _generateFallbackAnalysis(userQuery, countryCode, langCode);
-  }
-
-  String _generateFallbackAnalysis(String query, String countryCode, String langCode) {
-    final isEgypt = countryCode == 'EG';
-
-    if (langCode == 'ar') {
-      if (isEgypt) {
-        return '''
-يشهد السوق العقاري المصري حالياً زخماً استثنائياً مدفوعاً بزيادة الطلب على الإيجارات السكنية بنسبة تتجاوز +18.5% على أساس سنوي كأداة تحوط رئيسية ضد التضخم.
-تتركز أعلى معدلات الطلب وسرعة التأجير في مناطق التجمع الخامس والشيخ زايد؛ حيث لا يتجاوز متوسط بقاء الوحدة الشاغرة 14 يوماً.
-
-💡 **نصيحة المنصة:**
-- **للملاك:** الوقت مثالي لتثبيت عقود إيجارية سنوية مع شرط زيادة سنوية 10-15%.
-- **للمستأجرين:** يُفضل حسم التعاقد على الوحدات المرغوبة مبكراً لتفادي موجات الارتفاع الموسمية.
-''';
-      } else {
-        return '''
-يسجل السوق العقاري في دبي والإمارات أداءً قياسياً مع نمو مؤشر الطلب بنسبة +14.2% مدفوعاً بتدفق الاستثمارات الأجنبية وبرامج الإقامة الذهبية.
-تحقق مناطق دبي مارينا وداون تاون والخليج التجاري أعلى عوائد إيجارية صافية في المنطقة تتراوح بين 6.8% و 8.5%.
-
-💡 **نصيحة المنصة:**
-- **للملاك:** تمسك بالقيمة السوقية العادلة مع تفضيل الدفعات السنوية المرنة (1 إلى 2 شيك).
-- **للمستأجرين:** احرص على توثيق عقد الإيجار عبر منصة إيجاري الرسمية وتأكيد ثبات القيمة طوال فترة العقد.
-''';
-      }
-    } else if (langCode == 'hi') {
-      if (isEgypt) {
-        return '''
-मिस्र का रियल एस्टेट बाजार वर्तमान में मुद्रास्फीति हेज के रूप में मजबूत मांग देख रहा है, जिसमें वार्षिक किराये में +18.5% की वृद्धि दर्ज की गई है।
-न्यू काहिरा और शेख जायद में सबसे अधिक मांग है, जहां इकाइयां औसतन 14 दिनों में किराये पर चढ़ जाती हैं।
-
-💡 **प्लेटफ़ॉर्म सलाह:**
-- **मालिकों के लिए:** 10-15% वार्षिक वृद्धि खंड के साथ 1-वर्षीय अनुबंध सुरक्षित करने का आदर्श समय।
-- **किरायेदारों के लिए:** मौसमी मूल्य वृद्धि से बचने के लिए तुरंत अनुबंध अंतिम रूप दें।
-''';
-      } else {
-        return '''
-दुबई रियल एस्टेट बाजार विदेशी निवेश और गोल्डन वीजा प्रवाह द्वारा संचालित मजबूत विकास देख रहा है, जिसमें +14.2% मांग वृद्धि दर्ज की गई है।
-दुबई मरीना और डाउनटाउन में शुद्ध किराये की उपज 6.8% से 8.5% के बीच है।
-
-💡 **प्लेटफ़ॉर्म सलाह:**
-- **मालिकों के लिए:** उच्च मांग का लाभ उठाएं और विश्वसनीय किरायेदारों को प्राथमिकता दें।
-- **किरायेदारों के लिए:** आधिकारिक एज़ारी प्लेटफॉर्म के माध्यम से पट्टा पंजीकृत करें।
-''';
-      }
-    } else {
-      // English
-      if (isEgypt) {
-        return '''
-The Egyptian real estate market is experiencing strong rental momentum with demand up +18.5% YoY, serving as a resilient inflation hedge.
-The highest leasing velocity is concentrated in New Cairo (5th Settlement) and Sheikh Zayed, with average days on market dropping to just 14 days.
-
-💡 **Actionable Advice:**
-- **For Owners:** Prime window to secure annual leases with 10-15% escalation clauses.
-- **For Tenants:** Lock in desirable rental units promptly before seasonal price adjustments.
-''';
-      } else {
-        return '''
-Dubai and UAE real estate markets continue robust expansion with market demand up +14.2% YoY, supported by high expat influx and Golden Visa demand.
-Prime districts like Dubai Marina, Downtown, and Business Bay yield net rental returns ranging from 6.8% to 8.5%.
-
-💡 **Actionable Advice:**
-- **For Owners:** Capitalize on tight residential supply by seeking qualified tenants with 1-2 cheque structures.
-- **For Tenants:** Ensure lease registration via Ejari to protect statutory rental cap guarantees.
-''';
-      }
+    try {
+      final response = await GeminiGateway.generate(
+        feature: GeminiFeature.marketIndex,
+        request: MarketAdvisorChat.buildRequest(question: userQuery, history: history),
+        context: MarketAdvisorChat.context(countryCode: countryCode, langCode: langCode),
+        timeout: MarketAdvisorChat.deadline + const Duration(seconds: 3),
+        serverDeadline: MarketAdvisorChat.deadline,
+      );
+      return MarketAdvisorChat.parseResponse(response);
+    } on MarketAdvisorException {
+      rethrow;
+    } catch (e) {
+      debugPrint('[TAQ-527] market advisor call failed: ${e.runtimeType}');
+      throw const MarketAdvisorException(MarketAdvisorFailure.unavailable);
     }
   }
 

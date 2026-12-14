@@ -152,6 +152,8 @@ non-secret params:
 | --- | --- | --- | --- |
 | `GEMINI_MODEL` | string | `gemini-3.5-flash` | model the gateway uses |
 | `GEMINI_THINKING_BUDGET` | int | `0` | thinking tokens (see below) |
+| `GEMINI_ADVISOR_MODEL` | string | `gemini-3.8-flash` | model for the AI market advisor chat (TAQ-527) |
+| `GEMINI_ADVISOR_THINKING_LEVEL` | string | `low` | reasoning level for the advisor: `low` or `medium` (`minimal` is rejected by gemini-3.8-flash) |
 
 `backend/test/function_params.test.js` fails if a param used in `backend/` has no value there,
 if `.env` holds anything that is not a declared param, or if `backend/.env` becomes gitignored.
@@ -189,6 +191,46 @@ then redeploy `functions:geminiGenerate`. Allowed values: `gemini-3.5-flash`,
 `gemini-3.8-flash`, `gemini-flash-latest`, `gemini-flash-lite-latest`. Anything else is ignored
 with a warning and the default is used. To allow a new model, add it to `ALLOWED_MODELS` in
 `backend/gemini_gateway.js`.
+
+### AI market advisor (TAQ-527)
+
+The AI market advisor (feature `market_index`) is a conversational Gemini chat with Google Search
+grounding. It is the one feature with its own model, reasoning level, request shape and daily cap.
+
+**Model and reasoning.** `GEMINI_ADVISOR_MODEL` (default `gemini-3.8-flash`, the newest Flash the
+Gemini API lists for our key that finishes inside the 45 s upstream limit) and
+`GEMINI_ADVISOR_THINKING_LEVEL` (`low` default, about 12 s with Search; `medium`, about 22 s;
+`minimal` is rejected by gemini-3.8-flash and is not allowed). Gemini 3.x models take a
+`thinkingLevel`; the legacy `thinkingBudget` is not sent to them, and a non-3.x advisor model gets no
+thinking setting. The global budget of `0` stays for every other feature. Change both in
+`backend/.env` or `backend/.env.<project id>` and redeploy `functions:geminiGenerate`; this is the only
+place the advisor's model is set. If `GEMINI_ADVISOR_MODEL` is not in `ALLOWED_MODELS` the advisor falls
+back to `GEMINI_MODEL` with a warning.
+
+**The server owns the request.** For `market_index` the gateway ignores any system prompt, tools and
+`generationConfig` field except `maxOutputTokens` that the app sends. It uses its own system prompt
+(`backend/advisor_prompt.js`, scoped to real estate, with the app's country and language picked from
+fixed lists), `google_search` as the only tool, and no temperature, topP or topK (Gemini 3.x runs at
+its default temperature). The conversation must be a real one or the call fails with `invalid-argument`
+before any quota is used: at most **21** contents (10 turns plus the question), each one text part of at
+most 4000 characters, starting with the user, alternating user/model, ending with the user.
+
+**Daily cap per caller** (`ADVISOR_DAILY_LIMITS` in `backend/gemini_gateway.js`, UTC day, same
+mechanism and same visitor bucket as the valuation cap, readable with `aiQuotaStatus`):
+
+| Caller | Questions per UTC day |
+| --- | --- |
+| Visitor (App Check / IP bucket) | **5** |
+| Signed-in user | **30** |
+
+A question Gemini does not answer with a 200 is handed back, so only answered ones count. The general
+per-minute and per-day limits (20 / 200 signed in, 10 / 60 visitor) and the 3000-a-day visitor ceiling
+still apply on top.
+
+**Answer.** The app shows the model id the server answered with (`modelVersion`), the Google Search
+sources, and the Google Search Suggestions chips from `groundingMetadata.searchEntryPoint.renderedContent`
+(the app reads only the chip links and labels from that HTML, never runs it; a tap opens the Google
+search link in the external browser). The app never holds a key.
 
 ### Thinking budget and output tokens (TAQ-89)
 
