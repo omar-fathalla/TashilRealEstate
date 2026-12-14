@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/dialogs/tashil_dialogs.dart';
@@ -17,6 +19,7 @@ class EditListingState {
     required this.installments,
     required this.isDraft,
     this.isHeld = false,
+    this.storedKnown = true,
   });
 
   final bool isPublished;
@@ -30,10 +33,16 @@ class EditListingState {
   /// save keeps it hidden whatever the owner chose.
   final bool isHeld;
 
+  /// TAQ-492: false when an edit could not find the stored listing, so nothing is known about its
+  /// hold: the save is then announced neutrally, never as live.
+  final bool storedKnown;
+
   /// TAQ-492: what the owner is told after the save.
   ListingSaveOutcome get saveOutcome => isHeld
       ? ListingSaveOutcome.held
-      : (!isPublished || rentalStatus != PropertyRentalStatus.available)
+      : !storedKnown
+          ? ListingSaveOutcome.neutral
+          : (!isPublished || rentalStatus != PropertyRentalStatus.available)
           ? ListingSaveOutcome.notListed
           : ListingSaveOutcome.live;
 
@@ -43,6 +52,17 @@ class EditListingState {
     installments: [],
     isDraft: false,
   );
+
+  /// The state of an edit: like [from], but a listing that is not found is "unknown" (neutral message).
+  factory EditListingState.forEdit(ManagedPropertyModel? stored) => stored == null
+      ? const EditListingState(
+          isPublished: true,
+          rentalStatus: PropertyRentalStatus.available,
+          installments: [],
+          isDraft: false,
+          storedKnown: false,
+        )
+      : EditListingState.from(stored);
 
   /// [stored] is the owner's saved listing; null (a new listing, or not loaded) keeps the old defaults.
   factory EditListingState.from(ManagedPropertyModel? stored) => stored == null
@@ -61,18 +81,44 @@ class EditListingState {
         installments: installments,
         isDraft: isDraft,
         isHeld: isHeld,
+        storedKnown: storedKnown,
       );
 }
 
 /// TAQ-492: after a save the listing is live, held by moderation, or not listed (a private draft or
 /// a rented listing). Only a live listing is announced as live on the marketplace.
-enum ListingSaveOutcome { live, held, notListed }
+///
+/// [neutral] is for a listing whose hold state is unknown (not found, or the server could not be
+/// read): the text only says the changes are saved.
+enum ListingSaveOutcome { live, held, notListed, neutral }
+
+/// TAQ-492: the outcome to announce. A "live" edit is double-checked against the server's copy of the
+/// owner doc ([freshHeld]: true = held, false = not held, null = unreadable); a held answer wins, and an
+/// unreadable, failed or slow one falls back to [ListingSaveOutcome.neutral], never to "live".
+Future<ListingSaveOutcome> resolveSaveOutcome(
+  EditListingState keep, {
+  required bool editing,
+  required Future<bool?> Function() freshHeld,
+  Duration timeout = const Duration(seconds: 4),
+}) async {
+  final base = keep.saveOutcome;
+  if (!editing || base != ListingSaveOutcome.live) return base;
+  bool? fresh;
+  try {
+    fresh = await freshHeld().timeout(timeout);
+  } catch (_) {
+    fresh = null;
+  }
+  if (fresh == null) return ListingSaveOutcome.neutral;
+  return fresh ? ListingSaveOutcome.held : ListingSaveOutcome.live;
+}
 
 /// The title and body keys of the "saved" dialog of the full-screen form.
 ({String title, String body}) listingSavedMessageKeys(ListingSaveOutcome outcome, {required bool editing}) =>
     switch (outcome) {
       ListingSaveOutcome.held => (title: 'listingChangesSavedTitle', body: 'listingSavedHeldDesc'),
       ListingSaveOutcome.notListed => (title: 'listingChangesSavedTitle', body: 'listingSavedNotListedDesc'),
+      ListingSaveOutcome.neutral => (title: 'listingChangesSavedTitle', body: 'listingSavedNeutralDesc'),
       ListingSaveOutcome.live => (
           title: editing ? 'listingUpdatedSuccessSnackbar' : 'propertyPublishedSuccessNotice',
           body: 'propertyPublishedSuccessDesc',
@@ -83,6 +129,7 @@ enum ListingSaveOutcome { live, held, notListed }
 String listingSavedSnackbarKey(ListingSaveOutcome outcome, {required bool editing}) => switch (outcome) {
       ListingSaveOutcome.held => 'listingSavedHeldDesc',
       ListingSaveOutcome.notListed => 'listingSavedNotListedDesc',
+      ListingSaveOutcome.neutral => 'listingSavedNeutralDesc',
       ListingSaveOutcome.live => editing ? 'listingUpdatedSuccessSnackbar' : 'propertyPublishedSuccessSnackbar',
     };
 

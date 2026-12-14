@@ -549,7 +549,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
     // TAQ-480 (Retest 24 O3): an edit keeps the stored publish state, rent status and installments;
     // saving a Private Draft asks whether to publish it now or keep it as a draft.
-    var keep = isEditing ? EditListingState.from(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
+    var keep = isEditing ? EditListingState.forEdit(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
     if (keep.isDraft) {
       final publish = auto ? _draftPublishChoice : await askPublishDraftOnSave(context);
       if (publish == null || !mounted) return;
@@ -630,6 +630,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         PropertyRepository().awaitServerCopy(propId);
       }
 
+      // TAQ-492: what the owner is told is checked against the server's hold state first.
+      final outcome = await resolveSaveOutcome(
+        keep,
+        editing: isEditing,
+        freshHeld: () => FirestoreService().fetchOwnerModerationHidden(ownerId: ownerId, propertyId: propId),
+      );
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       // TAQ-420: shown in the app's current language (the save may have resumed after a switch).
@@ -639,7 +645,7 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       TashilSnackBar.showSuccess(
         context: context,
         // TAQ-492: a held, draft or rented listing is not announced as live.
-        message: shown.tr(listingSavedSnackbarKey(keep.saveOutcome, editing: isEditing)),
+        message: shown.tr(listingSavedSnackbarKey(outcome, editing: isEditing)),
       );
     } catch (e) {
       if (mounted) {

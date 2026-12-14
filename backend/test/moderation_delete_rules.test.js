@@ -51,3 +51,29 @@ test("TAQ-493: a SuperAdmin can still delete a held listing; another owner never
   await assertFails(deleteDoc(P("ownerB", "free")));
   await assertSucceeds(deleteDoc(P("sa", "held")));
 });
+
+test("TAQ-493: a missing PropertyModeration doc never blocks a delete; hidden:false and hidden:'false' do not either", async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore();
+    await setDoc(doc(d, "Users/ownerA/properties/nomod"), { ...base, id: "nomod" });
+    await setDoc(doc(d, "Users/ownerA/properties/hf"), { ...base, id: "hf" });
+    await setDoc(doc(d, "PropertyModeration/hf"), { hidden: false, updated_by: "admin1" });
+    await setDoc(doc(d, "Users/ownerA/properties/hs"), { ...base, id: "hs" });
+    await setDoc(doc(d, "PropertyModeration/hs"), { hidden: "false", updated_by: "admin1" });
+  });
+  await assertSucceeds(deleteDoc(P("ownerA", "nomod")));
+  await assertSucceeds(deleteDoc(P("ownerA", "hf")));
+  await assertSucceeds(deleteDoc(P("ownerA", "hs")));
+});
+
+test("TAQ-493: hidden as the string 'true' also blocks the owner; the stale owner-doc mirror alone does not", async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore();
+    await setDoc(doc(d, "Users/ownerA/properties/hstr"), { ...base, id: "hstr" });
+    await setDoc(doc(d, "PropertyModeration/hstr"), { hidden: "true", updated_by: "admin1" });
+    await setDoc(doc(d, "Users/ownerA/properties/stale"), { ...base, id: "stale", moderation_hidden: true });
+  });
+  await assertFails(deleteDoc(P("ownerA", "hstr")));
+  // The moderation doc decides: a leftover mirror with no hold behind it must not trap the owner.
+  await assertSucceeds(deleteDoc(P("ownerA", "stale")));
+});
