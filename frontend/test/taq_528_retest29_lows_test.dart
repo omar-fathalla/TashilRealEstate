@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
@@ -12,6 +13,8 @@ import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/admin/admin_data_source.dart';
 import 'package:tashil_real_estate/features/owner_portal/views/owner_financials_view.dart';
 import 'package:tashil_real_estate/features/owner_portal/widgets/property_share_dialog.dart';
+import 'package:tashil_real_estate/features/public_marketplace/models/property_item.dart';
+import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 import 'package:tashil_real_estate/features/rent_collection/models/rent_invoice_model.dart';
 import 'package:tashil_real_estate/features/rent_collection/services/rent_collection_service.dart';
 
@@ -79,7 +82,7 @@ void main() {
     tearDown(() => SignOutListeners.isSignedIn = originalProbe);
 
     test(
-        'a guarded stream opened while nobody is signed in ends at once and never listens',
+        'a role-scoped guarded stream opened while nobody is signed in ends at once and never listens',
         () async {
       SignOutListeners.isSignedIn = () => false;
       var listened = false;
@@ -87,7 +90,7 @@ void main() {
       // close() on a never-listened controller only completes once someone listens: don't await it.
       addTearDown(() => unawaited(source.close()));
       final done = Completer<void>();
-      SignOutListeners.guard(source.stream)
+      SignOutListeners.guard(source.stream, requiresSignIn: true)
           .listen((_) {}, onDone: done.complete);
       await done.future.timeout(const Duration(seconds: 2));
       expect(listened, isFalse);
@@ -124,6 +127,138 @@ void main() {
       await tester.pumpWidget(build());
       await tester.pump();
       expect(data.watchListingsCalls, 1);
+    });
+  });
+
+  group('L4 follow-up (TAQ-528): the public marketplace is not a role query',
+      () {
+    final originalProbe = SignOutListeners.isSignedIn;
+    final sample = PropertyItem.sampleProperties.first;
+    tearDown(() {
+      SignOutListeners.isSignedIn = originalProbe;
+      SignOutListeners.endSignOut();
+    });
+
+    test(
+        'only the staff queries opt in to the signed-in check, never the marketplace feed',
+        () {
+      final fs = _read('lib/core/services/firestore_service.dart');
+      final start = fs.indexOf('watchMarketplaceProperties()');
+      final feed =
+          fs.substring(start, fs.indexOf('}', fs.indexOf('.map(', start)));
+      expect(feed, contains('.untilSignOut()'));
+      expect(feed, isNot(contains('requiresSignIn')));
+      final admin = _read('lib/features/admin/admin_data_source.dart') +
+          _read('lib/features/admin/admin_operations_firebase.dart');
+      expect('untilSignOut(requiresSignIn: true)'.allMatches(admin).length, 4);
+    });
+
+    test('a signed-out visitor gets the marketplace', () async {
+      SignOutListeners.isSignedIn = () => false;
+      final cloud = StreamController<List<PropertyItem>>();
+      addTearDown(() => unawaited(cloud.close()));
+      final repo =
+          PropertyRepository.forTesting(SignOutListeners.guard(cloud.stream));
+      addTearDown(repo.dispose);
+      cloud.add([sample]);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repo.isLoaded.value, isTrue);
+      expect(repo.getPropertyById(sample.id), isNotNull);
+    });
+
+    test(
+        'after sign-out the marketplace re-subscribes and loads for the visitor',
+        () async {
+      final controllers = <StreamController<List<PropertyItem>>>[];
+      Stream<List<PropertyItem>> source() {
+        final c = StreamController<List<PropertyItem>>();
+        controllers.add(c);
+        return SignOutListeners.guard(c.stream);
+      }
+
+      final auth = StreamController<String?>();
+      addTearDown(() {
+        unawaited(auth.close());
+        for (final c in controllers) {
+          unawaited(c.close());
+        }
+      });
+      final repo = PropertyRepository.forTesting(source(),
+          source: source, userIds: () => auth.stream);
+      addTearDown(repo.dispose);
+      auth.add('owner-uid');
+      controllers.first.add([sample]);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repo.isLoaded.value, isTrue);
+
+      // The sign-out: every guarded listener closes, the auth change arrives inside the window.
+      await SignOutListeners.cancelAll();
+      auth.add(null);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      SignOutListeners.endSignOut();
+      SignOutListeners.isSignedIn = () => false;
+      expect(repo.isLoaded.value, isFalse);
+
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      controllers.last.add([sample]);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repo.isLoaded.value, isTrue);
+      expect(repo.getPropertyById(sample.id), isNotNull);
+      expect(controllers.length, lessThanOrEqualTo(4),
+          reason: 'no tight re-listen loop');
+    });
+
+    test(
+        'a feed that keeps ending is retried a few times, then shown as loaded (no loop)',
+        () async {
+      var calls = 0;
+      Stream<List<PropertyItem>> source() {
+        calls++;
+        return const Stream.empty();
+      }
+
+      // A sign-out window that never ends: every retry ends at once.
+      await SignOutListeners.cancelAll();
+      final repo = PropertyRepository.forTesting(source(), source: source);
+      addTearDown(repo.dispose);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(repo.isLoaded.value, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 2800));
+      expect(repo.isLoaded.value, isTrue);
+      expect(calls, 4);
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(calls, 4);
+    });
+
+    test(
+        'a feed that ends outside a sign-out is shown as loaded at once, without a retry',
+        () async {
+      var calls = 0;
+      Stream<List<PropertyItem>> source() {
+        calls++;
+        return Stream.value([sample]);
+      }
+
+      final repo = PropertyRepository.forTesting(source(), source: source);
+      addTearDown(repo.dispose);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(repo.isLoaded.value, isTrue);
+      expect(calls, 1);
+    });
+
+    test(
+        'a role query (admin/moderator) still opens no listener once signed out',
+        () async {
+      SignOutListeners.isSignedIn = () => false;
+      var listened = false;
+      final source = StreamController<int>(onListen: () => listened = true);
+      addTearDown(() => unawaited(source.close()));
+      final done = Completer<void>();
+      source.stream
+          .untilSignOut(requiresSignIn: true)
+          .listen((_) {}, onDone: done.complete);
+      await done.future.timeout(const Duration(seconds: 2));
+      expect(listened, isFalse);
     });
   });
 
@@ -204,7 +339,7 @@ void main() {
     }
 
     testWidgets(
-        'each button opens its https link without a canLaunch pre-check',
+        'each button opens its share link without a canLaunch pre-check',
         (tester) async {
       final original = PropertyShareDialog.openLink;
       addTearDown(() => PropertyShareDialog.openLink = original);
@@ -220,9 +355,14 @@ void main() {
       await tester.pump();
       await tester.tap(find.byIcon(Icons.forum_outlined));
       await tester.pump();
-      expect(opened.map((u) => u.host),
-          ['wa.me', 'www.facebook.com', 'www.messenger.com']);
-      expect(opened.every((u) => u.scheme == 'https'), isTrue);
+      expect(opened.map((u) => '${u.scheme}://${u.host}'), [
+        'https://wa.me',
+        'https://www.facebook.com',
+        'fb-messenger://share'
+      ]);
+      // Messenger: the app's share link carries the listing URL.
+      expect(opened.last.queryParameters['link'], startsWith('http'));
+      expect(opened.last.queryParameters['link'], contains('prop-eg-3'));
       expect(
           find.text('No app on this device can open this link.'), findsNothing);
     });
@@ -237,6 +377,34 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('No app on this device can open this link.'),
+          findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 6));
+    });
+
+    testWidgets(
+        'without the Messenger app the link is copied and the user is told',
+        (tester) async {
+      final original = PropertyShareDialog.openLink;
+      addTearDown(() => PropertyShareDialog.openLink = original);
+      PropertyShareDialog.openLink = (uri) async => false;
+      String? copied;
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      await pumpDialog(tester);
+      await tester.tap(find.byIcon(Icons.forum_outlined));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(copied, contains('prop-eg-3'));
+      expect(
+          find.text(
+              'No app on this device can open this link.\nProperty link copied to clipboard successfully'),
           findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 6));
     });
