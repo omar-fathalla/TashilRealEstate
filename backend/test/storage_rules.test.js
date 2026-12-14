@@ -257,7 +257,9 @@ test("TAQ-107: a held listing's owner cannot add image refs to the private doc, 
   await assertFails(updateDoc(privateRef(db), { image: NEW_PHOTO }));
   await assertFails(updateDoc(privateRef(db), { imageUrls: NEW_PHOTO }));
   await assertFails(updateDoc(privateRef(db), { imageUrls: [OWN_PHOTO], image: 7 }));
-  await assertSucceeds(deleteDoc(privateRef(db)));
+  // TAQ-493: the owner cannot delete a held listing; the re-create case is checked after a server-side delete.
+  await assertFails(deleteDoc(privateRef(db)));
+  await seed((d) => deleteDoc(doc(d, "Users/ownerA/properties/propA")));
   await assertFails(setDoc(privateRef(db), { owner_id: "ownerA", isPublished: true, imageUrls: [OWN_PHOTO] }));
   await assertSucceeds(setDoc(privateRef(db), { owner_id: "ownerA", isPublished: true, title: "Flat" }));
 });

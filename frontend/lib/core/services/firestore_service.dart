@@ -313,6 +313,24 @@ class FirestoreService {
     });
   }
 
+  /// TAQ-492: whether the owner's doc says moderation holds the listing, read from the server. null when it
+  /// cannot be read (offline, denied, missing), so the caller never guesses "not held".
+  Future<bool?> fetchOwnerModerationHidden({required String ownerId, required String propertyId}) async {
+    try {
+      final snap = await _db
+          .collection('Users')
+          .doc(ownerId)
+          .collection('properties')
+          .doc(propertyId)
+          .get(const GetOptions(source: Source.server));
+      if (!snap.exists) return null;
+      return snap.data()?['moderation_hidden'] == true;
+    } catch (e) {
+      debugPrint('Could not read the moderation state: $e');
+      return null;
+    }
+  }
+
   /// Deletes a property from owner tree and marketplace.
   /// Throws when the delete fails, so the caller can tell the owner (TAQ-245).
   Future<void> deleteOwnerProperty({

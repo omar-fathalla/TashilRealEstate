@@ -276,7 +276,7 @@ class CompareListingsDialog extends StatelessWidget {
       ('bedrooms', (p) => '${p.bedrooms}'),
       ('bathrooms', (p) => '${p.bathrooms}'),
       ('favRowArea', (p) => '${p.areaSqM.toInt()} ${loc.tr('sqm')}'),
-      ('favRowFurnishing', (p) => p.isFurnished ? loc.tr('furnished') : loc.tr('unfurnished')),
+      ('favRowFurnishing', (p) => loc.tr(p.furnishingLabelKey)), // TAQ-491
       ('favRowAgency', (p) => p.getAgencyName(lang).isEmpty ? '—' : p.getAgencyName(lang)),
     ];
     // TAQ-412: the text is shrunk (never below 10) until its longest word fits the column, so a word

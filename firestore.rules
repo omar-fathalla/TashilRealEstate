@@ -206,7 +206,10 @@ service cloud.firestore {
           && (isSuperAdmin()
             || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor')
               && (!privateImagesAdded() || !listingModerationHidden(propertyId))));
-        allow delete: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor'));
+        // TAQ-493: an owner cannot delete a listing while moderation holds it hidden (the moderation
+        // doc decides, not the owner-doc mirror). A SuperAdmin and the server (account deletion) can.
+        allow delete: if isSuperAdmin() || (isAuthenticated() && request.auth.uid == userId && !hasRole('Investor')
+          && !listingModerationHidden(propertyId));
       }
 
       // Owner portfolio summary (TAQ-450, TAQ-452): Users/{uid}/portfolio_summary/{propertyId|_total},

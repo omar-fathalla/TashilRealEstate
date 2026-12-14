@@ -101,7 +101,7 @@ void main() {
       expect(find.byKey(const ValueKey('propertyVisibilityAction')), findsNothing);
       expect(find.text(_hideFromMarket[lang]!), findsNothing);
       expect(find.byKey(const ValueKey('propertyModerationHeldNote')), findsOneWidget);
-      final note = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('propertyModerationHeldNote')), matching: find.byType(Text)));
+      final note = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('propertyModerationHeldNote')), matching: find.byType(Text)).first); // TAQ-493 added a second line (delete note)
       expect(note.data, isNot('propModerationHeldNote'), reason: 'the note is translated');
       expect(note.data, isNotEmpty);
       expect(toggled, isFalse);

@@ -31,6 +31,7 @@ import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart'
 import 'package:tashil_real_estate/core/design_system/snackbars/tashil_snackbars.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/edit_listing_state.dart';
 
 class FastPropertyOnboardingDialog extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
@@ -69,6 +70,9 @@ class FastPropertyOnboardingDialog extends StatefulWidget {
 
 class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDialog> {
   bool get isEditing => widget.existingPropertyId != null;
+
+  /// TAQ-480: the owner's answer to the draft prompt, reused when a queued save resumes by itself.
+  bool? _draftPublishChoice;
   final _formKey = GlobalKey<FormState>();
   final _service = GeminiOnboardingService();
   final _locationService = LocationGeocodingService();
@@ -543,6 +547,16 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
       return;
     }
 
+    // TAQ-480 (Retest 24 O3): an edit keeps the stored publish state, rent status and installments;
+    // saving a Private Draft asks whether to publish it now or keep it as a draft.
+    var keep = isEditing ? EditListingState.forEdit(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
+    if (keep.isDraft) {
+      final publish = auto ? _draftPublishChoice : await askPublishDraftOnSave(context);
+      if (publish == null || !mounted) return;
+      _draftPublishChoice = publish;
+      keep = keep.withPublish(publish);
+    }
+
     setState(() {
       _isSubmitting = true;
       _photoUploadErrorKey = null;
@@ -577,9 +591,9 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         areaSqM: _draft.areaSqm.toDouble(),
         image: _draft.photoUrls.isNotEmpty ? _draft.photoUrls.first : '',
         imageUrls: List<String>.from(_draft.photoUrls),
-        isPublished: true,
-        rentalStatus: PropertyRentalStatus.available,
-        installments: const [],
+        isPublished: keep.isPublished,
+        rentalStatus: keep.rentalStatus,
+        installments: keep.installments,
         isFurnished: content.isFurnished,
         amenitiesMap: content.amenities,
         // TAQ-284: kept in the owner's private doc so editing shows exactly what was entered.
@@ -616,6 +630,12 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
         PropertyRepository().awaitServerCopy(propId);
       }
 
+      // TAQ-492: what the owner is told is checked against the server's hold state first.
+      final outcome = await resolveSaveOutcome(
+        keep,
+        editing: isEditing,
+        freshHeld: () => FirestoreService().fetchOwnerModerationHidden(ownerId: ownerId, propertyId: propId),
+      );
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       // TAQ-420: shown in the app's current language (the save may have resumed after a switch).
@@ -624,9 +644,8 @@ class _FastPropertyOnboardingDialogState extends State<FastPropertyOnboardingDia
 
       TashilSnackBar.showSuccess(
         context: context,
-        message: isEditing
-            ? shown.tr('listingUpdatedSuccessSnackbar')
-            : shown.tr('propertyPublishedSuccessSnackbar'),
+        // TAQ-492: a held, draft or rented listing is not announced as live.
+        message: shown.tr(listingSavedSnackbarKey(outcome, editing: isEditing)),
       );
     } catch (e) {
       if (mounted) {

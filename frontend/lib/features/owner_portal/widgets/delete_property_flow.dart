@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/dialogs/tashil_dialogs.dart';
@@ -16,6 +17,8 @@ import 'package:tashil_real_estate/features/public_marketplace/repositories/prop
 /// can (TAQ-245). A rented property, or one with an active lease or a lease
 /// offer waiting for the tenant, is never deleted.
 String? propertyDeleteBlockReason(ManagedPropertyModel property, List<PortfolioLease> leases) {
+  // TAQ-493: a listing under moderation review is not deleted (firestore.rules refuse it too).
+  if (property.moderationHidden) return 'propDeleteBlockedReview';
   if (property.isOccupied) return 'propDeleteBlockedRented';
   final live = leases.any((l) => l.propertyId == property.id && (l.isActive || l.isOffer));
   return live ? 'propDeleteBlockedLease' : null;
@@ -40,7 +43,9 @@ class DeletePropertyFlow {
     final navigator = Navigator.of(context, rootNavigator: true);
 
     String? blockKey;
-    if (property.isOccupied) {
+    if (property.moderationHidden) {
+      blockKey = 'propDeleteBlockedReview'; // TAQ-493
+    } else if (property.isOccupied) {
       blockKey = 'propDeleteBlockedRented';
     } else if (!PropertyLifecycleService.isMockPropertyId(property.id)) {
       try {
@@ -54,19 +59,7 @@ class DeletePropertyFlow {
     if (!context.mounted) return false;
 
     if (blockKey != null) {
-      await TashilAlertDialog.show<void>(
-        context: context,
-        iconData: Icons.block_rounded,
-        title: loc.tr('propDeleteBlockedTitle'),
-        contentText: loc.tr(blockKey),
-        actions: [
-          TashilButton.tonal(
-            key: const ValueKey('propDeleteBlockedClose'),
-            onPressed: () => navigator.pop(),
-            label: loc.tr('close'),
-          ),
-        ],
-      );
+      await _showBlocked(context, loc, navigator, blockKey);
       return false;
     }
 
@@ -102,11 +95,36 @@ class DeletePropertyFlow {
       PropertyRepository().removeProperty(property.id);
     } catch (e) {
       debugPrint('TAQ-245 delete failed: $e');
+      // TAQ-493: the server rule is the real guard. A refused delete (the listing was put on hold after
+      // this screen loaded) says so, instead of a generic error.
+      if (isDeletePermissionDenied(e)) {
+        if (host.mounted) await _showBlocked(host, loc, navigator, 'propDeleteBlockedReview');
+        return false;
+      }
       if (host.mounted) TashilSnackBar.showError(context: host, message: loc.tr('propDeleteFailed'));
       return false;
     }
     if (host.mounted) TashilSnackBar.showSuccess(context: host, message: loc.tr('propDeletedSuccess'));
     return true;
+  }
+
+  /// TAQ-493: Firestore refused the delete (permission-denied).
+  static bool isDeletePermissionDenied(Object e) => e is FirebaseException && e.code == 'permission-denied';
+
+  static Future<void> _showBlocked(BuildContext context, AppLocalizations loc, NavigatorState navigator, String key) {
+    return TashilAlertDialog.show<void>(
+      context: context,
+      iconData: Icons.block_rounded,
+      title: loc.tr('propDeleteBlockedTitle'),
+      contentText: loc.tr(key),
+      actions: [
+        TashilButton.tonal(
+          key: const ValueKey('propDeleteBlockedClose'),
+          onPressed: () => navigator.pop(),
+          label: loc.tr('close'),
+        ),
+      ],
+    );
   }
 
   static Future<List<PortfolioLease>> _leasesFor(PortfolioDataService service) async {

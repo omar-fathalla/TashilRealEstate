@@ -115,7 +115,9 @@ class _OtherCountryListingsBannerState extends State<OtherCountryListingsBanner>
     final loc = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final country = loc.tr(_other == 'AE' ? 'ownerCountryNameAE' : 'ownerCountryNameEG');
-    final text = loc.tr('ownerOtherCountryListingsBanner').replaceAll('{count}', '$_count').replaceAll('{country}', country);
+    // TAQ-489: one listing has its own (singular) wording.
+    final key = _count == 1 ? 'ownerOtherCountryListingsBannerOne' : 'ownerOtherCountryListingsBanner';
+    final text = loc.tr(key).replaceAll('{count}', '$_count').replaceAll('{country}', country);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(

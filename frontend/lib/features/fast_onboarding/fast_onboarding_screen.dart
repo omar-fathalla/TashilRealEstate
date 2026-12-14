@@ -38,6 +38,7 @@ import 'package:tashil_real_estate/features/owner_portal/models/managed_property
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/public_marketplace/repositories/property_repository.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/utils/ai_fill_merge.dart';
+import 'package:tashil_real_estate/features/fast_onboarding/utils/edit_listing_state.dart';
 
 class FastOnboardingScreen extends StatefulWidget {
   final FastPropertyDraft? initialDraft;
@@ -59,6 +60,9 @@ class FastOnboardingScreen extends StatefulWidget {
 
 class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
   bool get isEditing => widget.existingPropertyId != null;
+
+  /// TAQ-480: the owner's answer to the draft prompt, reused when a queued save resumes by itself.
+  bool? _draftPublishChoice;
   final _formKey = GlobalKey<FormState>();
   final _service = GeminiOnboardingService();
   final _locationService = LocationGeocodingService();
@@ -716,6 +720,16 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       return;
     }
 
+    // TAQ-480 (Retest 24 O3): an edit keeps the stored publish state, rent status and installments;
+    // saving a Private Draft asks whether to publish it now or keep it as a draft.
+    var keep = isEditing ? EditListingState.forEdit(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
+    if (keep.isDraft) {
+      final publish = auto ? _draftPublishChoice : await askPublishDraftOnSave(context);
+      if (publish == null || !mounted) return;
+      _draftPublishChoice = publish;
+      keep = keep.withPublish(publish);
+    }
+
     setState(() {
       _isSubmitting = true;
       _photoUploadErrorKey = null;
@@ -750,9 +764,9 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         areaSqM: _draft.areaSqm.toDouble(),
         image: _draft.photoUrls.isNotEmpty ? _draft.photoUrls.first : '',
         imageUrls: List<String>.from(_draft.photoUrls),
-        isPublished: true,
-        rentalStatus: PropertyRentalStatus.available,
-        installments: const [],
+        isPublished: keep.isPublished,
+        rentalStatus: keep.rentalStatus,
+        installments: keep.installments,
         isFurnished: content.isFurnished,
         amenitiesMap: content.amenities,
         // TAQ-284: kept in the owner's private doc so editing shows exactly what was entered.
@@ -795,6 +809,12 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         setState(() => _hasRestoredDraft = false);
       }
 
+      // TAQ-492: what the owner is told is checked against the server's hold state first.
+      final outcome = await resolveSaveOutcome(
+        keep,
+        editing: isEditing,
+        freshHeld: () => FirestoreService().fetchOwnerModerationHidden(ownerId: ownerId, propertyId: propId),
+      );
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       // TAQ-420: the save may finish (or resume by itself) after the language changed, so the
@@ -804,14 +824,14 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       // TAQ-270: the form is done once it is saved. The dialog cannot be dismissed back into a
       // filled form (which invited a second publish); it leaves for the marketplace or «عقاراتي».
       final router = GoRouter.maybeOf(context);
+      // TAQ-492: a held, draft or rented listing is not announced as live.
+      final savedMsg = listingSavedMessageKeys(outcome, editing: isEditing);
       final goTo = await TashilAlertDialog.show<String>(
         context: context,
         barrierDismissible: false,
         iconData: Icons.verified_rounded,
-        title: isEditing
-            ? shown.tr('listingUpdatedSuccessSnackbar')
-            : shown.tr('propertyPublishedSuccessNotice'),
-        contentText: shown.tr('propertyPublishedSuccessDesc'),
+        title: shown.tr(savedMsg.title),
+        contentText: shown.tr(savedMsg.body),
         actions: [
           TashilButton.text(
             key: const ValueKey('publishDoneMyProperties'),
