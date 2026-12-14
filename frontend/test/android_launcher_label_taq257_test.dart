@@ -24,7 +24,7 @@ void main() {
 
   test('TAQ-513: no localized app_name override (the name stays English on Arabic devices)', () {
     for (final flavor in ['main', 'dev', 'prod']) {
-      final res = Directory('android/app/src/' + flavor + '/res');
+      final res = Directory('android/app/src/$flavor/res');
       if (!res.existsSync()) continue;
       for (final file in res.listSync(recursive: true).whereType<File>()) {
         final parent = file.parent.path.replaceAll(r'\', '/').split('/').last;
@@ -37,7 +37,7 @@ void main() {
   test('TAQ-513: the iOS app name is Tashil Aqar', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     for (final key in ['CFBundleDisplayName', 'CFBundleName']) {
-      expect(RegExp('<key>' + key + r'</key>\s*<string>Tashil Aqar</string>').hasMatch(plist), isTrue, reason: key);
+      expect(RegExp('<key>$key</key>\\s*<string>Tashil Aqar</string>').hasMatch(plist), isTrue, reason: key);
     }
     expect(plist, isNot(contains('تسهيل عقار')));
   });
