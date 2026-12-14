@@ -53,6 +53,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
   bool _canVerifyAgencies = false;
   bool _canReadContracts = false;
 
+  // TAQ-528: the live Firestore streams are built once per view and language, not on every build.
+  // A new stream per rebuild opened a fresh Properties listener each time the dashboard rebuilt,
+  // including the rebuild right after sign-out, which the server rejected with permission-denied.
+  String? _streamKey;
+  Stream<List<AdminListing>>? _listingsStream;
+  Stream<List<AdminAgencyRow>>? _agenciesStream;
+
+  void _selectStream(String key) {
+    if (_streamKey == key) return;
+    _streamKey = key;
+    _listingsStream = null;
+    _agenciesStream = null;
+  }
+
   late final AdminOperationsSource? _ops = widget.operations ??
       (widget.dataSource is AdminOperationsSource
           ? widget.dataSource as AdminOperationsSource
@@ -253,8 +267,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
       TashilEmptyState(icon: Icons.error_outline_rounded, title: loc.tr('adminLoadError'), message: '');
 
   Widget _listings(AppLocalizations loc, String lang) {
+    _selectStream('listings|$lang');
     return StreamBuilder<List<AdminListing>>(
-      stream: _data.watchListings(lang),
+      stream: _listingsStream ??= _data.watchListings(lang),
       builder: (context, snapshot) {
         if (snapshot.hasError) return _error(loc);
         final items = snapshot.data;
@@ -448,8 +463,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Widget _agencies(AppLocalizations loc, String lang) {
+    _selectStream('agencies|$lang');
     return StreamBuilder<List<AdminAgencyRow>>(
-      stream: _data.watchAgencies(lang),
+      stream: _agenciesStream ??= _data.watchAgencies(lang),
       builder: (context, snapshot) {
         if (snapshot.hasError) return _error(loc);
         final items = snapshot.data;

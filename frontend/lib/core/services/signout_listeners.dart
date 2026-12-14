@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// TAQ-336: Firestore listeners that must stop before the user signs out. Closing them after
 /// sign-out lets the server reject the still-open query first, which logs a permission-denied
 /// for each one. Every role's `snapshots()` stream goes through [UntilSignOut.untilSignOut], and
@@ -18,11 +21,26 @@ class SignOutListeners {
   /// Whether a sign-out is in progress (TAQ-519).
   static bool get signingOut => _signingOut;
 
+  /// TAQ-528: whether a user is signed in. Every guarded stream is a signed-in role's query, so one
+  /// opened after sign-out can only be rejected with permission-denied. [endSignOut] runs as soon as
+  /// FirebaseAuth.signOut returns, but a screen (the admin and moderator dashboards) can still
+  /// rebuild a moment later and listen again. Without a Firebase app (unit tests) it counts as signed in.
+  @visibleForTesting
+  static bool Function() isSignedIn = _firebaseSignedIn;
+
+  static bool _firebaseSignedIn() {
+    try {
+      return FirebaseAuth.instance.currentUser != null;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Open guarded listeners right now.
   static int get activeCount => _active.length;
 
   static Stream<T> guard<T>(Stream<T> source) => Stream<T>.multi((controller) {
-        if (_signingOut) {
+        if (_signingOut || !isSignedIn()) {
           controller.closeSync();
           return;
         }
