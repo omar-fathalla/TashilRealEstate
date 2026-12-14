@@ -48,7 +48,7 @@ Not found or not verified: the exact Arabic official wording of every cited arti
 ## Items Mohamed must fill in or decide
 
 1. **Contact for privacy requests.** Done (TAQ-357): Mohamed chose **support@sw-point.com** (t203u). The texts now name it. It is also the address shown on https://sw-point.com.
-2. **Switch Point's legal details.** Partly done (TAQ-357). Taken from https://sw-point.com (see "What sw-point.com publishes" below): offices in Alexandria and Dubai, commercial registration claimed, support email. **Not published, so marked TEMPORARY:** Egypt commercial register number, UAE trade licence number and authority, Dubai street address.
+2. **Switch Point's legal details.** Partly done (TAQ-357). Taken from https://sw-point.com (see "What sw-point.com publishes" below): offices in Alexandria and Dubai, commercial registration claimed, support email. **Not published, so marked TEMPORARY:** UAE trade licence number and authority, Dubai street address. The Egypt commercial register number (32363) was supplied by Mohamed on 14 Dec 2026 and is filled in (TAQ-499).
 3. **Egypt PDPC compliance.** The one-year window ended about 1 Nov 2026. If Egyptian users' data is processed, Switch Point likely needs a PDPC licence or permit, a registered Data Protection Officer and a cross-border transfer permit (Art. 14). The text promises them "where required". Marked TEMPORARY in the texts (see the table). That needs an action, not just text.
 4. **UAE:** check whether a DPO is required (Art. 10), and whether the company sits in a free zone with its own data law (Art. 2(2)(g)). Marked TEMPORARY in the texts.
 5. **Account deletion.** Done in TAQ-347 (in-app Delete account, `/delete-account` page, `deleteMyAccount`).
@@ -79,7 +79,7 @@ Read from the live site and its bundled policy pages (Privacy Policy (Tashil), D
 
 | # | Item | Where | Who must supply it |
 |---|---|---|---|
-| 1 | Egypt commercial register number | Privacy section 1 (EN and AR) | Mohamed / Switch Point |
+| 1 | Egypt commercial register number: **done**, 32363 (TAQ-499, supplied by Mohamed 14 Dec 2026) | Privacy section 1 (EN and AR) | Done |
 | 2 | UAE trade licence number and issuing authority | Privacy section 1 (EN and AR) | Mohamed / Switch Point |
 | 3 | UAE registered street address (Dubai) | Privacy section 1 (EN and AR) | Mohamed / Switch Point |
 | 4 | Egypt PDPC licence or permit number | Privacy section 1 (EN and AR) | Needs a PDPC application first |

@@ -57,7 +57,8 @@ void main() {
         final section1 = entry.value.substring(0, entry.value.indexOf('\n## 2.'));
         final lines = section1.split('\n').where((l) => l.startsWith('- ') && l.contains(RegExp(r'[Ll]icen|register|رخصة|السجل|ترخيص|مسؤول حماية')));
         expect(lines, isNotEmpty);
-        for (final line in lines.where((l) => !l.contains('**'))) {
+        // TAQ-499: the Egypt commercial register number 32363 was supplied by Mohamed (14 Dec 2026).
+        for (final line in lines.where((l) => !l.contains('**') && !l.contains('32363'))) {
           expect(temporaryMarker.hasMatch(line), isTrue, reason: '${entry.key}: $line');
         }
       }
@@ -77,8 +78,8 @@ void main() {
     test('the TEMPORARY markers are the ones listed in LEGAL_BASIS.md', () {
       final en = temporaryMarker.allMatches(legalPrivacyEn).length;
       final ar = temporaryMarker.allMatches(legalPrivacyAr).length;
-      expect(en, 7);
-      expect(ar, 8, reason: 'the seven above plus the official Arabic article wording');
+      expect(en, 6); // TAQ-499: the Egypt commercial register number is filled in.
+      expect(ar, 7, reason: 'the six above plus the official Arabic article wording');
       final basis = File('../docs/legal/LEGAL_BASIS.md').readAsStringSync();
       expect(basis, contains('Remaining TEMPORARY placeholders'));
       expect(basis, contains('What sw-point.com publishes'));

@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Tashil Real Estate</string>
+	<string>Tashil Aqar</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>tashil_real_estate</string>
+	<string>Tashil Aqar</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -69,11 +69,11 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>تطبيق تسهيل العقارية يحتاج إلى الوصول لمكتبة الصور لاختيار صور العقارات والمستندات / Tashil Real Estate needs photo library access to upload property photos.</string>
+	<string>تطبيق Tashil Aqar يحتاج إلى الوصول لمكتبة الصور لاختيار صور العقارات والمستندات / Tashil Aqar needs photo library access to upload property photos.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>تطبيق تسهيل العقارية يحتاج إلى الوصول للكاميرا لالتقاط صور المعاينات والعقارات / Tashil Real Estate needs camera access to capture property photos.</string>
+	<string>تطبيق Tashil Aqar يحتاج إلى الوصول للكاميرا لالتقاط صور المعاينات والعقارات / Tashil Aqar needs camera access to capture property photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>تطبيق تسهيل العقارية يحتاج إلى الوصول للميكروفون لتسجيل الفيديوهات العقارية / Tashil Real Estate needs microphone access for video tours.</string>
+	<string>تطبيق Tashil Aqar يحتاج إلى الوصول للميكروفون لتسجيل الفيديوهات العقارية / Tashil Aqar needs microphone access for video tours.</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>ar</string>

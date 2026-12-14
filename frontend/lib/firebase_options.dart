@@ -21,6 +21,8 @@ class DefaultFirebaseOptions {
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
+        // TAQ-499: empty unless built with tool/build_android_prod.sh (the Gradle prod tasks also
+        // refuse to run without the fetched ae.tashilaqar.app config).
         return android;
       case TargetPlatform.iOS:
         return ios;
@@ -52,9 +54,13 @@ class DefaultFirebaseOptions {
     storageBucket: 'tashil-proptech-os.firebasestorage.app',
   );
 
+  /// TAQ-499: the store app ae.tashilaqar.app. Its API key is not committed; tool/build_android_prod.sh
+  /// passes it as --dart-define=PROD_FIREBASE_ANDROID_API_KEY from the Firebase CLI.
+  static const String androidApiKeyDefine = 'PROD_FIREBASE_ANDROID_API_KEY';
+
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDZACv9vQBlEWSubV4YgeqnLCmEHhxWNNI',
-    appId: '1:534001947779:android:a1a8378704bafe807ff7b6',
+    apiKey: String.fromEnvironment(androidApiKeyDefine),
+    appId: '1:534001947779:android:6ae6cd3ce53bcb8e7ff7b6',
     messagingSenderId: '534001947779',
     projectId: 'tashil-proptech-os',
     storageBucket: 'tashil-proptech-os.firebasestorage.app',
