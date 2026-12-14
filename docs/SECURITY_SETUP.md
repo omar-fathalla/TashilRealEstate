@@ -25,11 +25,10 @@ web user. Sign-in and role checks apply whether or not App Check is enforced.
    developer account if it is not already on, or signing fails.
 3. **Android**: the app activates `AndroidPlayIntegrityProvider`. Play Integrity is registered
    only for the Firebase app `ae.tashilaqar.app`
-   (`1:534001947779:android:6ae6cd3ce53bcb8e7ff7b6`). The repo still builds as
-   `com.example.tashil_real_estate`, so **Android App Check only verifies once the app ships as
-   `ae.tashilaqar.app` with a real release signing key**. Renaming the package and signing are
-   a separate ticket. Until then Android tokens are not verified, which is harmless while
-   enforcement is off.
+   (`1:534001947779:android:6ae6cd3ce53bcb8e7ff7b6`). Since TAQ-499 the prod flavor builds as
+   `ae.tashilaqar.app` and a prod release is signed with the upload key from the gitignored
+   `android/key.properties` (`tool/build_android_prod.sh`). Play Integrity verifies once the app is
+   installed from Google Play and the Play App Signing SHA-256 is added to that Firebase app.
 4. **Debug builds** use the App Check debug providers on every platform.
 5. **Build with the site key**. Release builds need the define only for web; mobile builds
    ignore it:

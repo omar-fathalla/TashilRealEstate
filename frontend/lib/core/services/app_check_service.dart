@@ -27,8 +27,9 @@ class AppCheckService {
   static WebProvider webProvider({required bool debug, required String siteKey}) =>
       debug ? WebDebugProvider() : ReCaptchaEnterpriseProvider(siteKey.trim());
 
-  /// Android: Play Integrity in release builds. It only verifies once the app is published as
-  /// ae.tashilaqar.app with a real release signing key (see docs/SECURITY_SETUP.md).
+  /// Android: Play Integrity in release builds. The build is already ae.tashilaqar.app (TAQ-499), but
+  /// it only verifies for installs from Google Play, once the Play App Signing SHA-256 is registered
+  /// on the Firebase app; sideloaded and debug builds are not attested (see docs/SECURITY_SETUP.md).
   static AndroidAppCheckProvider androidProvider({
     required bool debug,
     String debugToken = '',
