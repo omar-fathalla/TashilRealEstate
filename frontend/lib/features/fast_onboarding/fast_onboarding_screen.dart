@@ -722,7 +722,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
 
     // TAQ-480 (Retest 24 O3): an edit keeps the stored publish state, rent status and installments;
     // saving a Private Draft asks whether to publish it now or keep it as a draft.
-    var keep = isEditing ? EditListingState.from(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
+    var keep = isEditing ? EditListingState.forEdit(storedOwnerListing(widget.existingPropertyId)) : EditListingState.newListing;
     if (keep.isDraft) {
       final publish = auto ? _draftPublishChoice : await askPublishDraftOnSave(context);
       if (publish == null || !mounted) return;
@@ -809,6 +809,12 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
         setState(() => _hasRestoredDraft = false);
       }
 
+      // TAQ-492: what the owner is told is checked against the server's hold state first.
+      final outcome = await resolveSaveOutcome(
+        keep,
+        editing: isEditing,
+        freshHeld: () => FirestoreService().fetchOwnerModerationHidden(ownerId: ownerId, propertyId: propId),
+      );
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       // TAQ-420: the save may finish (or resume by itself) after the language changed, so the
@@ -818,14 +824,14 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
       // TAQ-270: the form is done once it is saved. The dialog cannot be dismissed back into a
       // filled form (which invited a second publish); it leaves for the marketplace or «عقاراتي».
       final router = GoRouter.maybeOf(context);
+      // TAQ-492: a held, draft or rented listing is not announced as live.
+      final savedMsg = listingSavedMessageKeys(outcome, editing: isEditing);
       final goTo = await TashilAlertDialog.show<String>(
         context: context,
         barrierDismissible: false,
         iconData: Icons.verified_rounded,
-        title: isEditing
-            ? shown.tr('listingUpdatedSuccessSnackbar')
-            : shown.tr('propertyPublishedSuccessNotice'),
-        contentText: shown.tr('propertyPublishedSuccessDesc'),
+        title: shown.tr(savedMsg.title),
+        contentText: shown.tr(savedMsg.body),
         actions: [
           TashilButton.text(
             key: const ValueKey('publishDoneMyProperties'),
