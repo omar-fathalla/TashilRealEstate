@@ -33,6 +33,8 @@ String authErrorMessage(AppLocalizations loc, Object error) {
       return loc.tr('authErrorInvalidOtp');
     case 'invalid-phone-number':
       return loc.tr('authErrorInvalidPhone');
+    case 'google-sign-in-unavailable': // TAQ-526: no Google Play services on the device
+      return loc.tr('authErrorGoogleUnavailable');
     default:
       return loc.tr('authErrorGeneric');
   }

@@ -103,6 +103,15 @@ App Check: debug builds use the Android debug provider. If App Check is enforced
 `tashil-aqar-dev`, register the debug token the app logs on first start in the Firebase console
 (App Check → Apps → Manage debug tokens) before using the app.
 
+### Google sign-in on Android (TAQ-526)
+
+Android uses the native account picker (`google_sign_in`, Credential Manager) and signs in with `signInWithCredential`. It never opens `<project>.firebaseapp.com`, which some networks reset. Web keeps the popup; iOS keeps the provider flow until its URL scheme is set up.
+
+What each Firebase project needs for it:
+
+- The app's **SHA-1** is registered (`firebase apps:android:sha:create <appId> <sha1> --project <project>`). Dev (`com.tashil.aqar.dev`) is signed with the debug key, so register the SHA-1 of the debug keystore of the build machine.
+- The **Google provider is enabled** in Authentication. That creates the project's web client (`oauth_client` with `client_type` 3 in `google-services.json`). The google-services plugin turns it into `default_web_client_id`, which `google_sign_in` uses as the server client ID, so each flavor reads its own. Re-fetch `src/dev/google-services.json` (`tool/build_android_dev.sh` does) after enabling it. `--dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>` overrides it (client IDs are not secrets).
+
 ### Patrol smoke (TAQ-252)
 
 `patrol` is a dev dependency; device tests live in `frontend/patrol_test/` (not run by

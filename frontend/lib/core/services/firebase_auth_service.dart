@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:tashil_real_estate/core/services/native_google_sign_in.dart';
 
 class FirebaseAuthService {
   static final FirebaseAuthService _instance = FirebaseAuthService._internal();
@@ -47,9 +48,21 @@ class FirebaseAuthService {
     return await _auth.createUserWithEmailAndPassword(email: email, password: password);
   }
 
-  /// Sign In with Google
+  /// TAQ-526: the Android account picker. A test can replace it.
+  NativeGoogleSignIn nativeGoogleSignIn = const NativeGoogleSignIn();
+
+  /// Sign In with Google. TAQ-526: on Android the native account picker returns the tokens and
+  /// Firebase signs in with them; no browser and no firebaseapp.com page. Web keeps its popup.
   Future<UserCredential?> signInWithGoogle({String? preferredRole}) async {
     try {
+      if (NativeGoogleSignIn.isSupported()) {
+        final credential = await nativeGoogleSignIn.credential();
+        if (credential == null) {
+          debugPrint('Google Sign-In closed by user.');
+          return null;
+        }
+        return await _auth.signInWithCredential(credential);
+      }
       final googleProvider = GoogleAuthProvider();
       googleProvider.addScope('email');
       googleProvider.addScope('profile');
@@ -314,6 +327,8 @@ class FirebaseAuthService {
         return;
       }
       await _auth.signOut();
+      // TAQ-526: the native picker forgets its account, so the next sign-in shows the chooser again.
+      if (NativeGoogleSignIn.isSupported()) await nativeGoogleSignIn.signOutQuietly();
     } finally {
       // TAQ-519: listeners opened by a rebuild during the sign-out ended at once; the next
       // account's screens listen normally.
