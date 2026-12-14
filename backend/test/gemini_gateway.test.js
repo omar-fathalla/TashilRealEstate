@@ -1120,3 +1120,73 @@ test("TAQ-409: a legal audit answered inside the deadline is charged once", asyn
   assert.equal(doc.dayCount, 1, "a delivered answer uses one unit");
   assert.deepEqual(doc.dayHolds, {});
 });
+
+// --- TAQ-527: the AI market advisor is a grounded, multi-turn chat on its own model ---
+
+function advisorRequest() {
+  return {
+    system_instruction: { parts: [{ text: "You are the Tashil Aqar real-estate market advisor for Egypt and the UAE." }] },
+    contents: [
+      { role: "user", parts: [{ text: "عاوز استثمر في الإسكندرية" }] },
+      { role: "model", parts: [{ text: "تمام. ميزانيتك كام؟" }] },
+      { role: "user", parts: [{ text: "٥ مليون جنيه" }] },
+    ],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+  };
+}
+
+test("TAQ-527: market_index runs on the advisor model (gemini-3.8-flash by default), other features on the global model", async () => {
+  assert.equal(gw.DEFAULT_ADVISOR_MODEL, "gemini-3.8-flash");
+  assert.ok(gw.ALLOWED_MODELS.has(gw.DEFAULT_ADVISOR_MODEL));
+  await call({ feature: "market_index", request: advisorRequest() });
+  await call({ feature: "semantic_search" });
+  assert.deepEqual(modelsCalled(), ["gemini-3.8-flash", "gemini-3.5-flash"]);
+});
+
+test("TAQ-527: GEMINI_ADVISOR_MODEL sets the advisor model; an unknown value falls back to the global model", async () => {
+  const original = process.env.GEMINI_ADVISOR_MODEL;
+  const warnings = [];
+  const warn = logger.warn;
+  logger.warn = (...args) => warnings.push(JSON.stringify(args));
+  try {
+    process.env.GEMINI_ADVISOR_MODEL = "gemini-flash-latest";
+    await call({ feature: "market_index", request: advisorRequest() });
+    process.env.GEMINI_ADVISOR_MODEL = "gemini-retired-9";
+    await call({ feature: "market_index", request: advisorRequest(), uid: "u-adv" });
+  } finally {
+    logger.warn = warn;
+    if (original === undefined) delete process.env.GEMINI_ADVISOR_MODEL;
+    else process.env.GEMINI_ADVISOR_MODEL = original;
+  }
+  assert.deepEqual(modelsCalled(), ["gemini-flash-latest", "gemini-3.5-flash"]);
+  assert.match(warnings.join("\n"), /gemini-retired-9/);
+});
+
+test("TAQ-527: the advisor keeps its own thinking budget (1024); other features keep the global 0; a client cannot change either", async () => {
+  assert.equal(gw.advisorThinkingBudget(), 1024);
+  await call({ feature: "market_index", request: { ...advisorRequest(), thinkingConfig: { thinkingBudget: 24576 } } });
+  await call({ feature: "semantic_search" });
+  assert.equal(calls[0].body.generationConfig.thinkingConfig.thinkingBudget, 1024);
+  assert.equal(calls[0].body.generationConfig.maxOutputTokens, 4096);
+  assert.equal(calls[1].body.generationConfig.thinkingConfig.thinkingBudget, 0);
+});
+
+test("TAQ-527: the advisor's question, history, system prompt and Google Search tool reach Gemini; the answer keeps its sources and model", async () => {
+  reply = geminiReply(200, {
+    candidates: [{
+      content: { parts: [{ text: "جواب" }] },
+      finishReason: "STOP",
+      groundingMetadata: { webSearchQueries: ["q"], groundingChunks: [{ web: { uri: "https://example.com/a", title: "example.com" } }] },
+    }],
+    modelVersion: "gemini-3.8-flash",
+  });
+  const result = await call({ feature: "market_index", request: advisorRequest(), uid: "u-adv2" });
+  const sent = calls[0].body;
+  assert.deepEqual(sent.contents.map((c) => c.role), ["user", "model", "user"]);
+  assert.equal(sent.contents[2].parts[0].text, "٥ مليون جنيه");
+  assert.match(sent.system_instruction.parts[0].text, /Tashil Aqar/);
+  assert.deepEqual(sent.tools, [{ google_search: {} }]);
+  assert.equal(result.modelVersion, "gemini-3.8-flash");
+  assert.equal(result.candidates[0].groundingMetadata.groundingChunks[0].web.uri, "https://example.com/a");
+});

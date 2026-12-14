@@ -12,6 +12,14 @@ const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 // Server-side model setting. Change it with the GEMINI_MODEL param (backend/.env.<project>
 // or the environment) and redeploy; the client never picks the model.
 const GEMINI_MODEL = defineString("GEMINI_MODEL", { default: "gemini-3.5-flash" });
+// TAQ-527: the AI market advisor (feature market_index) is a conversational Gemini chat with Google Search
+// grounding, so it has its own model and thinking budget. This is the one place its model is set
+// (GEMINI_ADVISOR_MODEL in backend/.env.<project>, then redeploy functions:geminiGenerate). The default is
+// the newest Flash model the Gemini API lists for our key ("gemini-3.8-flash"). The client never picks it.
+const GEMINI_ADVISOR_MODEL = defineString("GEMINI_ADVISOR_MODEL", { default: "gemini-3.8-flash" });
+// Reasoning on the advisor's answers needs room (the global budget of 0 turns thinking off). 0 = off,
+// a positive value caps it, -1 = the model's own dynamic default.
+const GEMINI_ADVISOR_THINKING_BUDGET = defineInt("GEMINI_ADVISOR_THINKING_BUDGET", { default: 1024 });
 
 // Thinking tokens count against maxOutputTokens, so a small limit can be spent on thinking and
 // leave a cut-off answer. The budget is set here, never by the client. 0 turns thinking off,
@@ -40,6 +48,9 @@ const FINISH_REASONS = new Set(["STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "L
   "PROHIBITED_CONTENT", "SPII", "MALFORMED_FUNCTION_CALL", "OTHER", "FINISH_REASON_UNSPECIFIED"]);
 
 const DEFAULT_MODEL = "gemini-3.5-flash";
+const DEFAULT_ADVISOR_MODEL = "gemini-3.8-flash";
+// Features that run on their own model / thinking budget instead of the global ones.
+const ADVISOR_FEATURES = new Set(["market_index"]);
 const ALLOWED_MODELS = new Set([
   "gemini-3.5-flash",
   "gemini-3.8-flash",
@@ -175,6 +186,26 @@ function configuredModel() {
   return DEFAULT_MODEL;
 }
 
+/**
+ * TAQ-527: the model a feature runs on. The advisor uses GEMINI_ADVISOR_MODEL; if that is unset or not
+ * allowlisted it falls back to the global configured model, so a retired advisor model never leaves it
+ * without an answer.
+ */
+function modelForFeature(feature) {
+  if (!ADVISOR_FEATURES.has(feature)) return configuredModel();
+  let value;
+  try {
+    value = String(GEMINI_ADVISOR_MODEL.value() || "").trim();
+  } catch (error) {
+    value = "";
+  }
+  // Unset (tests, emulator): a deployed function always has the param's default written to its env.
+  if (!value) value = DEFAULT_ADVISOR_MODEL;
+  if (ALLOWED_MODELS.has(value)) return value;
+  logger.warn("GEMINI_ADVISOR_MODEL is not an allowed model; using the global model", { configured: value, fallback: configuredModel() });
+  return configuredModel();
+}
+
 /** TAQ-326: which list a client-sent model falls in; the value itself is never kept or logged. */
 function clientModelBucket(requested) {
   if (typeof requested !== "string") return "not-a-string";
@@ -217,9 +248,26 @@ function configuredThinkingBudget() {
   return 0;
 }
 
+/** TAQ-527: the advisor's own thinking budget; null means "send no thinkingConfig". */
+function advisorThinkingBudget() {
+  let value = 1024;
+  try {
+    // Only read the param when it is set, so "unset" (tests, emulator) is not mistaken for 0.
+    if (process.env.GEMINI_ADVISOR_THINKING_BUDGET !== undefined && process.env.GEMINI_ADVISOR_THINKING_BUDGET !== "") {
+      value = GEMINI_ADVISOR_THINKING_BUDGET.value();
+    }
+  } catch (error) {
+    value = 1024;
+  }
+  if (value === -1) return null;
+  if (Number.isInteger(value) && value >= 0 && value <= MAX_THINKING_BUDGET) return value;
+  logger.warn("GEMINI_ADVISOR_THINKING_BUDGET is invalid; using 1024", { configured: value });
+  return 1024;
+}
+
 /** Adds the server-owned thinking budget. Any thinkingConfig from the client was already dropped. */
-function applyThinkingBudget(body) {
-  const budget = configuredThinkingBudget();
+function applyThinkingBudget(body, feature) {
+  const budget = ADVISOR_FEATURES.has(feature) ? advisorThinkingBudget() : configuredThinkingBudget();
   if (budget === null) return body;
   return { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: budget } } };
 }
@@ -739,10 +787,10 @@ async function handleGeminiGenerate(request) {
   if (FEATURES[feature].roles) await requireRole(request.auth, FEATURES[feature].roles);
 
   noteClientModel(data.model, feature);
-  const model = configuredModel();
+  const model = modelForFeature(feature);
   const sanitized = sanitizeRequest(feature, data.request);
   const { totals } = sanitized;
-  const body = applyThinkingBudget(sanitized.body);
+  const body = applyThinkingBudget(sanitized.body, feature);
 
   const key = GEMINI_API_KEY.value();
   if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
@@ -879,6 +927,9 @@ module.exports = {
     nextUtcMidnight,
     CAPS,
     ALLOWED_MODELS,
+    DEFAULT_ADVISOR_MODEL,
+    modelForFeature,
+    advisorThinkingBudget,
     MODEL_ALIASES,
     DEFAULT_MODEL,
     configuredModel,

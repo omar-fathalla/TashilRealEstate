@@ -143,6 +143,8 @@ non-secret params:
 | --- | --- | --- | --- |
 | `GEMINI_MODEL` | string | `gemini-3.5-flash` | model the gateway uses |
 | `GEMINI_THINKING_BUDGET` | int | `0` | thinking tokens (see below) |
+| `GEMINI_ADVISOR_MODEL` | string | `gemini-3.8-flash` | model for the AI market advisor chat (TAQ-527) |
+| `GEMINI_ADVISOR_THINKING_BUDGET` | int | `1024` | thinking tokens for the advisor (`-1` = the model's dynamic default) |
 
 `backend/test/function_params.test.js` fails if a param used in `backend/` has no value there,
 if `.env` holds anything that is not a declared param, or if `backend/.env` becomes gitignored.
@@ -180,6 +182,18 @@ then redeploy `functions:geminiGenerate`. Allowed values: `gemini-3.5-flash`,
 `gemini-3.8-flash`, `gemini-flash-latest`, `gemini-flash-lite-latest`. Anything else is ignored
 with a warning and the default is used. To allow a new model, add it to `ALLOWED_MODELS` in
 `backend/gemini_gateway.js`.
+
+### AI market advisor model (TAQ-527)
+
+The AI market advisor (feature `market_index`) is a conversational Gemini chat with Google Search
+grounding. It is the one feature with its own model and thinking budget: `GEMINI_ADVISOR_MODEL`
+(default `gemini-3.8-flash`, the newest Flash the Gemini API lists for our key that finishes inside the
+45 s upstream limit) and `GEMINI_ADVISOR_THINKING_BUDGET` (default `1024`, so it can reason; the
+global budget of `0` stays for every other feature). Change them in `backend/.env` or
+`backend/.env.<project id>` and redeploy `functions:geminiGenerate`; this is the only place the advisor's
+model is set. If `GEMINI_ADVISOR_MODEL` is not in `ALLOWED_MODELS` the advisor falls back to
+`GEMINI_MODEL` with a warning. The app shows the model id the server answered with (`modelVersion`),
+sends the system prompt, the earlier turns and `google_search`, and never holds a key.
 
 ### Thinking budget and output tokens (TAQ-89)
 
