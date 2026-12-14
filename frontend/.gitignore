@@ -50,6 +50,8 @@ app.*.map.json
 # TAQ-252: the dev Android Firebase config is fetched at build time by tool/build_android_dev.sh.
 /android/app/src/dev/google-services.json
 /android/app/src/prod/google-services.json
+# TAQ-505: the old com.example config is no longer tracked; flutterfire configure must not bring it back.
+/android/app/google-services.json
 
 # Patrol (TAQ-252)
 **/test_bundle.dart
