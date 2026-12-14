@@ -22,6 +22,13 @@ const GEMINI_ADVISOR_MODEL = defineString("GEMINI_ADVISOR_MODEL", { default: "ge
 // take a thinkingLevel, not the legacy thinkingBudget. Allowed: "low" (default, ~12 s with Search on 3.8)
 // or "medium" (~22 s). "minimal" is rejected by gemini-3.8-flash, so it is not allowed here either.
 const GEMINI_ADVISOR_THINKING_LEVEL = defineString("GEMINI_ADVISOR_THINKING_LEVEL", { default: "low" });
+// TAQ-532: a global daily ceiling on advisor questions from signed-in users, all users together (UTC day).
+// The per-user cap (30) alone does not bound the cost when many accounts are created, so this is the
+// backstop. Change it with GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP in backend/.env.<project> and redeploy
+// functions:geminiGenerate. Visitors have their own shared ceiling (LIMITS.visitorsPerDay).
+const GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = defineInt("GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP", { default: 2000 });
+const DEFAULT_ADVISOR_GLOBAL_DAILY_USER_CAP = 2000;
+const ADVISOR_GLOBAL_DOC = "advisor_users_global";
 
 // Thinking tokens count against maxOutputTokens, so a small limit can be spent on thinking and
 // leave a cut-off answer. The budget is set here, never by the client. 0 turns thinking off,
@@ -160,6 +167,12 @@ const MAX_CLIENT_DEADLINE_MS = 120000;
 const DEADLINE_MARGIN_MS = 8000;
 const DEADLINE_MARGIN_RATIO = 0.3;
 
+// TAQ-532: the advisor's upstream deadline is fixed by the server. The client's deadlineMs is ignored for it:
+// a caller who could pick a 3.5 s deadline could abort every call and, because aborted calls were
+// refunded, bypass the daily caps while Gemini may still bill the request. The app waits 55 s for the
+// advisor, so 45 s here ends before the app gives up. A test can lower it through deps.advisorTimeoutMs.
+const ADVISOR_UPSTREAM_TIMEOUT_MS = UPSTREAM_TIMEOUT_MS;
+
 function upstreamTimeoutFor(deadlineMs) {
   const n = Number(deadlineMs);
   if (typeof deadlineMs !== "number" || !Number.isFinite(n) || n < MIN_CLIENT_DEADLINE_MS || n > MAX_CLIENT_DEADLINE_MS) {
@@ -173,6 +186,7 @@ function upstreamTimeoutFor(deadlineMs) {
 const deps = {
   fetch: (...args) => fetch(...args),
   now: () => Date.now(),
+  advisorTimeoutMs: ADVISOR_UPSTREAM_TIMEOUT_MS,
   // TAQ-334: how a repeated key waits for the first call's answer (40 x 500 ms).
   pollMs: 500,
   pollTries: 40,
@@ -259,6 +273,22 @@ function configuredThinkingBudget() {
   if (Number.isInteger(value) && value >= 0 && value <= MAX_THINKING_BUDGET) return value;
   logger.warn("GEMINI_THINKING_BUDGET is invalid; using 0", { configured: value });
   return 0;
+}
+
+/**
+ * TAQ-532: today's global ceiling on signed-in advisor questions. Unset (tests, emulator) or not a positive
+ * whole number falls back to the default; a deployed function always has the param in its environment.
+ */
+function advisorGlobalUserCap() {
+  let value;
+  try {
+    value = Number(GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP.value());
+  } catch (error) {
+    value = NaN;
+  }
+  if (Number.isInteger(value) && value > 0) return value;
+  if (Number.isFinite(value) && value !== 0) logger.warn("GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP is invalid; using the default", { configured: value });
+  return DEFAULT_ADVISOR_GLOBAL_DAILY_USER_CAP;
 }
 
 /**
@@ -644,6 +674,9 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
   const limits = uid ? LIMITS.user : LIMITS.visitor;
   const ref = quotaRef(db, uid, ip, secret);
   const globalRef = uid ? null : db.collection(RATE_LIMIT_COLLECTION).doc("visitors_global");
+  // TAQ-532: signed-in advisor questions also count against one ceiling shared by every user.
+  const advisorGlobalRef = uid && ADVISOR_FEATURES.has(feature) ? db.collection(RATE_LIMIT_COLLECTION).doc(ADVISOR_GLOBAL_DOC) : null;
+  const advisorGlobalCap = advisorGlobalRef ? advisorGlobalUserCap() : null;
   const expiresAt = Timestamp.fromMillis(now + 2 * 24 * 60 * 60 * 1000);
   const featureMax = featureLimit(feature, uid);
   // TAQ-352: every call gets a hold, so a failed call also gives back its daily (and visitor-wide) unit.
@@ -656,6 +689,7 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const globalSnap = globalRef ? await tx.get(globalRef) : null;
+    const advisorGlobalSnap = advisorGlobalRef ? await tx.get(advisorGlobalRef) : null;
     const idemSnap = idemRef ? await tx.get(idemRef) : null;
     replay = null;
     pending = false;
@@ -679,6 +713,13 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
     }
     let featureFields = {};
     quota = null;
+    let advisorGlobalCount = null;
+    if (advisorGlobalRef) {
+      advisorGlobalCount = windowCount(advisorGlobalSnap.exists ? advisorGlobalSnap.data() : null, "day", "dayCount", day);
+      if (advisorGlobalCount >= advisorGlobalCap) {
+        throw new HttpsError("resource-exhausted", "The AI advisor is busy today. Try again tomorrow.", { retry: "day", scope: "global" });
+      }
+    }
     if (featureMax !== null) {
       const used = windowCount(data, `${feature}Day`, `${feature}Count`, day);
       if (used >= featureMax) {
@@ -704,6 +745,9 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
       }
       tx.set(globalRef, { day, dayCount: globalCount + 1, updatedAt: FieldValue.serverTimestamp(), expiresAt });
     }
+    if (advisorGlobalRef) {
+      tx.set(advisorGlobalRef, { day, dayCount: advisorGlobalCount + 1, updatedAt: FieldValue.serverTimestamp(), expiresAt });
+    }
     tx.set(ref, {
       ...(data || {}),
       kind: uid ? "user" : "visitor",
@@ -720,8 +764,8 @@ async function consumeQuota({ uid, ip, secret, feature, requestId }) {
       tx.set(idemRef, { state: "pending", feature, createdAtMs: now, expiresAt: Timestamp.fromMillis(now + IDEMPOTENCY_TTL_MS) });
     }
   });
-  if (replay || pending) return { ref, globalRef, feature, holdId: null, quota: null, idemRef, replay, pending };
-  return { ref, globalRef, feature, holdId, quota, idemRef, replay: null, pending: false };
+  if (replay || pending) return { ref, globalRef, advisorGlobalRef, feature, holdId: null, quota: null, idemRef, replay, pending };
+  return { ref, globalRef, advisorGlobalRef, feature, holdId, quota, idemRef, replay: null, pending: false };
 }
 
 /** TAQ-334: a repeated key while the first call is still running waits for its stored answer. */
@@ -767,6 +811,7 @@ async function releaseHold(hold) {
       const snap = await tx.get(hold.ref);
       const data = snap.exists ? snap.data() : null;
       const globalSnap = hold.globalRef && hold.holdId ? await tx.get(hold.globalRef) : null;
+      const advisorGlobalSnap = hold.advisorGlobalRef && hold.holdId ? await tx.get(hold.advisorGlobalRef) : null;
       // TAQ-334: a call without a 200 leaves no stored key, so the same key can run again.
       if (hold.idemRef) tx.delete(hold.idemRef);
       if (!hold.holdId || !data) return false;
@@ -789,6 +834,11 @@ async function releaseHold(hold) {
         update[`${field}.${hold.holdId}`] = FieldValue.delete();
         const countField = `${hold.feature}Count`;
         if (data[`${hold.feature}Day`] === holdDay) update[countField] = Math.max(Number(data[countField] || 0) - 1, 0);
+      }
+      // TAQ-532: the shared advisor ceiling gets its unit back with the caller's.
+      const advisorGlobalData = advisorGlobalSnap && advisorGlobalSnap.exists ? advisorGlobalSnap.data() : null;
+      if (holdDay && advisorGlobalData && advisorGlobalData.day === holdDay) {
+        tx.update(hold.advisorGlobalRef, { dayCount: Math.max(Number(advisorGlobalData.dayCount || 0) - 1, 0) });
       }
       if (Object.keys(update).length === 0) return false;
       tx.update(hold.ref, update);
@@ -879,11 +929,21 @@ async function handleGeminiGenerate(request) {
   const country = feature === "valuation" ? valuationCountry(data) : null;
 
   const started = deps.now();
+  const advisor = ADVISOR_FEATURES.has(feature);
   let result;
   try {
-    result = await callGemini({ model, body, key, timeoutMs: upstreamTimeoutFor(data.deadlineMs) });
+    // TAQ-532: the advisor's deadline is the server's own; the client's deadlineMs is ignored for it.
+    const timeoutMs = advisor ? deps.advisorTimeoutMs : upstreamTimeoutFor(data.deadlineMs);
+    result = await callGemini({ model, body, key, timeoutMs });
   } catch (error) {
-    await releaseHold(hold);
+    // TAQ-532: an advisor call that hit the deadline or lost the connection may still be billed by
+    // Gemini, so it keeps its unit (only a real upstream error answer is handed back, below).
+    if (advisor) {
+      await settleHold(hold);
+      logger.warn("geminiGenerate advisor call ended without an answer; the unit is kept", { feature, code: error && error.code });
+    } else {
+      await releaseHold(hold);
+    }
     throw error;
   }
   // TAQ-322: a 200 from Gemini is a used unit. TAQ-409: the app's own deadline is passed on, so a call
@@ -997,6 +1057,9 @@ module.exports = {
     DEFAULT_ADVISOR_MODEL,
     modelForFeature,
     advisorThinkingLevel,
+    advisorGlobalUserCap,
+    ADVISOR_GLOBAL_DOC,
+    ADVISOR_UPSTREAM_TIMEOUT_MS,
     advisorContext,
     ADVISOR_DAILY_LIMITS,
     ADVISOR_MAX_CONTENTS,
