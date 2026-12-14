@@ -1093,24 +1093,30 @@ test("TAQ-409: the server stops asking Gemini a few seconds before the app's dea
   }
 });
 
-test("TAQ-409: a legal audit that outlasts the app's deadline is refunded, not charged", async () => {
+test("TAQ-409 (TAQ-536): a legal audit that outlasts the server's deadline is cut there, ignores the client's deadlineMs and keeps its unit", async () => {
   const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-409");
-  // Gemini does not answer until aborted. deadlineMs 5000 makes the server stop after 3.5 s (TAQ-427: 30 % margin for a short deadline).
-  reply = (url, init) =>
-    new Promise((resolve, reject) => {
-      init.signal.addEventListener("abort", () => {
-        const err = new Error("aborted");
-        err.name = "AbortError";
-        reject(err);
+  const original = gw.deps.featureTimeoutsMs.legal_advisor;
+  gw.deps.featureTimeoutsMs.legal_advisor = 600;
+  try {
+    // Gemini does not answer until aborted. The client's deadlineMs 5000 (3.5 s) is ignored.
+    reply = (url, init) =>
+      new Promise((resolve, reject) => {
+        init.signal.addEventListener("abort", () => {
+          const err = new Error("aborted");
+          err.name = "AbortError";
+          reject(err);
+        });
       });
-    });
-  const started = Date.now();
-  await expectCode(call({ feature: "legal_advisor", uid: "owner-409", deadlineMs: 5000 }), "deadline-exceeded");
-  assert.ok(Date.now() - started < 8000, "the server gave up at its own deadline, not at 45 s");
-  let doc = (await userRef.get()).data();
-  assert.equal(doc.dayCount, 0, "no AI use is charged for an answer the app never gets");
-  assert.deepEqual(doc.dayHolds, {}, "no hold is left open");
-  assert.equal(doc.legal_advisorCount || 0, 0);
+    const started = Date.now();
+    await expectCode(call({ feature: "legal_advisor", uid: "owner-409", deadlineMs: 5000 }), "deadline-exceeded");
+    const took = Date.now() - started;
+    assert.ok(took >= 500 && took < 3000, "the server gave up at its own deadline (took " + took + ")");
+    const doc = (await userRef.get()).data();
+    assert.equal(doc.dayCount, 1, "an aborted call keeps its unit: Gemini may still bill it");
+    assert.deepEqual(doc.dayHolds, {}, "no hold is left open");
+  } finally {
+    gw.deps.featureTimeoutsMs.legal_advisor = original;
+  }
 });
 
 test("TAQ-409: a legal audit answered inside the deadline is charged once", async () => {
@@ -1444,10 +1450,10 @@ test("TAQ-532: the advisor keeps its unit when the connection fails, but a real 
   assert.equal(doc.dayCount, 1);
 });
 
-test("TAQ-532: other features keep the client's deadline and their refund on abort", async () => {
+test("TAQ-532: the role-gated features (onboarding, document_ocr) keep the client's deadline and their refund on abort", async () => {
   const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-532");
   reply = neverAnswers();
-  await expectCode(call({ feature: "legal_advisor", uid: "owner-532", deadlineMs: 5000 }), "deadline-exceeded");
+  await expectCode(call({ feature: "onboarding", uid: "owner-532", role: "Owner", deadlineMs: 5000 }), "deadline-exceeded");
   const doc = (await userRef.get()).data();
   assert.equal(doc.dayCount, 0);
 });
@@ -1525,7 +1531,7 @@ test("TAQ-532: valuation has a server-fixed 22 s deadline; other features keep t
   assert.equal(gw.deps.valuationTimeoutMs, gw.VALUATION_UPSTREAM_TIMEOUT_MS);
   assert.equal(gw.serverDeadlineFor("valuation"), 22000);
   assert.equal(gw.serverDeadlineFor("market_index"), gw.ADVISOR_UPSTREAM_TIMEOUT_MS);
-  for (const feature of ["legal_advisor", "semantic_search", "voice_broker", "document_ocr"]) {
+  for (const feature of ["onboarding", "document_ocr"]) {
     assert.equal(gw.serverDeadlineFor(feature), null, feature);
   }
   assert.deepEqual(gw.FEATURE_DAILY_LIMITS.valuation, { user: 15, visitor: 3 }, "caps unchanged");
@@ -1619,4 +1625,86 @@ test("TAQ-532: valuation keeps its unit on a lost connection; upstream non-200 a
   assert.equal((await status({ uid: "val-net" })).remaining, 14);
   const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_val-net").get()).data();
   assert.deepEqual(doc.valuationHolds, {});
+});
+
+// --- TAQ-536: the other visitor features also run on server-fixed deadlines and keep their unit on aborts ---
+
+const FIXED_DEADLINE_FEATURES = ["legal_advisor", "geocoding", "image_moderation", "voice_broker", "semantic_search"];
+
+test("TAQ-536: legal_advisor, geocoding, image_moderation, voice_broker and semantic_search have a server-fixed deadline", () => {
+  assert.deepEqual(gw.FEATURE_UPSTREAM_TIMEOUTS_MS, {
+    legal_advisor: 32000,
+    geocoding: 7000,
+    image_moderation: 45000,
+    voice_broker: 45000,
+    semantic_search: 45000,
+  });
+  for (const feature of FIXED_DEADLINE_FEATURES) {
+    assert.equal(gw.serverDeadlineFor(feature), gw.FEATURE_UPSTREAM_TIMEOUTS_MS[feature], feature);
+    // each ends before the app's own wait (geocoding 8 s, legal audit 40 s, the others 55 s)
+    assert.ok(gw.serverDeadlineFor(feature) <= gw.UPSTREAM_TIMEOUT_MS, feature);
+  }
+  assert.ok(gw.serverDeadlineFor("geocoding") < 8000);
+  assert.ok(gw.serverDeadlineFor("legal_advisor") < 40000);
+  assert.equal(gw.serverDeadlineFor("onboarding"), null, "role-gated features keep the client's deadline");
+  assert.equal(gw.serverDeadlineFor("document_ocr"), null);
+});
+
+for (const feature of FIXED_DEADLINE_FEATURES) {
+  test("TAQ-536: " + feature + " ignores the client's deadlineMs, keeps its unit on an abort or a lost connection, and refunds an upstream error", async () => {
+    const original = gw.deps.featureTimeoutsMs[feature];
+    gw.deps.featureTimeoutsMs[feature] = 500;
+    try {
+      const uid = "fx-" + feature;
+      const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_" + uid);
+      reply = neverAnswers();
+      for (const deadlineMs of [5000, 120000]) {
+        const started = Date.now();
+        await expectCode(call({ feature, uid, deadlineMs }), "deadline-exceeded");
+        const took = Date.now() - started;
+        assert.ok(took >= 400 && took < 3000, "aborted at the server's 500 ms, not the client's deadline (took " + took + ")");
+      }
+      let doc = (await userRef.get()).data();
+      assert.equal(doc.dayCount, 2, "each aborted call keeps its unit");
+      assert.deepEqual(doc.dayHolds, {}, "no hold is left open");
+
+      reply = async () => {
+        throw new Error("socket hang up");
+      };
+      await expectCode(call({ feature, uid }), "unavailable");
+      doc = (await userRef.get()).data();
+      assert.equal(doc.dayCount, 3, "a lost connection keeps the unit");
+
+      for (const code of [429, 500, 503]) {
+        reply = geminiReply(code, { error: { message: "upstream" } });
+        await assert.rejects(call({ feature, uid }));
+      }
+      doc = (await userRef.get()).data();
+      assert.equal(doc.dayCount, 3, "upstream error answers that came back in time are refunded");
+      assert.deepEqual(doc.dayHolds, {});
+    } finally {
+      gw.deps.featureTimeoutsMs[feature] = original;
+    }
+  });
+}
+
+test("TAQ-536: a visitor cannot loop forced aborts to dodge the general daily limit (60) or the shared visitor ceiling", async () => {
+  const original = gw.deps.featureTimeoutsMs.geocoding;
+  gw.deps.featureTimeoutsMs.geocoding = 100;
+  try {
+    let clock = Date.UTC(2026, 11, 9, 8, 0, 0);
+    gw.deps.now = () => clock;
+    reply = neverAnswers();
+    const ip = "203.0.113.170";
+    const globalRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("visitors_global");
+    for (let i = 0; i < 4; i++) {
+      await expectCode(call({ feature: "geocoding", ip, deadlineMs: 5000 }), "deadline-exceeded");
+      clock += 61000;
+    }
+    const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).get()).docs.find((d) => d.id !== "visitors_global").data();
+    assert.equal(doc.dayCount, 4, "forced aborts are counted against the visitor's daily limit");
+    assert.equal((await globalRef.get()).data().dayCount, 4, "and against the shared visitor ceiling");
+  } finally {
+    gw.deps.featureTimeoutsMs.geocoding = original;
+  }
 });

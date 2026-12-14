@@ -237,22 +237,28 @@ server-only document `AiRateLimits/advisor_users_global`. When it is reached, ev
 visitors have their own 3000-a-day ceiling. A question Gemini does not answer with a 200 hands the shared unit
 back with the caller's. A missing, zero, negative or non-integer value falls back to 2000.
 
-**Deadline and refunds (TAQ-532), advisor and valuation.** The two features with a daily cap run on an
-upstream deadline fixed by the server, and the client's `deadlineMs` is ignored for them (otherwise a caller
-could pick a 3.5 s deadline, abort every call and get each unit refunded while Gemini may still bill it):
+**Deadline and refunds (TAQ-532, TAQ-536).** Every visitor-reachable AI feature runs on an upstream deadline
+fixed by the server, and the client's `deadlineMs` is ignored for it (otherwise a caller could pick a 3.5 s
+deadline, abort every call and get each unit refunded while Gemini may still bill it, which dodges the daily
+caps and the shared visitor ceiling):
 
 | Feature | Server deadline | App's own wait | Daily cap (user / visitor) |
 | --- | --- | --- | --- |
 | Advisor (`market_index`) | 45 s | 55 s | 30 / 5 |
 | Valuation (`valuation`) | 22 s | 28 s from the tap | 15 / 3 |
+| Legal audit (`legal_advisor`) | 32 s | 40 s | general limits |
+| Geocoding (`geocoding`) | 7 s | 8 s | general limits |
+| Image moderation (`image_moderation`), voice broker (`voice_broker`), semantic search (`semantic_search`) | 45 s | 55 s (default) | general limits |
 
 A call that hits that deadline or loses the connection keeps its unit. Only a real upstream error answer
 (non-200) that came back in time is handed back, and for valuation also a 200 that is not a usable valuation
-(TAQ-342). An aborted valuation drops its run key, so the same key can run again as a new, counted call; a
-late answer that did come back is stored under the key (TAQ-334) and the next tap gets it for free. Every
-other feature keeps the TAQ-409 behaviour: the server stops a few seconds before the client's `deadlineMs`
-and refunds the abort. The deadlines are `ADVISOR_UPSTREAM_TIMEOUT_MS` and `VALUATION_UPSTREAM_TIMEOUT_MS` in
-`backend/gemini_gateway.js`.
+(TAQ-342). An aborted valuation drops its run key, so the same key can run again as a new, counted call; if
+the app misses an answer the server did get (it stored it under the key, TAQ-334), the next tap with the same
+key gets it for free. The app keeps its run key after a failure and reuses it for the same inputs for 9
+minutes (TAQ-334), so that case works; after a server-side abort no answer exists, so the retry is a new call.
+`onboarding` and `document_ocr` (role-gated, signed in) still follow the TAQ-409 rule: the server stops a few
+seconds before the client's `deadlineMs` and refunds the abort. The deadlines are `ADVISOR_UPSTREAM_TIMEOUT_MS`,
+`VALUATION_UPSTREAM_TIMEOUT_MS` and `FEATURE_UPSTREAM_TIMEOUTS_MS` in `backend/gemini_gateway.js`.
 
 **Answer.** The app shows the model id the server answered with (`modelVersion`), the Google Search
 sources, and the Google Search Suggestions chips from `groundingMetadata.searchEntryPoint.renderedContent`
