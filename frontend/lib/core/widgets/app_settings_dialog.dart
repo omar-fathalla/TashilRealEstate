@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -231,9 +233,60 @@ class AppSettingsDialog extends StatelessWidget {
   static const String supportWhatsApp = '+971558715615';
   static const String companyWebsite = 'https://www.sw-point.com';
 
+  /// TAQ-512: opens a link outside the app; false when no app can handle it. Tests replace it.
+  @visibleForTesting
+  static Future<bool> Function(Uri uri) openLink = _openExternally;
+
+  static Future<bool> _openExternally(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// TAQ-512: a snackbar-style message on the root overlay. A normal SnackBar would sit on the page
+  /// under this sheet or dialog and stay hidden behind it.
+  static void _showLinkFailed(BuildContext context, String message) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final scheme = Theme.of(context).colorScheme;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        left: 16,
+        right: 16,
+        bottom: 16 + MediaQuery.of(ctx).viewPadding.bottom,
+        child: Material(
+          key: const ValueKey('settingsAboutLinkFailed'),
+          color: scheme.inverseSurface,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(4),
+          child: Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(message, style: TextStyle(color: scheme.onInverseSurface)),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    Timer(const Duration(seconds: 4), () {
+      if (entry.mounted) entry.remove();
+    });
+  }
+
   Widget _buildAboutSection(BuildContext context, AppLocalizations loc, ColorScheme colorScheme) {
+    // TAQ-511: the values keep left-to-right text (numbers, e-mail, URL) but sit at the same edge as
+    // their titles: right in Arabic, left otherwise.
+    final valueAlign = Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left;
+
     Future<void> launch(Uri uri) async {
-      await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
+      final opened = await openLink(uri);
+      if (opened || !context.mounted) return;
+      _showLinkFailed(context, loc.tr('settingsAboutOpenFailed'));
     }
 
     Widget tile(String id, IconData icon, String title, String value, Uri uri) => ListTile(
@@ -241,7 +294,7 @@ class AppSettingsDialog extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           leading: Icon(icon, color: colorScheme.primary),
           title: Text(loc.tr(title)),
-          subtitle: Text(value, textDirection: TextDirection.ltr, textAlign: TextAlign.start),
+          subtitle: Text(value, textDirection: TextDirection.ltr, textAlign: valueAlign),
           trailing: Icon(Icons.open_in_new_rounded, size: 18, color: colorScheme.onSurfaceVariant),
           onTap: () => launch(uri),
         );
