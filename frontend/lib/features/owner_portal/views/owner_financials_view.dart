@@ -556,8 +556,28 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Header: Unit icon badge + Details + Amount & Invoice number
-          Row(
+          // 1. Header: Unit icon badge + Details + Amount & Invoice number.
+          // TAQ-531: the amount column is capped at ~45% of the card width (the invoice number sits
+          // under the building line on a phone), so a long invoice number can no longer squeeze the
+          // title column down to a single character.
+          LayoutBuilder(
+            builder: (context, headerConstraints) {
+              Widget invoiceNumberRow() => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.receipt_rounded, size: 12, color: colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          invoice.invoiceNumber,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  );
+              return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -579,6 +599,9 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
                         children: [
                           Text(
                             '${invoice.unitTitle} • ${loc.tr('unitNumber')} ${invoice.unitNumber}',
+                            key: const ValueKey('invoiceCardTitle'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
@@ -588,11 +611,19 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
                           const SizedBox(height: 2),
                           Text(
                             '${invoice.buildingName} - ${invoice.district}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11.5,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
+                          // On a phone the invoice number moves under the building line, so the amount
+                          // column stays narrow and the title keeps its width.
+                          if (headerConstraints.maxWidth < 520) ...[
+                            const SizedBox(height: 2),
+                            invoiceNumberRow(),
+                          ],
                         ],
                       ),
                     ),
@@ -600,33 +631,35 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
                 ),
               ),
               const SizedBox(width: 12),
-              Column(
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: headerConstraints.maxWidth * 0.45),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    '${CurrencyFormatter.formatAmount(invoice.totalAmountDue, langCode: lang)} $currency',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: isOverdue ? colorScheme.error : colorScheme.onSurface,
-                      letterSpacing: -0.3,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      '${CurrencyFormatter.formatAmount(invoice.totalAmountDue, langCode: lang)} $currency',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: isOverdue ? colorScheme.error : colorScheme.onSurface,
+                        letterSpacing: -0.3,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.receipt_rounded, size: 12, color: colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                      Text(
-                        invoice.invoiceNumber,
-                        style: TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+                  if (headerConstraints.maxWidth >= 520) ...[
+                    const SizedBox(height: 2),
+                    invoiceNumberRow(),
+                  ],
                 ],
               ),
+              ),
             ],
+          );
+            },
           ),
           const SizedBox(height: 14),
 
