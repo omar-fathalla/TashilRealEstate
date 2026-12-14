@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:tashil_real_estate/core/services/callable_error.dart';
 import 'package:tashil_real_estate/core/services/firebase_auth_service.dart';
+import 'package:tashil_real_estate/core/services/native_google_sign_in.dart';
 import 'package:tashil_real_estate/core/services/session_guard.dart';
 
 /// How the signed-in user proves who they are before the account is deleted (TAQ-347).
@@ -112,6 +113,13 @@ class FirebaseAccountDeletionBackend implements AccountDeletionBackend {
         }
         await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: email, password: password));
       case DeleteAccountMethod.google:
+        if (NativeGoogleSignIn.isSupported()) {
+          // TAQ-526: the same native picker as sign-in, so no browser page is needed here either.
+          final credential = await FirebaseAuthService().nativeGoogleSignIn.credential();
+          if (credential == null) throw FirebaseAuthException(code: 'canceled');
+          await user.reauthenticateWithCredential(credential);
+          break;
+        }
         final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
         await (kIsWeb ? user.reauthenticateWithPopup(provider) : user.reauthenticateWithProvider(provider));
       case DeleteAccountMethod.apple:
