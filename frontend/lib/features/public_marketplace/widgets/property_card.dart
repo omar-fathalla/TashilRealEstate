@@ -154,16 +154,19 @@ class _PropertyCardState extends State<PropertyCard> {
             ),
             const SizedBox(height: 6),
 
-            // Specs Icons (Bedrooms, Bathrooms, Area, Furnished)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Specs Icons (Bedrooms, Bathrooms, Area, Furnished). TAQ-491: wraps instead of overflowing
+            // when a longer label ("Semi-Furnished", HI) does not fit on a narrow card.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 _buildFeatureIcon(Icons.bed_outlined, '${widget.property.bedrooms} ${loc.tr('bedrooms')}'),
                 _buildFeatureIcon(Icons.bathtub_outlined, '${widget.property.bathrooms} ${loc.tr('bathrooms')}'),
                 _buildFeatureIcon(Icons.square_foot_outlined, '${widget.property.areaSqM.toInt()} ${loc.tr('sqm')}'),
                 _buildFeatureIcon(
                   widget.property.isFurnished ? Icons.weekend_outlined : Icons.chair_outlined,
-                  widget.property.isFurnished ? loc.tr('furnished') : loc.tr('unfurnished'),
+                  loc.tr(widget.property.furnishingLabelKey), // TAQ-491
                 ),
               ],
             ),

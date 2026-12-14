@@ -71,7 +71,8 @@ class PropertyShareDialog extends StatefulWidget {
         titleGetter: (lang) => property.getTitle(lang),
         locationGetter: (lang) => property.getLocation(lang),
         countryCode: property.countryCode,
-        onDelete: () => DeletePropertyFlow.run(hostContext, property),
+        // TAQ-493: no delete while moderation holds the listing; the held note explains why.
+        onDelete: property.moderationHidden ? null : () => DeletePropertyFlow.run(hostContext, property),
         isPublished: property.isPublished,
         moderationHidden: property.moderationHidden,
         onToggleVisibility: property.isOccupied || property.moderationHidden ? null : () => toggleVisibility(hostContext, property),
@@ -432,9 +433,20 @@ class _PropertyShareDialogState extends State<PropertyShareDialog> {
                       Icon(Icons.gpp_maybe_rounded, size: 20, color: colorScheme.onSurfaceVariant),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          loc.tr('propModerationHeldNote'),
-                          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              loc.tr('propModerationHeldNote'),
+                              style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              loc.tr('propDeleteBlockedReview'),
+                              key: const ValueKey('propertyDeleteHeldNote'),
+                              style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
+                            ),
+                          ],
                         ),
                       ),
                     ],

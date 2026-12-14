@@ -9,6 +9,7 @@ import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/theme/theme_palette_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
+import 'package:tashil_real_estate/features/lease_builder/utils/lease_currency_totals.dart';
 import 'package:tashil_real_estate/features/lease_builder/models/lease_contract_model.dart';
 import 'package:tashil_real_estate/features/lease_builder/services/legal_clauses_service.dart';
 import 'package:tashil_real_estate/features/lease_builder/widgets/lease_builder_wizard_dialog.dart';
@@ -254,9 +255,12 @@ class _LeasesManagementViewState extends State<LeasesManagementView> {
         final totalCountryLeases = countryContracts.length;
         final activeLeases = countryContracts.where((c) => c.status == 'active').length;
         final pendingLeases = countryContracts.where((c) => c.status == 'pending_signatures').length;
-        final totalMonthlyYield = countryContracts
-            .where((c) => c.status == 'active')
-            .fold<double>(0.0, (sum, c) => sum + c.financialTerms.monthlyRentEquivalent);
+        // TAQ-479: one total per currency; a lease in another currency is never added into this one.
+        final monthlyYieldText = formatRentByCurrency(
+          activeMonthlyRentByCurrency(countryContracts, countryCurrency: isUAE ? 'AED' : 'EGP'),
+          lang: lang,
+          label: (code) => leaseCurrencyLabel(loc, code, fallback: currency),
+        );
 
         // Filter by search & status
         final filteredContracts = countryContracts.where((c) {
@@ -317,8 +321,7 @@ class _LeasesManagementViewState extends State<LeasesManagementView> {
                         total: totalCountryLeases,
                         active: activeLeases,
                         pending: pendingLeases,
-                        monthlyYield: totalMonthlyYield,
-                        currency: currency,
+                        monthlyYieldText: monthlyYieldText,
                         lang: lang,
                         colorScheme: colorScheme,
                       ),
@@ -453,8 +456,7 @@ class _LeasesManagementViewState extends State<LeasesManagementView> {
     required int total,
     required int active,
     required int pending,
-    required double monthlyYield,
-    required String currency,
+    required String monthlyYieldText,
     required String lang,
     required ColorScheme colorScheme,
   }) {
@@ -489,7 +491,7 @@ class _LeasesManagementViewState extends State<LeasesManagementView> {
         ),
         TashilKpiCard(
           title: loc.tr('monthlyRentalYield'),
-          value: '${CurrencyFormatter.formatAmount(monthlyYield, langCode: lang)} $currency',
+          value: monthlyYieldText,
           subtitle: loc.tr('monthlyYieldSubtitle'),
           icon: Icons.account_balance_wallet_rounded,
           subtitleIcon: Icons.trending_up_rounded,
@@ -895,7 +897,9 @@ class _LeasesManagementViewState extends State<LeasesManagementView> {
     final rentItem = _buildDetailCell(
       icon: Icons.payments_outlined,
       label: loc.tr('monthlyRent'),
-      value: '${CurrencyFormatter.formatAmount(contract.financialTerms.monthlyRentEquivalent, langCode: lang)} $currency',
+      // TAQ-479: each lease shows its own currency.
+      value: '${CurrencyFormatter.formatAmount(contract.financialTerms.monthlyRentEquivalent, langCode: lang)} '
+          '${leaseCurrencyLabel(AppLocalizations.of(context), contract.financialTerms.currencyCode, fallback: currency)}',
       colorScheme: colorScheme,
       isHighlighted: true,
     );
