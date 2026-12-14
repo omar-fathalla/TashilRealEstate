@@ -14,7 +14,7 @@ class OwnerPortfolioService {
         .collection('Users')
         .doc(uid)
         .collection('portfolio_summary')
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => OwnerPortfolio.fromDocs(s.docs.map((d) => MapEntry(d.id, d.data()))));
   }
 }

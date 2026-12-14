@@ -105,7 +105,7 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, Requ
     return FirebaseFirestore.instance
         .collection('ViewingRequests')
         .where(scope.field, isEqualTo: scope.value)
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => s.docs.map((d) => ViewingRequestItem.fromMap(d.id, d.data())).toList());
   }
 
@@ -114,7 +114,7 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, Requ
     return FirebaseFirestore.instance
         .collection('RentalApplications')
         .where(scope.field, isEqualTo: scope.value)
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => s.docs.map((d) => RentalApplicationItem.fromMap(d.id, d.data())).toList());
   }
 
@@ -123,7 +123,7 @@ class FirebaseRequestsBackend implements RequestsBackend, OwnContactSource, Requ
     return FirebaseFirestore.instance
         .collection('Leases')
         .doc(leaseId)
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => (s.data()?['status'] as String?) ?? '');
   }
 

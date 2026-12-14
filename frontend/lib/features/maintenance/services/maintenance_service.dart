@@ -31,7 +31,7 @@ class FirebaseMaintenanceBackend implements MaintenanceBackend {
     return FirebaseFirestore.instance
         .collection('Maintenance')
         .where(field, isEqualTo: value)
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => s.docs.map((d) => MaintenanceTicket.fromMap(d.id, d.data())).toList());
   }
 

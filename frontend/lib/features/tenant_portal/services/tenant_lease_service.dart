@@ -33,7 +33,7 @@ class FirebaseTenantBackend implements TenantBackend {
     return _db
         .collection(collection)
         .where('tenant_id', isEqualTo: uid)
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => s.docs.map((d) => parse(d.id, d.data())).toList());
   }
 
@@ -52,7 +52,7 @@ class FirebaseTenantBackend implements TenantBackend {
         .collection('Users')
         .doc(uid)
         .collection('notifications')
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => s.docs.map((d) => TenantNotification.fromMap(d.id, d.data())).toList());
   }
 

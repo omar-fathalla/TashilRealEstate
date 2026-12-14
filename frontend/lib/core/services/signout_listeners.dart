@@ -21,6 +21,13 @@ class SignOutListeners {
   /// Whether a sign-out is in progress (TAQ-519).
   static bool get signingOut => _signingOut;
 
+  static Completer<void>? _windowEnd;
+
+  /// TAQ-532: completes when the sign-out window ends ([endSignOut]); already complete when none is
+  /// open. A listener that ended inside the window waits on this instead of guessing how long the
+  /// sign-out takes.
+  static Future<void> get windowEnded => _signingOut ? (_windowEnd ??= Completer<void>()).future : Future<void>.value();
+
   /// TAQ-528: whether a user is signed in. Used only by streams guarded with `requiresSignIn: true`
   /// (role-scoped staff queries such as the admin and moderator dashboards): one opened after
   /// sign-out can only be rejected with permission-denied. [endSignOut] runs as soon as
@@ -82,7 +89,12 @@ class SignOutListeners {
   }
 
   /// Ends the sign-out window opened by [cancelAll]; guarded streams can listen again (TAQ-519).
-  static void endSignOut() => _signingOut = false;
+  static void endSignOut() {
+    _signingOut = false;
+    final end = _windowEnd;
+    _windowEnd = null;
+    if (end != null && !end.isCompleted) end.complete();
+  }
 }
 
 extension UntilSignOut<T> on Stream<T> {

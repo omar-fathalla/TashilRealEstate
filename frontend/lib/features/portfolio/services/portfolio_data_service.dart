@@ -91,7 +91,7 @@ class FirebasePortfolioBackend implements PortfolioBackend {
         ? _db.collection(collection).limit(platformLimit)
         : _db.collection(collection).where(scope.field, isEqualTo: scope.value);
     return query
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((s) => s.docs.map((d) => parse(d.id, d.data())).toList());
   }
 
