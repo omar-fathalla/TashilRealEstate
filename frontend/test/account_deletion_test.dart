@@ -62,6 +62,8 @@ const keys = [
   'deleteAccountErrMandates',
   'deleteAccountErrAgencyAdmin',
   'deleteAccountErrNetwork',
+  'deleteAccountErrGoogleMismatch', // TAQ-526
+  'deleteAccountErrGoogleUnavailable', // TAQ-526
   'deleteAccountErrGeneric',
   'deleteAccountPageTitle',
   'deleteAccountPageSignedOut',

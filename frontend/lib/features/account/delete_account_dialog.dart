@@ -20,6 +20,10 @@ String deleteAccountFailureKey(DeleteAccountFailure failure) {
       return 'deleteAccountErrAgencyAdmin';
     case DeleteAccountFailure.network:
       return 'deleteAccountErrNetwork';
+    case DeleteAccountFailure.googleAccountMismatch:
+      return 'deleteAccountErrGoogleMismatch';
+    case DeleteAccountFailure.googleUnavailable:
+      return 'deleteAccountErrGoogleUnavailable';
     case DeleteAccountFailure.generic:
       return 'deleteAccountErrGeneric';
   }

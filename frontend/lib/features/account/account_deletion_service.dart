@@ -19,6 +19,10 @@ enum DeleteAccountFailure {
   activeMandates,
   agencyAdmin,
   network,
+  // TAQ-526: the Google picker returned another account than the signed-in one.
+  googleAccountMismatch,
+  // TAQ-526: the device cannot show the Google picker (no Google Play services).
+  googleUnavailable,
   generic,
 }
 
@@ -50,6 +54,10 @@ DeleteAccountFailure failureFor(Object error) {
         return DeleteAccountFailure.network;
       case 'requires-recent-login':
         return DeleteAccountFailure.recentLogin;
+      case 'user-mismatch':
+        return DeleteAccountFailure.googleAccountMismatch;
+      case NativeGoogleSignIn.googleUnavailableCode:
+        return DeleteAccountFailure.googleUnavailable;
       default:
         return DeleteAccountFailure.generic;
     }

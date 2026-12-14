@@ -3,8 +3,13 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart' show Locale;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/services/native_google_sign_in.dart';
+import 'package:tashil_real_estate/features/account/account_deletion_service.dart';
+import 'package:tashil_real_estate/features/account/delete_account_dialog.dart';
+import 'package:tashil_real_estate/features/auth/auth_error_messages.dart';
 
 /// TAQ-526: Google sign-in on Android uses the native account picker, not the firebaseapp.com page.
 class _FakeSource implements GoogleTokenSource {
@@ -68,14 +73,24 @@ void main() {
       }
     });
 
-    test('a missing or wrong client configuration is reported with its own code', () async {
+    test('a missing server client ID is reported with its own code', () async {
+      await expectLater(
+        NativeGoogleSignIn(source: _FakeSource(error: _gse(GoogleSignInExceptionCode.clientConfigurationError)))
+            .credential(),
+        throwsA(isA<FirebaseAuthException>().having((e) => e.code, 'code', 'google-sign-in-not-configured')),
+      );
+    });
+
+    test('no Google Play services (Credential Manager unsupported) or no UI: unavailable, no redirect fallback',
+        () async {
       for (final code in [
-        GoogleSignInExceptionCode.clientConfigurationError,
         GoogleSignInExceptionCode.providerConfigurationError,
+        GoogleSignInExceptionCode.uiUnavailable,
       ]) {
         await expectLater(
           NativeGoogleSignIn(source: _FakeSource(error: _gse(code))).credential(),
-          throwsA(isA<FirebaseAuthException>().having((e) => e.code, 'code', 'google-sign-in-not-configured')),
+          throwsA(isA<FirebaseAuthException>()
+              .having((e) => e.code, 'code', NativeGoogleSignIn.googleUnavailableCode)),
         );
       }
     });
@@ -83,7 +98,6 @@ void main() {
     test('any other failure reaches the screen as a FirebaseAuthException, never a made-up account', () async {
       for (final code in [
         GoogleSignInExceptionCode.unknownError,
-        GoogleSignInExceptionCode.uiUnavailable,
         GoogleSignInExceptionCode.userMismatch,
       ]) {
         await expectLater(
@@ -105,6 +119,44 @@ void main() {
       final source = _FakeSource(signOutError: StateError('plugin missing'));
       await NativeGoogleSignIn(source: source).signOutQuietly();
       expect(source.signOuts, 1);
+    });
+  });
+
+  group('localized messages (AR, EN, HI)', () {
+    final noPlay = FirebaseAuthException(code: NativeGoogleSignIn.googleUnavailableCode);
+    final mismatch = FirebaseAuthException(code: 'user-mismatch');
+
+    test('no Play services: sign-in shows its own message, not the generic one', () {
+      for (final lang in ['ar', 'en', 'hi']) {
+        final loc = AppLocalizations(Locale(lang));
+        final message = authErrorMessage(loc, noPlay);
+        expect(message, isNot(startsWith('authError')), reason: '$lang: key not translated');
+        expect(message, isNot(loc.tr('authErrorGeneric')), reason: lang);
+        expect(message, contains('Google'), reason: lang);
+      }
+    });
+
+    test('delete re-auth with another Google account asks for the same account', () {
+      expect(failureFor(mismatch), DeleteAccountFailure.googleAccountMismatch);
+      final key = deleteAccountFailureKey(DeleteAccountFailure.googleAccountMismatch);
+      expect(key, 'deleteAccountErrGoogleMismatch');
+      for (final lang in ['ar', 'en', 'hi']) {
+        final loc = AppLocalizations(Locale(lang));
+        final message = loc.tr(key);
+        expect(message, isNot(key), reason: '$lang: key not translated');
+        expect(message, isNot(loc.tr('deleteAccountErrGeneric')), reason: lang);
+        expect(message, contains('Google'), reason: lang);
+      }
+    });
+
+    test('delete re-auth without Play services has its own message', () {
+      expect(failureFor(noPlay), DeleteAccountFailure.googleUnavailable);
+      final key = deleteAccountFailureKey(DeleteAccountFailure.googleUnavailable);
+      for (final lang in ['ar', 'en', 'hi']) {
+        final loc = AppLocalizations(Locale(lang));
+        expect(loc.tr(key), isNot(key), reason: lang);
+        expect(loc.tr(key), contains('support@sw-point.com'), reason: lang);
+      }
     });
   });
 

@@ -38,6 +38,9 @@ class NativeGoogleSignIn {
 
   /// Android only. iOS needs the reversed client ID URL scheme in Info.plist, which is not set up
   /// (iOS is on hold), so it keeps the provider flow. Web keeps its popup.
+  /// The FirebaseAuthException code for a device that cannot show the Google picker.
+  static const String googleUnavailableCode = 'google-sign-in-unavailable';
+
   static bool isSupported({bool? isWeb, TargetPlatform? platform}) =>
       !(isWeb ?? kIsWeb) && (platform ?? defaultTargetPlatform) == TargetPlatform.android;
 
@@ -52,9 +55,15 @@ class NativeGoogleSignIn {
         case GoogleSignInExceptionCode.interrupted:
           return null;
         case GoogleSignInExceptionCode.clientConfigurationError:
-        case GoogleSignInExceptionCode.providerConfigurationError:
+          // Our side: no server client ID (the project's Google provider or config is missing).
           throw FirebaseAuthException(code: 'google-sign-in-not-configured', message: e.description);
+        case GoogleSignInExceptionCode.providerConfigurationError:
         case GoogleSignInExceptionCode.uiUnavailable:
+          // The device side: no Google Play services / Credential Manager provider (e.g. Huawei),
+          // or no screen to show the picker on. There is deliberately no fallback to the provider
+          // flow, which would bring back the firebaseapp.com page this change removes; the user
+          // gets a translated message pointing to email or phone sign-in instead.
+          throw FirebaseAuthException(code: googleUnavailableCode, message: e.description);
         case GoogleSignInExceptionCode.userMismatch:
         case GoogleSignInExceptionCode.unknownError:
           throw FirebaseAuthException(code: 'google-sign-in-failed', message: e.description);
