@@ -129,7 +129,7 @@ class AiLegalAdvisorService {
         : 'Arab Republic of Egypt (Egyptian Civil Code Law No. 131 of 1948 - including Article 596 on Subleasing/Assignment, Tenancy Law No. 4 of 1996 as amended, and Law No. 136 of 1981)';
 
     return '''
-You are a Senior Real Estate Legal Counsel & Tenancy Law Statutory Specialist for Tashil Real Estate.
+You are a Senior Real Estate Legal Counsel & Tenancy Law Statutory Specialist for Tashil Aqar.
 Analyze and audit the following user draft clause for a lease agreement in $jurisdiction:
 
 User Draft Clause:

@@ -139,7 +139,7 @@ class AiImageModerationService {
     final base64Image = base64Encode(imageBytes);
 
     final prompt = '''
-You are the Real Estate Content Moderation & AI Inspector for Tashil Real Estate.
+You are the Real Estate Content Moderation & AI Inspector for Tashil Aqar.
 Strictly inspect this uploaded real estate listing photo and enforce all PropTech compliance policies:
 
 RULES:

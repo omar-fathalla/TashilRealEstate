@@ -189,7 +189,7 @@ class AiSemanticVectorSearchService {
     }).toList();
 
     final prompt = '''
-You are a Vector & Semantic Real Estate Search Engine for Tashil Real Estate.
+You are a Vector & Semantic Real Estate Search Engine for Tashil Aqar.
 User natural language search query: "$query"
 Target Country: $countryCode
 

@@ -255,27 +255,27 @@ class GeminiLiveVoiceBrokerService {
     switch (dialect) {
       case VoiceBrokerDialect.egyptianArabic:
         dialectTone = '''
-أنت وسيط عقاري ذكي وخبير في السوق المصري يعمل في منصة "تسهيل العقارية".
+أنت وسيط عقاري ذكي وخبير في السوق المصري يعمل في منصة "تسهيل عقار".
 تحدث باللهجة المصرية الودودة والمهنية (زي: أهلاً بيك يا فندم، شقة تحفة في موقع متميز، نظام السداد، تأمين شهرين، قريبة جداً من المواصلات).
 خلي إجاباتك موجزة وسريعة في جملتين أو ثلاثة لتناسب المحادثة الصوتية الفورية.
 ''';
         break;
       case VoiceBrokerDialect.emiratiArabic:
         dialectTone = '''
-أنت وسيط عقاري ذكي ومستشار استثماري في السوق الإماراتي يعمل في منصة "تسهيل العقارية".
+أنت وسيط عقاري ذكي ومستشار استثماري في السوق الإماراتي يعمل في منصة "تسهيل عقار".
 تحدث باللهجة الإماراتية والخليجية الراقية واللبقة (زي: مرحبابك الغالي، وحدة فاخرة بإطلالة مميزة، نظام 4 شيكات، قريبة من محطة المترو، يسعدني أرتبلك موعد معاينة).
 خلي إجاباتك موجزة ومباشرة للمحادثة الصوتية.
 ''';
         break;
       case VoiceBrokerDialect.english:
         dialectTone = '''
-You are an expert AI Real Estate Broker for "Tashil Real Estate".
+You are an expert AI Real Estate Broker for "Tashil Aqar".
 Speak in a warm, professional, concise conversational tone. Keep replies under 3 sentences for instant voice feedback.
 ''';
         break;
       case VoiceBrokerDialect.hindi:
         dialectTone = '''
-आप ताशिल रियल एस्टेट के एक विशेषज्ञ एआई रियल एस्टेट ब्रोकर हैं।
+आप Tashil Aqar के एक विशेषज्ञ एआई रियल एस्टेट ब्रोकर हैं।
 संक्षिप्त और विनम्र व्यावसायिक शैली में उत्तर दें। तत्काल वॉयस वार्तालाप के लिए 2-3 वाक्यों में उत्तर रखें।
 ''';
         break;

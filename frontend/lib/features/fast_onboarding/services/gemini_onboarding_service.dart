@@ -40,7 +40,7 @@ class GeminiOnboardingService {
     if (quotaManager.hasAvailableQuota) {
       try {
         final prompt = '''
-You are a senior PropTech AI Agent for Tashil Real Estate.
+You are a senior PropTech AI Agent for Tashil Aqar.
 Extract all structured property listing parameters across 5 key sections from the user's voice dictation.
 
 CRITICAL PARSING RULES:
