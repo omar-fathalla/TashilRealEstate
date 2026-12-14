@@ -182,6 +182,9 @@ class ManagedPropertyModel {
   final String image;
   final List<String> imageUrls;
   final bool isPublished; // هل الوحدة معروضة حالياً للجمهور في السوق العام؟
+  /// TAQ-482: the listing is held by moderation (server-written mirror 'moderation_hidden' on the
+  /// owner's private doc). Read-only for the app: never written back by toMap.
+  final bool moderationHidden;
   final PropertyRentalStatus rentalStatus;
   final String? tenantName;
   final String? tenantPhone;
@@ -230,6 +233,7 @@ class ManagedPropertyModel {
     required this.image,
     required this.imageUrls,
     this.isPublished = true,
+    this.moderationHidden = false,
     this.rentalStatus = PropertyRentalStatus.rented,
     this.tenantName,
     this.tenantPhone,
@@ -283,6 +287,7 @@ class ManagedPropertyModel {
     String? image,
     List<String>? imageUrls,
     bool? isPublished,
+    bool? moderationHidden,
     PropertyRentalStatus? rentalStatus,
     bool clearTenant = false,
     String? tenantName,
@@ -320,6 +325,7 @@ class ManagedPropertyModel {
       image: image ?? this.image,
       imageUrls: imageUrls ?? this.imageUrls,
       isPublished: isPublished ?? this.isPublished,
+      moderationHidden: moderationHidden ?? this.moderationHidden,
       rentalStatus: rentalStatus ?? this.rentalStatus,
       tenantName: clearTenant ? null : (tenantName ?? this.tenantName),
       tenantPhone: clearTenant ? null : (tenantPhone ?? this.tenantPhone),
@@ -598,6 +604,7 @@ class ManagedPropertyModel {
       image: singleImage,
       imageUrls: imageUrls,
       isPublished: map['isPublished'] == true || map['is_published'] == true,
+      moderationHidden: map['moderation_hidden'] == true,
       rentalStatus: parseRentalStatus(map['rentalStatus']?.toString() ?? map['rental_status']?.toString()),
       tenantName: map['tenantName']?.toString() ?? map['tenant_name']?.toString(),
       tenantPhone: map['tenantPhone']?.toString() ?? map['tenant_phone']?.toString(),
