@@ -298,20 +298,26 @@ class FirebaseAuthService {
   Future<void> signOut() async {
     // TAQ-336: every role's Firestore listeners stop while the user is still signed in.
     await SignOutListeners.cancelAll();
-    for (final hook in List.of(_beforeSignOut)) {
-      try {
-        await hook();
-      } catch (e) {
-        debugPrint('before sign-out hook failed: $e');
+    try {
+      for (final hook in List.of(_beforeSignOut)) {
+        try {
+          await hook();
+        } catch (e) {
+          debugPrint('before sign-out hook failed: $e');
+        }
       }
+      // TAQ-322: the next account never sees this one's valuation count.
+      await ValuationQuota.clearCache();
+      final override = authSignOutOverride;
+      if (override != null) {
+        await override();
+        return;
+      }
+      await _auth.signOut();
+    } finally {
+      // TAQ-519: listeners opened by a rebuild during the sign-out ended at once; the next
+      // account's screens listen normally.
+      SignOutListeners.endSignOut();
     }
-    // TAQ-322: the next account never sees this one's valuation count.
-    await ValuationQuota.clearCache();
-    final override = authSignOutOverride;
-    if (override != null) {
-      await override();
-      return;
-    }
-    await _auth.signOut();
   }
 }

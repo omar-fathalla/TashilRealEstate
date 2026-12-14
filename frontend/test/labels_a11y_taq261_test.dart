@@ -9,7 +9,7 @@ import 'package:tashil_real_estate/features/auth/login_screen.dart';
 void main() {
   test('the app name is Arabic in Arabic', () {
     expect(AppLocalizations(const Locale('ar')).tr('appName'), 'تسهيل عقار');
-    expect(AppLocalizations(const Locale('en')).tr('appName'), 'Tashil Real Estate');
+    expect(AppLocalizations(const Locale('en')).tr('appName'), 'Tashil Aqar');
   });
 
   test('Apple sign-in is hidden in the Android app only', () {
