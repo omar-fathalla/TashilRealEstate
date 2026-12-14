@@ -63,8 +63,8 @@ DEV_FIREBASE_WEB_API_KEY=<dev web key> npm run check:client-keys:build
 
 ## Build the Android app for dev (TAQ-252)
 
-Android has two product flavors. `prod` is today's app (`com.example.tashil_real_estate`,
-`frontend/android/app/google-services.json`, `tashil-proptech-os`) and stays the default
+Android has two product flavors. `prod` is the store app (`ae.tashilaqar.app` since TAQ-499, built with `tool/build_android_prod.sh`;
+config fetched to `frontend/android/app/src/prod/google-services.json`, `tashil-proptech-os`) and stays the default
 (`default-flavor: prod` in `pubspec.yaml`), so `flutter build apk` / `flutter run` without
 `--flavor` behave as before. `dev` is a separate app:
 
