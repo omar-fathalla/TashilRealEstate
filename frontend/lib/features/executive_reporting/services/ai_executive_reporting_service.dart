@@ -267,7 +267,7 @@ class AiExecutiveReportingService {
   /// Generate CSV formatted spreadsheet
   String generateCsvSpreadsheet(ExecutiveFinancialReport report, String lang) {
     final buffer = StringBuffer();
-    buffer.writeln('Tashil Real Estate - Executive Financial Report (${report.periodLabel})');
+    buffer.writeln('Tashil Aqar - Executive Financial Report (${report.periodLabel})');
     buffer.writeln('Country,${report.countryCode}');
     buffer.writeln('Currency,${report.currencyCode}');
     buffer.writeln('Generated At,${report.generatedAt.toIso8601String()}');
@@ -295,7 +295,7 @@ class AiExecutiveReportingService {
   /// Generate WhatsApp / Shareable Executive Digest
   String generateWhatsAppDigest(ExecutiveFinancialReport report, String lang) {
     final currency = report.currencyCode;
-    return '''📊 *تقرير الأداء المالي والتنفيذي - تسهيل العقارية (${report.periodLabel})*
+    return '''📊 *تقرير الأداء المالي والتنفيذي - تسهيل عقار (${report.periodLabel})*
 🏢 *قيمة المحفظة:* ${report.totalPortfolioValuation.toInt()} $currency
 💵 *إجمالي الدخل الإيجاري:* ${report.grossRentalIncome.toInt()} $currency
 📈 *صافي الدخل التشغيلي (NOI):* ${report.netOperatingIncome.toInt()} $currency
@@ -305,6 +305,6 @@ class AiExecutiveReportingService {
 💡 *الملخص التنفيذي:*
 ${report.getExecutiveSummary(lang)}
 
-⚡ تم التوليد آلياً بواسطة محرك التقارير التنفيذية لمنصة تسهيل العقارية.''';
+⚡ تم التوليد آلياً بواسطة محرك التقارير التنفيذية لمنصة تسهيل عقار.''';
   }
 }

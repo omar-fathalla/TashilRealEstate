@@ -40,6 +40,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   patrol: ^4.12.0
+  flutter_launcher_icons: ^0.14.4
 
 # TAQ-252: Patrol device tests (patrol_test/) run against the dev Android app only, through
 # tool/patrol_android_dev.sh. They never target the prod flavor.
@@ -56,3 +57,21 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/properties/
+
+# TAQ-523: launcher icon (Tashil Aqar brand icon, approved by Mohamed 14 Dec 2026). Regenerate with
+#   dart run flutter_launcher_icons
+# Both Android flavors (prod ae.tashilaqar.app, dev com.tashil.aqar.dev) use main/res, so they share it.
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: "ic_launcher"
+  min_sdk_android: 21
+  adaptive_icon_background: "#36618E"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#36618E"
+    theme_color: "#36618E"
