@@ -304,6 +304,10 @@ class FirebaseAuthService {
   /// logged a permission-denied on every logout.
   static void addBeforeSignOut(Future<void> Function() hook) => _beforeSignOut.add(hook);
 
+  /// Whether the native Google picker (and so its sign-out) applies on this device. A test can replace it.
+  @visibleForTesting
+  static bool Function() nativeGoogleSupported = NativeGoogleSignIn.isSupported;
+
   /// Test hook standing in for `FirebaseAuth.signOut`.
   @visibleForTesting
   static Future<void> Function()? authSignOutOverride;
@@ -324,11 +328,15 @@ class FirebaseAuthService {
       final override = authSignOutOverride;
       if (override != null) {
         await override();
-        return;
+      } else {
+        await _auth.signOut();
       }
-      await _auth.signOut();
       // TAQ-526: the native picker forgets its account, so the next sign-in shows the chooser again.
-      if (NativeGoogleSignIn.isSupported()) await nativeGoogleSignIn.signOutQuietly();
+      // TAQ-532: not awaited. It can take up to 3 s, and the sign-out window (and the marketplace
+      // that waits for it to end) must not wait for it. It never throws.
+      if (nativeGoogleSupported()) {
+        unawaited(nativeGoogleSignIn.signOutQuietly().catchError((Object e) => debugPrint('Google account sign-out failed: $e')));
+      }
     } finally {
       // TAQ-519: listeners opened by a rebuild during the sign-out ended at once; the next
       // account's screens listen normally.

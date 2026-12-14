@@ -31,7 +31,7 @@ class FirebaseMandateBackend implements MandateBackend {
       .collection('PropertyMandates')
       .where(field, isEqualTo: value)
       .limit(200)
-      .snapshots().untilSignOut()
+      .snapshots().untilSignOut(requiresSignIn: true)
       .map((s) => s.docs.map((d) => PropertyMandate.fromMap(d.id, d.data())).toList());
 
   @override
@@ -44,7 +44,7 @@ class FirebaseMandateBackend implements MandateBackend {
   Stream<AgencyApplicationItem?> watchApplication(String uid) => _db
       .collection('AgencyApplications')
       .doc(uid)
-      .snapshots().untilSignOut()
+      .snapshots().untilSignOut(requiresSignIn: true)
       .map((d) => d.exists ? AgencyApplicationItem.fromMap(d.id, d.data() ?? const {}) : null);
 
   @override
@@ -52,7 +52,7 @@ class FirebaseMandateBackend implements MandateBackend {
       .collection('AgencyApplications')
       .where('status', isEqualTo: 'pending')
       .limit(100)
-      .snapshots().untilSignOut()
+      .snapshots().untilSignOut(requiresSignIn: true)
       .map((s) => s.docs.map((d) => AgencyApplicationItem.fromMap(d.id, d.data())).toList());
 
   @override

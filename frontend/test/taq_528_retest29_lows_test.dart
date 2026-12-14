@@ -209,25 +209,28 @@ void main() {
     });
 
     test(
-        'a feed that keeps ending is retried a few times, then shown as loaded (no loop)',
+        'a feed that ends in a sign-out window that never ends is shown as loaded after a bounded wait (no loop)',
         () async {
+      // TAQ-532: it waits for the window to end instead of retrying a fixed number of times.
+      final originalWait = PropertyRepository.maxWindowWait;
+      PropertyRepository.maxWindowWait = const Duration(milliseconds: 300);
+      addTearDown(() => PropertyRepository.maxWindowWait = originalWait);
       var calls = 0;
       Stream<List<PropertyItem>> source() {
         calls++;
         return const Stream.empty();
       }
 
-      // A sign-out window that never ends: every retry ends at once.
       await SignOutListeners.cancelAll();
       final repo = PropertyRepository.forTesting(source(), source: source);
       addTearDown(repo.dispose);
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(repo.isLoaded.value, isFalse);
-      await Future<void>.delayed(const Duration(milliseconds: 2800));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       expect(repo.isLoaded.value, isTrue);
-      expect(calls, 4);
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
-      expect(calls, 4);
+      expect(calls, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(calls, 1);
     });
 
     test(

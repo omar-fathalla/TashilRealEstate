@@ -249,7 +249,7 @@ class FirestoreService {
         .collection('Users')
         .doc(ownerId)
         .collection('properties')
-        .snapshots().untilSignOut()
+        .snapshots().untilSignOut(requiresSignIn: true)
         .map((snapshot) {
       return snapshot.docs.map((doc) {
         return ManagedPropertyModel.fromMap(doc.data(), docId: doc.id);

@@ -25,7 +25,7 @@ class FirestoreFavoritesBackend implements FavoritesBackend {
 
   @override
   Stream<Set<String>> watch(String uid) =>
-      _col(uid).limit(FavoritesController.maxSaved).snapshots().untilSignOut().map((s) => s.docs.map((d) => d.id).toSet());
+      _col(uid).limit(FavoritesController.maxSaved).snapshots().untilSignOut(requiresSignIn: true).map((s) => s.docs.map((d) => d.id).toSet());
 
   @override
   Future<void> add(String uid, String propertyId) =>

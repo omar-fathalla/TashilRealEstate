@@ -101,23 +101,37 @@ class PropertyRepository {
   }
 
   /// TAQ-528: the listener can end. The sign-out closes every guarded listener, and one opened during
-  /// the sign-out window (the auth change can land there) ends at once. An end during a sign-out
-  /// schedules one re-subscribe, with a growing delay and at most [_maxEndRetries] in a row. Any other
-  /// end, or the last retry, just shows what is there (loaded), so the marketplace never spins forever
-  /// and never loops tightly.
+  /// the sign-out window (the auth change can land there) ends at once. TAQ-532: an end during a
+  /// sign-out waits for the window to actually end ([SignOutListeners.windowEnded]) and then
+  /// re-subscribes once, rather than retrying a fixed number of times that a slow sign-out can
+  /// outlast. The wait is bounded: after [maxWindowWait] the marketplace shows what is there (loaded)
+  /// so it never spins forever, and the re-subscribe still happens if the window ends later. Windows
+  /// that end with no data in between are followed at most [_maxEndRetries] times, so it never loops
+  /// tightly. Any other end just shows what is there.
   Object? _cloudToken;
   Timer? _retryTimer;
+  Timer? _waitTimer;
   int _endRetries = 0;
   static const _maxEndRetries = 3;
-  static const _retryStep = Duration(milliseconds: 400);
+  static const _retryStep = Duration(milliseconds: 100);
+
+  /// How long a feed that ended inside a sign-out window waits for the window to end before it
+  /// shows what it has.
+  @visibleForTesting
+  static Duration maxWindowWait = const Duration(seconds: 10);
 
   void _listen(Stream<List<PropertyItem>> stream) {
     _retryTimer?.cancel();
     _retryTimer = null;
+    _waitTimer?.cancel();
+    _waitTimer = null;
     _cloudSub?.cancel();
     _cloudSub = null;
     final token = Object();
     _cloudToken = token;
+    // TAQ-532: a guarded stream listened to inside a sign-out window ends at once, but its done event
+    // can be delivered a moment after the window closed; remember that it was opened inside one.
+    final openedInWindow = SignOutListeners.signingOut;
     try {
       _cloudSub = stream.listen(
         (items) {
@@ -129,7 +143,7 @@ class PropertyRepository {
           _markLoaded();
         },
         onDone: () {
-          if (identical(_cloudToken, token)) _onCloudDone();
+          if (identical(_cloudToken, token)) _onCloudDone(openedInWindow);
         },
       );
     } catch (e) {
@@ -138,16 +152,28 @@ class PropertyRepository {
     }
   }
 
-  void _onCloudDone() {
+  void _onCloudDone(bool openedInWindow) {
     _cloudSub = null;
-    if (!SignOutListeners.signingOut || _endRetries >= _maxEndRetries) {
+    if (!(SignOutListeners.signingOut || openedInWindow) || _endRetries >= _maxEndRetries) {
       _markLoaded();
       return;
     }
     _endRetries++;
-    _retryTimer = Timer(_retryStep * _endRetries, () {
-      _retryTimer = null;
-      _listen(_source());
+    final token = _cloudToken;
+    _waitTimer?.cancel();
+    _waitTimer = Timer(maxWindowWait, () {
+      _waitTimer = null;
+      if (identical(_cloudToken, token)) _markLoaded();
+    });
+    SignOutListeners.windowEnded.then((_) {
+      if (!identical(_cloudToken, token)) return;
+      _waitTimer?.cancel();
+      _waitTimer = null;
+      _retryTimer?.cancel();
+      _retryTimer = Timer(_retryStep, () {
+        _retryTimer = null;
+        if (identical(_cloudToken, token)) _listen(_source());
+      });
     });
   }
 
@@ -156,6 +182,8 @@ class PropertyRepository {
   Future<void> dispose() async {
     _retryTimer?.cancel();
     _retryTimer = null;
+    _waitTimer?.cancel();
+    _waitTimer = null;
     _cloudToken = null;
     await _authSub?.cancel();
     await _cloudSub?.cancel();

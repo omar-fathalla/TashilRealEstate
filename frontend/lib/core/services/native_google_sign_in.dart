@@ -36,11 +36,11 @@ class NativeGoogleSignIn {
 
   GoogleTokenSource get _tokens => _source ?? PluginGoogleTokenSource.instance;
 
-  /// Android only. iOS needs the reversed client ID URL scheme in Info.plist, which is not set up
-  /// (iOS is on hold), so it keeps the provider flow. Web keeps its popup.
   /// The FirebaseAuthException code for a device that cannot show the Google picker.
   static const String googleUnavailableCode = 'google-sign-in-unavailable';
 
+  /// Android only. iOS needs the reversed client ID URL scheme in Info.plist, which is not set up
+  /// (iOS is on hold), so it keeps the provider flow. Web keeps its popup.
   static bool isSupported({bool? isWeb, TargetPlatform? platform}) =>
       !(isWeb ?? kIsWeb) && (platform ?? defaultTargetPlatform) == TargetPlatform.android;
 

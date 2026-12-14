@@ -154,6 +154,7 @@ non-secret params:
 | `GEMINI_THINKING_BUDGET` | int | `0` | thinking tokens (see below) |
 | `GEMINI_ADVISOR_MODEL` | string | `gemini-3.8-flash` | model for the AI market advisor chat (TAQ-527) |
 | `GEMINI_ADVISOR_THINKING_LEVEL` | string | `low` | reasoning level for the advisor: `low` or `medium` (`minimal` is rejected by gemini-3.8-flash) |
+| `GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP` | int | `2000` | TAQ-532: signed-in advisor questions per UTC day across all users together (see "Global daily cap" below) |
 
 `backend/test/function_params.test.js` fails if a param used in `backend/` has no value there,
 if `.env` holds anything that is not a declared param, or if `backend/.env` becomes gitignored.
@@ -226,6 +227,32 @@ mechanism and same visitor bucket as the valuation cap, readable with `aiQuotaSt
 A question Gemini does not answer with a 200 is handed back, so only answered ones count. The general
 per-minute and per-day limits (20 / 200 signed in, 10 / 60 visitor) and the 3000-a-day visitor ceiling
 still apply on top.
+
+**Global daily cap on signed-in users (TAQ-532).** The per-user cap alone does not bound the cost when many
+accounts are created, so signed-in advisor questions also count against one shared ceiling per UTC day,
+**2000** by default. Set it with the param `GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP` in `backend/.env`
+(or `backend/.env.<project>`) and redeploy `functions:geminiGenerate`. The count lives in the
+server-only document `AiRateLimits/advisor_users_global`. When it is reached, every signed-in user gets a
+`resource-exhausted` error with `details.scope: "global"` and `retry: "day"` until the next UTC midnight;
+visitors have their own 3000-a-day ceiling. A question Gemini does not answer with a 200 hands the shared unit
+back with the caller's. A missing, zero, negative or non-integer value falls back to 2000.
+
+**Deadline and refunds (TAQ-532), advisor and valuation.** The two features with a daily cap run on an
+upstream deadline fixed by the server, and the client's `deadlineMs` is ignored for them (otherwise a caller
+could pick a 3.5 s deadline, abort every call and get each unit refunded while Gemini may still bill it):
+
+| Feature | Server deadline | App's own wait | Daily cap (user / visitor) |
+| --- | --- | --- | --- |
+| Advisor (`market_index`) | 45 s | 55 s | 30 / 5 |
+| Valuation (`valuation`) | 22 s | 28 s from the tap | 15 / 3 |
+
+A call that hits that deadline or loses the connection keeps its unit. Only a real upstream error answer
+(non-200) that came back in time is handed back, and for valuation also a 200 that is not a usable valuation
+(TAQ-342). An aborted valuation drops its run key, so the same key can run again as a new, counted call; a
+late answer that did come back is stored under the key (TAQ-334) and the next tap gets it for free. Every
+other feature keeps the TAQ-409 behaviour: the server stops a few seconds before the client's `deadlineMs`
+and refunds the abort. The deadlines are `ADVISOR_UPSTREAM_TIMEOUT_MS` and `VALUATION_UPSTREAM_TIMEOUT_MS` in
+`backend/gemini_gateway.js`.
 
 **Answer.** The app shows the model id the server answered with (`modelVersion`), the Google Search
 sources, and the Google Search Suggestions chips from `groundingMetadata.searchEntryPoint.renderedContent`

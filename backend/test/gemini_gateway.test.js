@@ -686,10 +686,11 @@ test("TAQ-322: a call Gemini does not answer with 200 is refunded by the server,
     throw err;
   };
   await expectCode(call({ feature: VALUATION, uid: "owner-1" }), "deadline-exceeded");
-  assert.equal((await status({ uid: "owner-1" })).remaining, 15);
+  // TAQ-532: the 500 and the 429 are refunded; the aborted call keeps its unit (Gemini may bill it).
+  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
   reply = geminiReply(200, OK_PAYLOAD);
   await call({ feature: VALUATION, uid: "owner-1" });
-  assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+  assert.equal((await status({ uid: "owner-1" })).remaining, 13);
   const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-1").get()).data();
   assert.deepEqual(doc.valuationHolds, {}, "no hold is left open");
   // A replayed refund for a settled or already refunded hold changes nothing.
@@ -1368,4 +1369,254 @@ test("TAQ-527: a question Gemini does not answer is not counted against the advi
   reply = geminiReply(200, OK_PAYLOAD);
   const result = await advisorCall(advisorRequest(), { ip: "203.0.113.70" });
   assert.equal(result.quota.remaining, 4);
+});
+
+// --- TAQ-532: advisor deadline is the server's, aborts keep their unit, global signed-in cap ---
+
+function neverAnswers() {
+  return (url, init) =>
+    new Promise((resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        const err = new Error("aborted");
+        err.name = "AbortError";
+        reject(err);
+      });
+    });
+}
+
+test("TAQ-532: the advisor ignores the client's deadlineMs and keeps its daily unit when the call is aborted", async () => {
+  assert.equal(gw.ADVISOR_UPSTREAM_TIMEOUT_MS, 45000, "the server's own advisor deadline");
+  assert.equal(gw.deps.advisorTimeoutMs, gw.ADVISOR_UPSTREAM_TIMEOUT_MS);
+  const original = gw.deps.advisorTimeoutMs;
+  gw.deps.advisorTimeoutMs = 600;
+  try {
+    // valuation-style forced abort: deadlineMs 5000 would stop a normal feature after 3.5 s
+    const seen = [];
+    reply = (url, init) => {
+      seen.push(Date.now());
+      return neverAnswers()(url, init);
+    };
+    const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_adv-abort");
+    for (const deadlineMs of [5000, 120000, 6000]) {
+      const started = Date.now();
+      await expectCode(advisorCall(advisorRequest(), { uid: "adv-abort", deadlineMs }), "deadline-exceeded");
+      const took = Date.now() - started;
+      assert.ok(took >= 500 && took < 3000, "aborted at the server's 600 ms, not at the client's deadline (took " + took + ")");
+    }
+    const doc = (await userRef.get()).data();
+    assert.equal(doc.market_indexCount, 3, "each aborted call keeps its unit: no refund");
+    assert.equal(doc.dayCount, 3);
+    assert.deepEqual(doc.market_indexHolds, {}, "no hold is left open");
+    assert.deepEqual(doc.dayHolds, {});
+
+    // a visitor cannot loop forced aborts to dodge the cap of 5: the 6th is refused
+    const ip = "203.0.113.150";
+    let clock = Date.UTC(2026, 11, 5, 8, 0, 0);
+    gw.deps.now = () => clock;
+    for (let i = 0; i < 5; i++) {
+      await expectCode(advisorCall(advisorRequest(), { ip, deadlineMs: 5000 }), "deadline-exceeded");
+      clock += 61000;
+    }
+    await expectCode(advisorCall(advisorRequest(), { ip, deadlineMs: 5000 }), "resource-exhausted");
+    assert.equal(seen.length, 3 + 5, "the refused sixth call never reached Gemini");
+  } finally {
+    gw.deps.advisorTimeoutMs = original;
+  }
+});
+
+test("TAQ-532: the advisor keeps its unit when the connection fails, but a real upstream error answer still hands it back", async () => {
+  const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_adv-net");
+  reply = async () => {
+    throw new Error("socket hang up");
+  };
+  await expectCode(advisorCall(advisorRequest(), { uid: "adv-net" }), "unavailable");
+  let doc = (await userRef.get()).data();
+  assert.equal(doc.market_indexCount, 1, "no answer came back: the unit is kept");
+  assert.deepEqual(doc.market_indexHolds, {});
+
+  for (const status of [429, 500, 503]) {
+    reply = geminiReply(status, { error: { message: "upstream" } });
+    await assert.rejects(advisorCall(advisorRequest(), { uid: "adv-net" }));
+  }
+  doc = (await userRef.get()).data();
+  assert.equal(doc.market_indexCount, 1, "upstream error answers (non-200) came back before the deadline and are refunded");
+  assert.deepEqual(doc.market_indexHolds, {});
+  assert.equal(doc.dayCount, 1);
+});
+
+test("TAQ-532: other features keep the client's deadline and their refund on abort", async () => {
+  const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_owner-532");
+  reply = neverAnswers();
+  await expectCode(call({ feature: "legal_advisor", uid: "owner-532", deadlineMs: 5000 }), "deadline-exceeded");
+  const doc = (await userRef.get()).data();
+  assert.equal(doc.dayCount, 0);
+});
+
+test("TAQ-532: signed-in advisor questions share one global daily cap (default 2000, GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP)", async () => {
+  const original = process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP;
+  try {
+    delete process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP;
+    assert.equal(gw.advisorGlobalUserCap(), 2000, "default");
+    process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = "not-a-number";
+    assert.equal(gw.advisorGlobalUserCap(), 2000, "invalid falls back to the default");
+    process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = "-5";
+    assert.equal(gw.advisorGlobalUserCap(), 2000);
+    process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = "3";
+    assert.equal(gw.advisorGlobalUserCap(), 3);
+
+    let clock = Date.UTC(2026, 11, 6, 8, 0, 0);
+    gw.deps.now = () => clock;
+    const globalRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc(gw.ADVISOR_GLOBAL_DOC);
+    // three different users: fine (each is far below their own cap of 30)
+    for (const uid of ["g-a", "g-b", "g-c"]) await advisorCall(advisorRequest(), { uid });
+    assert.equal((await globalRef.get()).data().dayCount, 3);
+    // the fourth user is refused with a global marker, and Gemini is not called
+    const before = calls.length;
+    await assert.rejects(advisorCall(advisorRequest(), { uid: "g-d" }), (err) => {
+      assert.equal(err.code, "resource-exhausted");
+      assert.equal(err.details.retry, "day");
+      assert.equal(err.details.scope, "global");
+      return true;
+    });
+    assert.equal(calls.length, before);
+    // the refused call leaves no trace on that user's own count or on the global count
+    const refused = await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_g-d").get();
+    assert.equal(refused.exists, false);
+    assert.equal((await globalRef.get()).data().dayCount, 3);
+    // visitors, other signed-in features and the valuation allowance are not touched by it
+    await advisorCall(advisorRequest(), { ip: "203.0.113.151" });
+    await call({ feature: "valuation", uid: "g-d" });
+    await call({ feature: "semantic_search", uid: "g-d" });
+    // an answer Gemini does not give hands the global unit back too, so someone else can ask
+    // the cap resets at the next UTC day
+    clock = Date.UTC(2026, 11, 7, 0, 0, 5);
+    await advisorCall(advisorRequest(), { uid: "g-d" });
+    const next = (await globalRef.get()).data();
+    assert.equal(next.dayCount, 1);
+    assert.equal(next.day, "2026-12-07");
+  } finally {
+    if (original === undefined) delete process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP;
+    else process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = original;
+  }
+});
+
+test("TAQ-532: a refunded advisor error gives back the global unit as well", async () => {
+  const original = process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP;
+  try {
+    process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = "1";
+    const globalRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc(gw.ADVISOR_GLOBAL_DOC);
+    reply = geminiReply(500, { error: { message: "boom" } });
+    await assert.rejects(advisorCall(advisorRequest(), { uid: "gr-a" }));
+    assert.equal((await globalRef.get()).data().dayCount, 0, "the 500 handed the shared unit back");
+    reply = geminiReply(200, OK_PAYLOAD);
+    await advisorCall(advisorRequest(), { uid: "gr-b" });
+    assert.equal((await globalRef.get()).data().dayCount, 1);
+    await expectCode(advisorCall(advisorRequest(), { uid: "gr-c" }), "resource-exhausted");
+  } finally {
+    if (original === undefined) delete process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP;
+    else process.env.GEMINI_ADVISOR_GLOBAL_DAILY_USER_CAP = original;
+  }
+});
+
+// --- TAQ-532: valuation also runs on a server-fixed deadline and keeps its unit on aborts ---
+
+test("TAQ-532: valuation has a server-fixed 22 s deadline; other features keep the client's", () => {
+  assert.equal(gw.VALUATION_UPSTREAM_TIMEOUT_MS, 22000, "ends before the app's 28 s wait");
+  assert.equal(gw.deps.valuationTimeoutMs, gw.VALUATION_UPSTREAM_TIMEOUT_MS);
+  assert.equal(gw.serverDeadlineFor("valuation"), 22000);
+  assert.equal(gw.serverDeadlineFor("market_index"), gw.ADVISOR_UPSTREAM_TIMEOUT_MS);
+  for (const feature of ["legal_advisor", "semantic_search", "voice_broker", "document_ocr"]) {
+    assert.equal(gw.serverDeadlineFor(feature), null, feature);
+  }
+  assert.deepEqual(gw.FEATURE_DAILY_LIMITS.valuation, { user: 15, visitor: 3 }, "caps unchanged");
+});
+
+test("TAQ-532: valuation ignores the client's deadlineMs and keeps its unit when the call is aborted", async () => {
+  const original = gw.deps.valuationTimeoutMs;
+  gw.deps.valuationTimeoutMs = 600;
+  try {
+    gw.deps.now = () => Date.UTC(2026, 11, 8, 8, 0, 0);
+    reply = neverAnswers();
+    const userRef = db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_val-abort");
+    for (const deadlineMs of [5000, 120000]) {
+      const started = Date.now();
+      await expectCode(call({ feature: VALUATION, uid: "val-abort", deadlineMs }), "deadline-exceeded");
+      const took = Date.now() - started;
+      assert.ok(took >= 500 && took < 3000, "aborted at the server's 600 ms, not at the client's deadline (took " + took + ")");
+    }
+    const doc = (await userRef.get()).data();
+    assert.equal(doc.valuationCount, 2, "each aborted valuation keeps its unit");
+    assert.equal(doc.dayCount, 2);
+    assert.deepEqual(doc.valuationHolds, {}, "no hold is left open");
+    assert.deepEqual(doc.dayHolds, {});
+    assert.equal((await status({ uid: "val-abort" })).remaining, 13);
+  } finally {
+    gw.deps.valuationTimeoutMs = original;
+  }
+});
+
+test("TAQ-532: an aborted valuation drops its run key, so the same key runs again as a new, counted call", async () => {
+  const original = gw.deps.valuationTimeoutMs;
+  gw.deps.valuationTimeoutMs = 300;
+  try {
+    gw.deps.now = () => Date.UTC(2026, 11, 8, 9, 0, 0);
+    reply = neverAnswers();
+    await expectCode(runKey(RUN_KEY), "deadline-exceeded");
+    assert.equal((await db.collection(gw.IDEMPOTENCY_COLLECTION).get()).size, 0, "no pending key blocks the retry");
+    assert.equal((await status({ uid: "owner-1" })).remaining, 14);
+    reply = geminiReply(200, OK_PAYLOAD);
+    const answer = await runKey(RUN_KEY);
+    assert.ok(answer.candidates.length > 0);
+    assert.equal((await status({ uid: "owner-1" })).remaining, 13);
+    // and the answered key is replayed for free, as before (TAQ-334)
+    await runKey(RUN_KEY);
+    assert.equal((await status({ uid: "owner-1" })).remaining, 13);
+  } finally {
+    gw.deps.valuationTimeoutMs = original;
+  }
+});
+
+test("TAQ-532: a visitor cannot loop forced valuation aborts past the cap of 3", async () => {
+  const original = gw.deps.valuationTimeoutMs;
+  gw.deps.valuationTimeoutMs = 300;
+  try {
+    let clock = Date.UTC(2026, 11, 8, 10, 0, 0);
+    gw.deps.now = () => clock;
+    reply = neverAnswers();
+    const ip = "203.0.113.160";
+    for (let i = 0; i < 3; i++) {
+      await expectCode(call({ feature: VALUATION, ip, deadlineMs: 5000 }), "deadline-exceeded");
+      clock += 61000;
+    }
+    const before = calls.length;
+    await assert.rejects(call({ feature: VALUATION, ip, deadlineMs: 5000 }), (err) => {
+      assert.equal(err.code, "resource-exhausted");
+      assert.equal(err.details.quota, VALUATION);
+      assert.equal(err.details.limit, 3);
+      return true;
+    });
+    assert.equal(calls.length, before, "the refused call never reached Gemini");
+  } finally {
+    gw.deps.valuationTimeoutMs = original;
+  }
+});
+
+test("TAQ-532: valuation keeps its unit on a lost connection; upstream non-200 and unusable 200 answers are still refunded", async () => {
+  gw.deps.now = () => Date.UTC(2026, 11, 8, 11, 0, 0);
+  reply = async () => {
+    throw new Error("socket hang up");
+  };
+  await expectCode(call({ feature: VALUATION, uid: "val-net" }), "unavailable");
+  assert.equal((await status({ uid: "val-net" })).remaining, 14, "no answer came back: the unit is kept");
+  for (const code of [429, 500, 503]) {
+    reply = geminiReply(code, { error: { message: "upstream" } });
+    await assert.rejects(call({ feature: VALUATION, uid: "val-net" }));
+  }
+  assert.equal((await status({ uid: "val-net" })).remaining, 14, "upstream error answers are refunded");
+  // TAQ-342 unchanged: a 200 that is not a usable valuation is refunded too
+  reply = geminiReply(200, { candidates: [{ content: { parts: [{ text: "not json" }] }, finishReason: "STOP" }] });
+  await expectCode(call({ feature: VALUATION, uid: "val-net" }), "unavailable");
+  assert.equal((await status({ uid: "val-net" })).remaining, 14);
+  const doc = (await db.collection(gw.RATE_LIMIT_COLLECTION).doc("uid_val-net").get()).data();
+  assert.deepEqual(doc.valuationHolds, {});
 });

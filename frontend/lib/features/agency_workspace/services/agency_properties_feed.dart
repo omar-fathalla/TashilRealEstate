@@ -25,7 +25,7 @@ class FirebaseAgencyPropertiesBackend implements AgencyPropertiesBackend {
       .collection('Properties')
       .where('agency_id', isEqualTo: agencyId)
       .limit(limit)
-      .snapshots().untilSignOut()
+      .snapshots().untilSignOut(requiresSignIn: true)
       .map((snap) => snap.docs.map((d) => ManagedPropertyModel.fromMap(d.data(), docId: d.id)).toList());
 
   @override
