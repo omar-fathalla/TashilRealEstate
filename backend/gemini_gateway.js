@@ -177,6 +177,19 @@ const ADVISOR_UPSTREAM_TIMEOUT_MS = UPSTREAM_TIMEOUT_MS;
 // network and a cold start included), so the server stops asking Gemini at 22 s. A late answer the app
 // missed is still stored under the run key (TAQ-334), so the next tap gets it without a second unit.
 const VALUATION_UPSTREAM_TIMEOUT_MS = 22000;
+// TAQ-536: the same for the other visitor features. A forced short deadline plus the refund on abort let a
+// caller dodge the general daily limit (and the shared visitor ceiling) while Gemini may still bill the call.
+// Each value is what the app needs and ends before the app's own wait: legal audit 32 s (the app waits 40 s,
+// the value it always got), geocoding 7 s (the app waits 8 s), the rest 45 s (the app's default wait is 55 s,
+// and 45 s is what they got when no deadline was sent). onboarding and document_ocr (role-gated, signed in) still
+// follow the client's deadlineMs (TAQ-409).
+const FEATURE_UPSTREAM_TIMEOUTS_MS = {
+  legal_advisor: 32000,
+  geocoding: 7000,
+  image_moderation: UPSTREAM_TIMEOUT_MS,
+  voice_broker: UPSTREAM_TIMEOUT_MS,
+  semantic_search: UPSTREAM_TIMEOUT_MS,
+};
 
 /**
  * TAQ-532: features whose upstream deadline the server fixes (the client's deadlineMs is ignored) and whose
@@ -185,7 +198,7 @@ const VALUATION_UPSTREAM_TIMEOUT_MS = 22000;
 function serverDeadlineFor(feature) {
   if (ADVISOR_FEATURES.has(feature)) return deps.advisorTimeoutMs;
   if (feature === "valuation") return deps.valuationTimeoutMs;
-  return null;
+  return Object.prototype.hasOwnProperty.call(deps.featureTimeoutsMs, feature) ? deps.featureTimeoutsMs[feature] : null;
 }
 
 function upstreamTimeoutFor(deadlineMs) {
@@ -203,6 +216,8 @@ const deps = {
   now: () => Date.now(),
   advisorTimeoutMs: ADVISOR_UPSTREAM_TIMEOUT_MS,
   valuationTimeoutMs: VALUATION_UPSTREAM_TIMEOUT_MS,
+  // TAQ-536: per-feature server deadlines (a test can lower one).
+  featureTimeoutsMs: { ...FEATURE_UPSTREAM_TIMEOUTS_MS },
   // TAQ-334: how a repeated key waits for the first call's answer (40 x 500 ms).
   pollMs: 500,
   pollTries: 40,
@@ -1079,6 +1094,7 @@ module.exports = {
     ADVISOR_GLOBAL_DOC,
     ADVISOR_UPSTREAM_TIMEOUT_MS,
     VALUATION_UPSTREAM_TIMEOUT_MS,
+    FEATURE_UPSTREAM_TIMEOUTS_MS,
     serverDeadlineFor,
     advisorContext,
     ADVISOR_DAILY_LIMITS,

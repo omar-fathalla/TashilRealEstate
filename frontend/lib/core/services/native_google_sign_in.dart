@@ -44,8 +44,28 @@ class NativeGoogleSignIn {
   static bool isSupported({bool? isWeb, TargetPlatform? platform}) =>
       !(isWeb ?? kIsWeb) && (platform ?? defaultTargetPlatform) == TargetPlatform.android;
 
+  /// TAQ-536: the sign-out that [signOutQuietly] started and that has not finished yet. TAQ-532 stopped
+  /// awaiting it in the app's sign-out (it can take up to [signOutWait]), so a fresh sign-in started
+  /// within that time must not overlap it: the sign-out could clear the account the user just picked.
+  static Future<void>? _pendingSignOut;
+
+  /// How long a sign-out, and a sign-in waiting for one, may take. A test can shorten it.
+  @visibleForTesting
+  static Duration signOutWait = const Duration(seconds: 3);
+
+  /// Whether a Google sign-out is still running (tests).
+  @visibleForTesting
+  static bool get signOutPending => _pendingSignOut != null;
+
   /// The Firebase credential for the account the user picks, or null when the user cancels.
   Future<OAuthCredential?> credential() async {
+    // TAQ-536: a sign-out still running from the last sign-out finishes (or times out) first.
+    final pending = _pendingSignOut;
+    if (pending != null) {
+      try {
+        await pending.timeout(signOutWait);
+      } catch (_) {}
+    }
     final GoogleTokens? tokens;
     try {
       tokens = await _tokens.fetch();
@@ -74,9 +94,19 @@ class NativeGoogleSignIn {
   }
 
   /// Clears the picker's remembered account. Never throws: a failure here must not block sign-out.
-  Future<void> signOutQuietly() async {
+  Future<void> signOutQuietly() {
+    final run = _signOutNow();
+    _pendingSignOut = run;
+    // Only the latest sign-out clears the marker; [run] never throws, so this adds no unhandled error.
+    run.whenComplete(() {
+      if (identical(_pendingSignOut, run)) _pendingSignOut = null;
+    });
+    return run;
+  }
+
+  Future<void> _signOutNow() async {
     try {
-      await _tokens.signOut().timeout(const Duration(seconds: 3));
+      await _tokens.signOut().timeout(signOutWait);
     } catch (e) {
       debugPrint('Google account sign-out failed: ${e.runtimeType}');
     }
