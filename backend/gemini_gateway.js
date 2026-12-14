@@ -172,6 +172,21 @@ const DEADLINE_MARGIN_RATIO = 0.3;
 // refunded, bypass the daily caps while Gemini may still bill the request. The app waits 55 s for the
 // advisor, so 45 s here ends before the app gives up. A test can lower it through deps.advisorTimeoutMs.
 const ADVISOR_UPSTREAM_TIMEOUT_MS = UPSTREAM_TIMEOUT_MS;
+// TAQ-532: the same for valuation, which has a daily cap (15 signed in, 3 per visitor) that forced aborts
+// could otherwise bypass. The app gives a valuation 28 s from the tap (address check, token fetches,
+// network and a cold start included), so the server stops asking Gemini at 22 s. A late answer the app
+// missed is still stored under the run key (TAQ-334), so the next tap gets it without a second unit.
+const VALUATION_UPSTREAM_TIMEOUT_MS = 22000;
+
+/**
+ * TAQ-532: features whose upstream deadline the server fixes (the client's deadlineMs is ignored) and whose
+ * daily unit is kept when the call is aborted or the connection is lost. Null for every other feature.
+ */
+function serverDeadlineFor(feature) {
+  if (ADVISOR_FEATURES.has(feature)) return deps.advisorTimeoutMs;
+  if (feature === "valuation") return deps.valuationTimeoutMs;
+  return null;
+}
 
 function upstreamTimeoutFor(deadlineMs) {
   const n = Number(deadlineMs);
@@ -187,6 +202,7 @@ const deps = {
   fetch: (...args) => fetch(...args),
   now: () => Date.now(),
   advisorTimeoutMs: ADVISOR_UPSTREAM_TIMEOUT_MS,
+  valuationTimeoutMs: VALUATION_UPSTREAM_TIMEOUT_MS,
   // TAQ-334: how a repeated key waits for the first call's answer (40 x 500 ms).
   pollMs: 500,
   pollTries: 40,
@@ -929,18 +945,20 @@ async function handleGeminiGenerate(request) {
   const country = feature === "valuation" ? valuationCountry(data) : null;
 
   const started = deps.now();
-  const advisor = ADVISOR_FEATURES.has(feature);
+  // TAQ-532: the advisor and valuation run on the server's own deadline; the client's deadlineMs is ignored.
+  const fixedDeadline = serverDeadlineFor(feature);
   let result;
   try {
-    // TAQ-532: the advisor's deadline is the server's own; the client's deadlineMs is ignored for it.
-    const timeoutMs = advisor ? deps.advisorTimeoutMs : upstreamTimeoutFor(data.deadlineMs);
+    const timeoutMs = fixedDeadline !== null ? fixedDeadline : upstreamTimeoutFor(data.deadlineMs);
     result = await callGemini({ model, body, key, timeoutMs });
   } catch (error) {
-    // TAQ-532: an advisor call that hit the deadline or lost the connection may still be billed by
-    // Gemini, so it keeps its unit (only a real upstream error answer is handed back, below).
-    if (advisor) {
+    // TAQ-532: an advisor or valuation call that hit the deadline or lost the connection may still be
+    // billed by Gemini, so it keeps its unit (only a real upstream error answer is handed back, below).
+    // Its run key is dropped so the same key can run again (as a new, counted call).
+    if (fixedDeadline !== null) {
       await settleHold(hold);
-      logger.warn("geminiGenerate advisor call ended without an answer; the unit is kept", { feature, code: error && error.code });
+      await forgetKey(hold);
+      logger.warn("geminiGenerate call ended without an answer; the unit is kept", { feature, code: error && error.code });
     } else {
       await releaseHold(hold);
     }
@@ -1060,6 +1078,8 @@ module.exports = {
     advisorGlobalUserCap,
     ADVISOR_GLOBAL_DOC,
     ADVISOR_UPSTREAM_TIMEOUT_MS,
+    VALUATION_UPSTREAM_TIMEOUT_MS,
+    serverDeadlineFor,
     advisorContext,
     ADVISOR_DAILY_LIMITS,
     ADVISOR_MAX_CONTENTS,
