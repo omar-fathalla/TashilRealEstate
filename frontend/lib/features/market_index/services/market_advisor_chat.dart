@@ -4,7 +4,8 @@ import 'package:http/http.dart' as http;
 
 /// TAQ-527: the AI market advisor is a real Gemini chat. This file holds the pure parts (the request the
 /// app sends, the answer it reads back, the failures it names) so they can be tested without a widget.
-/// The model is chosen by the server (GEMINI_ADVISOR_MODEL); the app never names one and never holds a key.
+/// The model, the system prompt and the Google Search tool are owned by the server (feature market_index);
+/// the app never names a model, never sends instructions the server would trust and never holds a key.
 
 /// One turn of the conversation the advisor already had with the user.
 class MarketAdvisorTurn {
@@ -22,19 +23,36 @@ class MarketAdvisorSource {
   final String uri;
 }
 
+/// One Google Search Suggestion chip (the Gemini API terms require showing these with grounded answers).
+class MarketAdvisorSuggestion {
+  const MarketAdvisorSuggestion({required this.label, required this.uri});
+
+  final String label;
+  final String uri;
+}
+
 class MarketAdvisorReply {
-  const MarketAdvisorReply({required this.text, this.model, this.sources = const []});
+  const MarketAdvisorReply({
+    required this.text,
+    this.model,
+    this.sources = const [],
+    this.searchSuggestions = const [],
+  });
 
   final String text;
 
   /// The model id the server says it answered with (`modelVersion`), shown in the dialog's badge.
   final String? model;
   final List<MarketAdvisorSource> sources;
+  final List<MarketAdvisorSuggestion> searchSuggestions;
 }
 
 enum MarketAdvisorFailure {
-  /// The per-user or per-visitor allowance is used up (HTTP 429).
+  /// Too many questions in a short time (HTTP 429, retry in a minute).
   rateLimited,
+
+  /// Today's allowance is used up (HTTP 429, retry tomorrow).
+  dailyLimit,
 
   /// The call took longer than the app waits.
   timeout,
@@ -63,7 +81,7 @@ class MarketAdvisorChat {
   const MarketAdvisorChat._();
 
   /// How many earlier turns go back to Gemini with a new question, and how long each may be. The server
-  /// accepts 24 contents and 40000 characters; this stays well inside both.
+  /// accepts at most 21 contents (these 10 turns plus the question) of 4000 characters each.
   static const int maxHistoryTurns = 10;
   static const int maxTurnChars = 3000;
   static const int maxQuestionChars = 4000;
@@ -72,48 +90,44 @@ class MarketAdvisorChat {
   static const Duration deadline = Duration(seconds: 55);
 
   static const int maxSources = 6;
+  static const int maxSuggestions = 8;
 
-  static String systemPrompt({required String countryCode, required String langCode, required DateTime now}) {
-    final country = countryCode == 'AE' ? 'the UAE (AED)' : 'Egypt (EGP)';
-    final appLanguage = langCode == 'ar' ? 'Arabic' : langCode == 'hi' ? 'Hindi' : 'English';
-    final date = now.toIso8601String().substring(0, 10);
-    return '''
-You are the real-estate market advisor inside "Tashil Aqar" (تسهيل عقار), a property rental and sales app for Egypt and the UAE. Talk to the user the way a candid, well-informed property analyst friend would: directly, in a real conversation.
+  /// The `context` sent with the request: only the app's country and language, which the server maps
+  /// onto its own prompt wording.
+  static Map<String, Object> context({required String countryCode, required String langCode}) => {
+        'country': countryCode == 'AE' ? 'AE' : 'EG',
+        'lang': const {'ar', 'en', 'hi'}.contains(langCode) ? langCode : 'en',
+      };
 
-Language: reply in the language and dialect of the user's latest message (Egyptian Arabic, Gulf Arabic, formal Arabic, English, Hindi, ...). If the message gives no clue, use $appLanguage. Never switch language on your own.
-
-Facts: anything that depends on current facts (prices, rents, yields, mortgage rates, regulations, fees, projects, developers, news) must be checked with Google Search before you answer. Prefer recent, reputable sources, give the period a number refers to, and say so when sources disagree or the data is old. Never invent figures, listings, developers, laws or sources. If you could not verify something, say that plainly instead of guessing.
-
-Scope: the app is currently set to $country, so use that as the default market and currency, but follow the user's question wherever it goes (other cities, other countries, general property or investing questions).
-
-Style: answer exactly what was asked, with concrete numbers, comparisons, trade-offs and a clear recommendation or next step when they help. Ask one short clarifying question only if the answer would change a lot without it. Be as short as the question allows, no filler, do not repeat the question. Light formatting (short paragraphs, bullets, bold for key figures) is fine. You are not a licensed financial, legal or tax adviser; add one short sentence saying so only when the user is about to make a large, hard-to-reverse decision. Mention Tashil Aqar only when it is relevant, and do not advertise.
-
-Today's date is $date.''';
-  }
-
-  /// The `request` sent to `geminiGenerate`: the system prompt, the recent history, the new question and
-  /// Google Search grounding.
-  static Map<String, dynamic> buildRequest({
-    required String question,
-    required String countryCode,
-    required String langCode,
-    List<MarketAdvisorTurn> history = const [],
-    DateTime? now,
-  }) {
-    final turns = history.where((t) => t.text.trim().isNotEmpty).toList();
-    var recent = turns.length > maxHistoryTurns ? turns.sublist(turns.length - maxHistoryTurns) : turns;
+  /// The conversation to send: recent turns that alternate user/model and start with the user. A question
+  /// that never got an answer (it failed, then the user asked something else) is dropped, so the history
+  /// never holds two user turns in a row.
+  static List<MarketAdvisorTurn> normalizeHistory(List<MarketAdvisorTurn> history) {
+    final out = <MarketAdvisorTurn>[];
+    for (final turn in history) {
+      if (turn.text.trim().isEmpty) continue;
+      if (out.isNotEmpty && out.last.fromUser == turn.fromUser) out.removeLast();
+      out.add(turn);
+    }
+    // the new question follows, so a history that ends with an unanswered user turn drops it
+    if (out.isNotEmpty && out.last.fromUser) out.removeLast();
+    var recent = out.length > maxHistoryTurns ? out.sublist(out.length - maxHistoryTurns) : out;
     // Gemini expects the conversation to open with the user.
     while (recent.isNotEmpty && !recent.first.fromUser) {
       recent = recent.sublist(1);
     }
+    return recent;
+  }
+
+  /// The `request` sent to `geminiGenerate`: the recent history and the new question. The system prompt,
+  /// the model, the thinking level and the sampling settings are the server's.
+  static Map<String, dynamic> buildRequest({
+    required String question,
+    List<MarketAdvisorTurn> history = const [],
+  }) {
     return {
-      'system_instruction': {
-        'parts': [
-          {'text': systemPrompt(countryCode: countryCode, langCode: langCode, now: now ?? DateTime.now())}
-        ]
-      },
       'contents': [
-        for (final turn in recent)
+        for (final turn in normalizeHistory(history))
           {
             'role': turn.fromUser ? 'user' : 'model',
             'parts': [
@@ -130,10 +144,7 @@ Today's date is $date.''';
       'tools': [
         {'google_search': <String, dynamic>{}}
       ],
-      'generationConfig': {
-        'temperature': 0.7,
-        'maxOutputTokens': 4096,
-      },
+      'generationConfig': {'maxOutputTokens': 4096},
     };
   }
 
@@ -142,13 +153,13 @@ Today's date is $date.''';
   /// Turns the gateway's response into a reply, or throws a [MarketAdvisorException] that names why not.
   static MarketAdvisorReply parseResponse(http.Response response) {
     final status = response.statusCode;
-    if (status == 429) throw MarketAdvisorException(MarketAdvisorFailure.rateLimited, status);
+    if (status == 429) throw MarketAdvisorException(_isDailyLimit(response) ? MarketAdvisorFailure.dailyLimit : MarketAdvisorFailure.rateLimited, status);
     if (status == 408 || status == 504) throw MarketAdvisorException(MarketAdvisorFailure.timeout, status);
     if (status != 200) throw MarketAdvisorException(MarketAdvisorFailure.unavailable, status);
 
     final Object? data;
     try {
-      data = jsonDecode(response.body);
+      data = jsonDecode(utf8.decode(response.bodyBytes));
     } catch (_) {
       throw MarketAdvisorException(MarketAdvisorFailure.unavailable, status);
     }
@@ -166,11 +177,25 @@ Today's date is $date.''';
     }
 
     final model = data['modelVersion'];
+    final grounding = candidate?['groundingMetadata'];
     return MarketAdvisorReply(
       text: text,
       model: model is String && model.trim().isNotEmpty ? model.trim() : null,
-      sources: _sources(candidate?['groundingMetadata']),
+      sources: _sources(grounding),
+      searchSuggestions: grounding is Map ? parseSearchSuggestions(_renderedContent(grounding)) : const [],
     );
+  }
+
+  /// The server marks a spent daily allowance with `details.retry == 'day'` (a per-minute stop says 'minute').
+  static bool _isDailyLimit(http.Response response) {
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      final error = body is Map ? body['error'] : null;
+      final details = error is Map ? error['details'] : null;
+      return details is Map && details['retry'] == 'day';
+    } catch (_) {
+      return false;
+    }
   }
 
   static String _answerText(Object? content) {
@@ -207,4 +232,62 @@ Today's date is $date.''';
     }
     return out;
   }
+
+  static String? _renderedContent(Map grounding) {
+    final entry = grounding['searchEntryPoint'];
+    final html = entry is Map ? entry['renderedContent'] : null;
+    return html is String ? html : null;
+  }
+
+  static final RegExp _anchor = RegExp(
+    r'''<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a\s*>''',
+    caseSensitive: false,
+    dotAll: true,
+  );
+  static final RegExp _tag = RegExp(r'<[^>]*>');
+  static final RegExp _entity = RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);');
+
+  /// The Google Search Suggestion chips in the `renderedContent` HTML the Gemini API returns with a grounded
+  /// answer. The HTML is never rendered or run: only each chip's link and label are read, the label as plain
+  /// text, and a chip is kept only when its link is an https google.com one. A tap opens that link in the
+  /// external browser.
+  static List<MarketAdvisorSuggestion> parseSearchSuggestions(String? html) {
+    if (html == null || html.isEmpty) return const [];
+    final seen = <String>{};
+    final out = <MarketAdvisorSuggestion>[];
+    for (final match in _anchor.allMatches(html)) {
+      final href = _decodeEntities((match.group(1) ?? match.group(2) ?? '').trim());
+      final uri = Uri.tryParse(href);
+      if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty) continue;
+      final host = uri.host.toLowerCase();
+      if (host != 'google.com' && !host.endsWith('.google.com')) continue;
+      var label = _decodeEntities((match.group(3) ?? '').replaceAll(_tag, ' ')).replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (label.isEmpty) continue;
+      if (label.length > 80) label = label.substring(0, 80);
+      if (!seen.add(label.toLowerCase())) continue;
+      out.add(MarketAdvisorSuggestion(label: label, uri: uri.toString()));
+      if (out.length >= maxSuggestions) break;
+    }
+    return out;
+  }
+
+  static String _decodeEntities(String text) => text.replaceAllMapped(_entity, (m) {
+        final name = m.group(1)!;
+        switch (name) {
+          case 'amp':
+            return '&';
+          case 'lt':
+            return '<';
+          case 'gt':
+            return '>';
+          case 'quot':
+            return '"';
+          case 'apos':
+            return "'";
+          case 'nbsp':
+            return ' ';
+        }
+        final code = name.startsWith('#x') ? int.tryParse(name.substring(2), radix: 16) : int.tryParse(name.substring(1));
+        return code == null || code <= 0 || code > 0x10FFFF ? '' : String.fromCharCode(code);
+      });
 }

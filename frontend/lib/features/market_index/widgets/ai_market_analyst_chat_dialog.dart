@@ -28,11 +28,18 @@ class AiMarketAnalystChatDialog extends StatefulWidget {
 }
 
 class _Message {
-  const _Message({required this.fromUser, this.text = '', this.sources = const [], this.greeting = false});
+  const _Message({
+    required this.fromUser,
+    this.text = '',
+    this.sources = const [],
+    this.suggestions = const [],
+    this.greeting = false,
+  });
 
   final bool fromUser;
   final String text;
   final List<MarketAdvisorSource> sources;
+  final List<MarketAdvisorSuggestion> suggestions;
 
   /// The opening line is localized when it is drawn and is never sent to Gemini.
   final bool greeting;
@@ -91,7 +98,7 @@ class _AiMarketAnalystChatDialogState extends State<AiMarketAnalystChatDialog> {
       );
       if (!mounted) return;
       setState(() {
-        _messages.add(_Message(fromUser: false, text: reply.text, sources: reply.sources));
+        _messages.add(_Message(fromUser: false, text: reply.text, sources: reply.sources, suggestions: reply.searchSuggestions));
         _model = reply.model ?? _model;
         _isLoading = false;
       });
@@ -124,6 +131,8 @@ class _AiMarketAnalystChatDialogState extends State<AiMarketAnalystChatDialog> {
 
   String _failureText(AppLocalizations loc, MarketAdvisorFailure failure) {
     switch (failure) {
+      case MarketAdvisorFailure.dailyLimit:
+        return loc.tr('aiAdvisorErrorDailyLimit');
       case MarketAdvisorFailure.rateLimited:
         return loc.tr('aiAdvisorErrorRateLimit');
       case MarketAdvisorFailure.timeout:
@@ -136,8 +145,8 @@ class _AiMarketAnalystChatDialogState extends State<AiMarketAnalystChatDialog> {
     }
   }
 
-  Future<void> _openSource(MarketAdvisorSource source) async {
-    final uri = Uri.tryParse(source.uri);
+  Future<void> _openSource(String link) async {
+    final uri = Uri.tryParse(link);
     if (uri == null) return;
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -383,7 +392,41 @@ class _AiMarketAnalystChatDialogState extends State<AiMarketAnalystChatDialog> {
                       ),
                       backgroundColor: theme.colorScheme.surfaceContainerHigh,
                       side: BorderSide(color: theme.colorScheme.outlineVariant),
-                      onPressed: () => _openSource(source),
+                      onPressed: () => _openSource(source.uri),
+                    ),
+                ],
+              ),
+            ],
+            if (msg.suggestions.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(
+                key: const ValueKey('advisor-search-suggestions'),
+                children: [
+                  Icon(Icons.search, size: 14, color: theme.colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Text(
+                    loc.tr('aiAdvisorSearchSuggestions'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final suggestion in msg.suggestions)
+                    ActionChip(
+                      key: ValueKey('advisor-suggestion-${suggestion.label}'),
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        suggestion.label,
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface),
+                      ),
+                      backgroundColor: theme.colorScheme.surface,
+                      side: BorderSide(color: theme.colorScheme.outlineVariant),
+                      shape: const StadiumBorder(),
+                      onPressed: () => _openSource(suggestion.uri),
                     ),
                 ],
               ),

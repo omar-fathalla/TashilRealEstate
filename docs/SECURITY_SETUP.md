@@ -217,7 +217,7 @@ client's own `thinkingConfig` is always dropped. `maxOutputTokens` from the clie
 ## Committed function params (`backend/.env`)
 
 `backend/.env` is tracked on purpose so non-interactive deploys have a value for every
-`defineString`/`defineInt` param. It holds `GEMINI_MODEL`, `GEMINI_THINKING_BUDGET`, `GEMINI_ADVISOR_MODEL` and `GEMINI_ADVISOR_THINKING_BUDGET` only.
+`defineString`/`defineInt` param. It holds `GEMINI_MODEL`, `GEMINI_THINKING_BUDGET`, `GEMINI_ADVISOR_MODEL` and `GEMINI_ADVISOR_THINKING_LEVEL` only.
 It must never hold a secret: `GEMINI_API_KEY` stays in Secret Manager. Git ignores the repo-root
 `/.env` and `/.secret*` (anchored with a leading slash, because a bare `.env` pattern would also
 ignore `backend/.env`), `backend/.secret*.json` and `backend/.env.*` (per-project override files such

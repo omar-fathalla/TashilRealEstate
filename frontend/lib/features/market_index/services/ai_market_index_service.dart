@@ -34,12 +34,8 @@ class AiMarketIndexService {
     try {
       final response = await GeminiGateway.generate(
         feature: GeminiFeature.marketIndex,
-        request: MarketAdvisorChat.buildRequest(
-          question: userQuery,
-          countryCode: countryCode,
-          langCode: langCode,
-          history: history,
-        ),
+        request: MarketAdvisorChat.buildRequest(question: userQuery, history: history),
+        context: MarketAdvisorChat.context(countryCode: countryCode, langCode: langCode),
         timeout: MarketAdvisorChat.deadline + const Duration(seconds: 3),
         serverDeadline: MarketAdvisorChat.deadline,
       );

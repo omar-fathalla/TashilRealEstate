@@ -7,6 +7,7 @@ const { FieldValue, Timestamp, getFirestore } = require("firebase-admin/firestor
 
 const { appCheckEnforced } = require("./config");
 const { requireRole } = require("./authz");
+const { advisorSystemPrompt, ADVISOR_COUNTRIES, ADVISOR_LANGUAGES } = require("./advisor_prompt");
 
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 // Server-side model setting. Change it with the GEMINI_MODEL param (backend/.env.<project>
@@ -17,9 +18,10 @@ const GEMINI_MODEL = defineString("GEMINI_MODEL", { default: "gemini-3.5-flash" 
 // (GEMINI_ADVISOR_MODEL in backend/.env.<project>, then redeploy functions:geminiGenerate). The default is
 // the newest Flash model the Gemini API lists for our key ("gemini-3.8-flash"). The client never picks it.
 const GEMINI_ADVISOR_MODEL = defineString("GEMINI_ADVISOR_MODEL", { default: "gemini-3.8-flash" });
-// Reasoning on the advisor's answers needs room (the global budget of 0 turns thinking off). 0 = off,
-// a positive value caps it, -1 = the model's own dynamic default.
-const GEMINI_ADVISOR_THINKING_BUDGET = defineInt("GEMINI_ADVISOR_THINKING_BUDGET", { default: 1024 });
+// Reasoning effort for the advisor's answers (the global budget of 0 turns thinking off). Gemini 3.x models
+// take a thinkingLevel, not the legacy thinkingBudget. Allowed: "low" (default, ~12 s with Search on 3.8)
+// or "medium" (~22 s). "minimal" is rejected by gemini-3.8-flash, so it is not allowed here either.
+const GEMINI_ADVISOR_THINKING_LEVEL = defineString("GEMINI_ADVISOR_THINKING_LEVEL", { default: "low" });
 
 // Thinking tokens count against maxOutputTokens, so a small limit can be spent on thinking and
 // leave a cut-off answer. The budget is set here, never by the client. 0 turns thinking off,
@@ -51,6 +53,15 @@ const DEFAULT_MODEL = "gemini-3.5-flash";
 const DEFAULT_ADVISOR_MODEL = "gemini-3.8-flash";
 // Features that run on their own model / thinking budget instead of the global ones.
 const ADVISOR_FEATURES = new Set(["market_index"]);
+const ADVISOR_THINKING_LEVELS = new Set(["low", "medium"]);
+const DEFAULT_ADVISOR_THINKING_LEVEL = "low";
+// TAQ-527: what one advisor request may contain. The app sends at most 10 earlier turns plus the question.
+const ADVISOR_MAX_CONTENTS = 21;
+const ADVISOR_MAX_TURN_CHARS = 4000;
+// TAQ-527: the advisor's daily allowance per caller (UTC day, same mechanism as the valuation cap). A
+// visitor is keyed by the same App Check / IP bucket as valuation. A call Gemini does not answer with a
+// 200 is handed back, so only answered questions count.
+const ADVISOR_DAILY_LIMITS = { user: 30, visitor: 5 };
 const ALLOWED_MODELS = new Set([
   "gemini-3.5-flash",
   "gemini-3.8-flash",
@@ -112,6 +123,8 @@ const LIMITS = {
 // The client cannot refund or read anyone else's count.
 const FEATURE_DAILY_LIMITS = {
   valuation: { user: 15, visitor: 3 },
+  // TAQ-527: the AI market advisor (see ADVISOR_DAILY_LIMITS).
+  market_index: ADVISOR_DAILY_LIMITS,
 };
 
 const CAPS = {
@@ -248,28 +261,45 @@ function configuredThinkingBudget() {
   return 0;
 }
 
-/** TAQ-527: the advisor's own thinking budget; null means "send no thinkingConfig". */
-function advisorThinkingBudget() {
-  let value = 1024;
+/**
+ * TAQ-527: the advisor's reasoning level, "low" or "medium". Unset (tests, emulator) or invalid falls back to
+ * "low"; a deployed function always has the param's default in its environment.
+ */
+function advisorThinkingLevel() {
+  let value = "";
   try {
-    // Only read the param when it is set, so "unset" (tests, emulator) is not mistaken for 0.
-    if (process.env.GEMINI_ADVISOR_THINKING_BUDGET !== undefined && process.env.GEMINI_ADVISOR_THINKING_BUDGET !== "") {
-      value = GEMINI_ADVISOR_THINKING_BUDGET.value();
-    }
+    value = String(GEMINI_ADVISOR_THINKING_LEVEL.value() || "").trim().toLowerCase();
   } catch (error) {
-    value = 1024;
+    value = "";
   }
-  if (value === -1) return null;
-  if (Number.isInteger(value) && value >= 0 && value <= MAX_THINKING_BUDGET) return value;
-  logger.warn("GEMINI_ADVISOR_THINKING_BUDGET is invalid; using 1024", { configured: value });
-  return 1024;
+  if (!value) return DEFAULT_ADVISOR_THINKING_LEVEL;
+  if (ADVISOR_THINKING_LEVELS.has(value)) return value;
+  logger.warn("GEMINI_ADVISOR_THINKING_LEVEL is invalid; using low", { configured: value });
+  return DEFAULT_ADVISOR_THINKING_LEVEL;
 }
 
-/** Adds the server-owned thinking budget. Any thinkingConfig from the client was already dropped. */
-function applyThinkingBudget(body, feature) {
-  const budget = ADVISOR_FEATURES.has(feature) ? advisorThinkingBudget() : configuredThinkingBudget();
+/**
+ * Adds the server-owned thinking setting. Any thinkingConfig from the client was already dropped. The advisor
+ * on a Gemini 3.x model gets thinkingLevel (the legacy thinkingBudget is not used for 3.x); on any other
+ * model it gets no thinkingConfig. Every other feature keeps the global thinking budget.
+ */
+function applyThinkingBudget(body, feature, model) {
+  if (ADVISOR_FEATURES.has(feature)) {
+    if (!/^gemini-3/.test(String(model || ""))) return body;
+    return { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingLevel: advisorThinkingLevel() } } };
+  }
+  const budget = configuredThinkingBudget();
   if (budget === null) return body;
   return { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: budget } } };
+}
+
+/** TAQ-527: the app's country and language for the advisor (only EG/AE and ar/en/hi; anything else is the default). */
+function advisorContext(data) {
+  const context = isPlainObject(data) && isPlainObject(data.context) ? data.context : {};
+  return {
+    country: Object.prototype.hasOwnProperty.call(ADVISOR_COUNTRIES, context.country) ? context.country : "EG",
+    lang: Object.prototype.hasOwnProperty.call(ADVISOR_LANGUAGES, context.lang) ? context.lang : "en",
+  };
 }
 
 /** TAQ-342: the client's country for a valuation (only EG or AE); anything else is "unknown". */
@@ -414,10 +444,47 @@ function sanitizeGenerationConfig(config) {
 }
 
 /**
+ * TAQ-527: the advisor request is rebuilt by the server. The system prompt and the Google Search tool are the
+ * server's own (whatever the client sent is ignored); generationConfig keeps only maxOutputTokens (Gemini 3.x
+ * is meant to run at its default temperature); and the conversation must be a real one: at most 21 contents,
+ * each a single text part, starting with the user, alternating user/model, ending with the user's question.
+ */
+function sanitizeAdvisorRequest(request, context) {
+  if (!isPlainObject(request)) throw invalid("request must be an object.");
+  if (JSON.stringify(request).length > CAPS.requestBytes) throw invalid("The request is too large.");
+  const { contents } = request;
+  if (!Array.isArray(contents) || contents.length === 0) throw invalid("contents must be a non-empty list.");
+  if (contents.length > ADVISOR_MAX_CONTENTS) throw invalid("Too many conversation turns.");
+  if (contents.length % 2 === 0) throw invalid("The conversation must end with the user's message.");
+
+  const totals = { textChars: 0, inlineChars: 0 };
+  const body = {
+    system_instruction: { parts: [{ text: advisorSystemPrompt({ ...context, now: deps.now() }) }] },
+    contents: contents.map((content, index) => {
+      if (!isPlainObject(content)) throw invalid("Each content entry must be an object.");
+      const expected = index % 2 === 0 ? "user" : "model";
+      const role = content.role === undefined ? "user" : content.role;
+      if (role !== expected) throw invalid("The conversation must start with the user and alternate user and model.");
+      const parts = sanitizeParts(content.parts, "market_index", totals);
+      if (parts.length !== 1 || typeof parts[0].text !== "string") throw invalid("Each turn must be one text part.");
+      if (parts[0].text.length > ADVISOR_MAX_TURN_CHARS) throw invalid("A turn is too long.");
+      return { role: expected, parts };
+    }),
+    tools: [{ google_search: {} }],
+  };
+  const generationConfig = sanitizeGenerationConfig(request.generationConfig);
+  const tokens = generationConfig && generationConfig.maxOutputTokens;
+  body.generationConfig = { maxOutputTokens: tokens === undefined ? CAPS.maxOutputTokens : tokens };
+  if (totals.textChars > CAPS.textChars) throw invalid("The prompt is too long.");
+  return { body, totals };
+}
+
+/**
  * Rebuilds the Gemini request from the allowed fields only and enforces the size caps.
  * Returns the body to send upstream plus the counted sizes (for logs; never the text).
  */
-function sanitizeRequest(feature, request) {
+function sanitizeRequest(feature, request, context) {
+  if (ADVISOR_FEATURES.has(feature)) return sanitizeAdvisorRequest(request, context || advisorContext({}));
   if (!isPlainObject(request)) throw invalid("request must be an object.");
   if (JSON.stringify(request).length > CAPS.requestBytes) throw invalid("The request is too large.");
 
@@ -788,9 +855,9 @@ async function handleGeminiGenerate(request) {
 
   noteClientModel(data.model, feature);
   const model = modelForFeature(feature);
-  const sanitized = sanitizeRequest(feature, data.request);
+  const sanitized = sanitizeRequest(feature, data.request, advisorContext(data));
   const { totals } = sanitized;
-  const body = applyThinkingBudget(sanitized.body, feature);
+  const body = applyThinkingBudget(sanitized.body, feature, model);
 
   const key = GEMINI_API_KEY.value();
   if (!key) throw new HttpsError("failed-precondition", "AI is not configured.");
@@ -929,7 +996,11 @@ module.exports = {
     ALLOWED_MODELS,
     DEFAULT_ADVISOR_MODEL,
     modelForFeature,
-    advisorThinkingBudget,
+    advisorThinkingLevel,
+    advisorContext,
+    ADVISOR_DAILY_LIMITS,
+    ADVISOR_MAX_CONTENTS,
+    ADVISOR_MAX_TURN_CHARS,
     MODEL_ALIASES,
     DEFAULT_MODEL,
     configuredModel,
