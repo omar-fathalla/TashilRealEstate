@@ -483,27 +483,69 @@ async function isClaimablePlaceholder(current) {
  * the transaction that writes the public copy, so the two cannot disagree, and only when the value
  * changes, so the private-doc write it causes does not start the sync again.
  */
-function setPublicTextFiltered(tx, privateRef, privateSnap, fields) {
+function setPublicTextFiltered(tx, privateRef, privateSnap, fields, extraPatch = {}) {
   if (!privateRef || !privateSnap || !privateSnap.exists) return;
   const stored = privateSnap.get("public_text_filtered");
+  // TAQ-482: one update for both server-only fields, so the owner doc gets at most one write here.
+  const patch = { ...extraPatch };
   if (fields.length === 0) {
-    if (stored !== undefined) tx.update(privateRef, { public_text_filtered: FieldValue.delete() });
-    return;
+    if (stored !== undefined) patch.public_text_filtered = FieldValue.delete();
+  } else if (!isDeepStrictEqual(stored, fields)) {
+    patch.public_text_filtered = fields;
   }
-  if (!isDeepStrictEqual(stored, fields)) tx.update(privateRef, { public_text_filtered: fields });
+  if (Object.keys(patch).length > 0) tx.update(privateRef, patch);
 }
 
-/** True when the private doc changed only in the server-written `public_text_filtered` notice. */
-function onlyTextFilteredChanged(change) {
+/**
+ * TAQ-482: the owner's private doc mirrors the moderation hold as `moderation_hidden: true` (absent when
+ * not held), so the owner's Properties list and share sheet can say "Hidden by review" instead of "Live
+ * on Marketplace". PropertyModeration stays the only source of truth (staff-only); the mirror is
+ * server-only (firestore.rules refuse every client create, change or removal of it) and never reaches
+ * the public copy (sanitizeForMarketplace is an allowlist). Returns the patch that brings the mirror in
+ * line with [hidden]: empty when it already is, so a repeat writes nothing and cannot loop.
+ */
+function moderationMirrorPatch(privateSnap, hidden) {
+  if (!privateSnap || !privateSnap.exists || privateSnap.get("id_conflict") === true) return {};
+  const stored = privateSnap.get("moderation_hidden");
+  if (hidden) return stored === true ? {} : { moderation_hidden: true };
+  return stored === undefined ? {} : { moderation_hidden: FieldValue.delete() };
+}
+
+function updatePrivateDoc(tx, privateRef, patch) {
+  if (privateRef && Object.keys(patch).length > 0) tx.update(privateRef, patch);
+}
+
+/**
+ * TAQ-482: brings the owner's mirror in line with the CURRENT moderation doc (read in the same
+ * transaction), not with the event that triggered the call, so a late hide event cannot re-set the
+ * mirror after the hold was lifted.
+ */
+async function mirrorModerationToOwner(db, ownerId, propertyId) {
+  if (!ownerId) return;
+  const privateRef = db.doc(`Users/${ownerId}/properties/${propertyId}`);
+  await db.runTransaction(async (tx) => {
+    const moderation = moderationFromSnap(await tx.get(db.collection(MODERATION_COLLECTION).doc(propertyId)));
+    const privateSnap = await tx.get(privateRef);
+    updatePrivateDoc(tx, privateRef, moderationMirrorPatch(privateSnap, moderation.hidden));
+  });
+}
+
+/** Owner-doc fields only the server writes (TAQ-440 notice, TAQ-482 moderation mirror). */
+const SERVER_ONLY_PRIVATE_FIELDS = ["public_text_filtered", "moderation_hidden"];
+
+/**
+ * True when the private doc changed only in server-written fields. That write is ours, not an owner
+ * edit; syncing again would only rewrite the same public copy (and could loop).
+ */
+function onlyServerFieldsChanged(change) {
   const before = change && change.before;
   const after = change && change.after;
   if (!before || !before.exists || !after || !after.exists) return false;
-  const rest = (snap) => {
-    const { public_text_filtered: _notice, ...others } = snap.data() || {};
-    return others;
-  };
+  const rest = (snap) => Object.fromEntries(
+    Object.entries(snap.data() || {}).filter(([key]) => !SERVER_ONLY_PRIVATE_FIELDS.includes(key)),
+  );
   return isDeepStrictEqual(rest(before), rest(after)) &&
-    !isDeepStrictEqual(before.get("public_text_filtered"), after.get("public_text_filtered"));
+    SERVER_ONLY_PRIVATE_FIELDS.some((key) => !isDeepStrictEqual(before.get(key), after.get(key)));
 }
 
 /** Owner-private fields the public listing never carries (sanitizeForMarketplace drops them). */
@@ -618,8 +660,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       return null;
     }
 
-    // TAQ-440: our own notice write is not an owner edit; syncing again would only rewrite the same public copy.
-    if (onlyTextFilteredChanged(event.data)) return null;
+    // TAQ-440 / TAQ-482: our own notice or moderation-mirror write is not an owner edit.
+    if (onlyServerFieldsChanged(event.data)) return null;
     // TAQ-460: a purchase-price edit is private; the public copy, its text filter and moderation stay as they are.
     if (onlyPrivateFieldsChanged(event.data)) return null;
     const afterData = event.data.after.data();
@@ -628,6 +670,9 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       return null;
     }
     const created = !event.data.before || !event.data.before.exists;
+    // TAQ-482: every owner-tree sync also re-asserts the moderation mirror from the moderation doc it
+    // reads in its transaction, so an owner publish, unpublish or edit never clears a hold.
+    const privateRef = db.doc(`Users/${ownerId}/properties/${propertyId}`);
     const ownership = await claimOrCheckOwner(ownerId, propertyId, { created, isPlaceholder: isClaimablePlaceholder });
     if (ownership.blocked) return null;
     const isPublished = Boolean(afterData.isPublished);
@@ -637,11 +682,12 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
     if (refusal) {
       logger.warn(`Not publishing [${propertyId}]: ${refusal}.`);
       try {
-        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current) => {
+        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
           if (current.exists) {
             tx.set(ref, { is_published: false, updated_at: FieldValue.serverTimestamp() }, { merge: true });
           }
-        });
+          updatePrivateDoc(tx, privateRef, moderationMirrorPatch(privateSnap, moderation.hidden));
+        }, { privateRef });
       } catch (err) {
         logger.error(`Error concealing property [${propertyId}] in /Properties`, err);
       }
@@ -653,7 +699,6 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       logger.info(`Syncing published property [${propertyId}] for owner [${ownerId}] to /Properties`);
       try {
         // Full replace (no merge) so stale or previously leaked fields are purged.
-        const privateRef = db.doc(`Users/${ownerId}/properties/${propertyId}`);
         const written = await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
           tx.set(
             ref,
@@ -664,7 +709,7 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
               moderation,
             }),
           );
-          setPublicTextFiltered(tx, privateRef, privateSnap, filteredTextFields(afterData));
+          setPublicTextFiltered(tx, privateRef, privateSnap, filteredTextFields(afterData), moderationMirrorPatch(privateSnap, moderation.hidden));
         }, { claimPlaceholder: true, privateRef });
         if (written) logger.info(`Successfully synchronized sanitized property [${propertyId}] to public marketplace.`);
       } catch (err) {
@@ -677,7 +722,7 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       // never create one, or it would reserve the id against the real owner's later publish.
       logger.info(`Concealing property [${propertyId}] from /Properties (status: ${rentalStatus}, isPublished: ${isPublished})`);
       try {
-        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current) => {
+        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
           if (current.exists) {
             tx.set(ref, {
               is_published: false,
@@ -685,7 +730,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
               updated_at: FieldValue.serverTimestamp(),
             }, { merge: true });
           }
-        });
+          updatePrivateDoc(tx, privateRef, moderationMirrorPatch(privateSnap, moderation.hidden));
+        }, { privateRef });
       } catch (err) {
         logger.error(`Error updating concealed state for property [${propertyId}] in /Properties`, err);
       }
@@ -725,6 +771,8 @@ exports.reconcilePropertyModeration = onDocumentWritten(
         if (current.get("is_published") !== false || current.get("moderation_hidden") !== true) {
           await ref.update({ is_published: false, moderation_hidden: true, updated_at: FieldValue.serverTimestamp() });
         }
+        // TAQ-482: the owner sees the hold ("Hidden by review"), not "Live on Marketplace".
+        await mirrorModerationToOwner(db, current.get("owner_id"), propertyId);
         return null;
       }
       if (!wasHidden && current.get("moderation_hidden") !== true) return null;
@@ -752,7 +800,7 @@ async function liftHold(db, propertyId, preHidePublished) {
   await db.runTransaction(async (tx) => {
     const current = await tx.get(ref);
     const moderation = moderationFromSnap(await tx.get(db.collection(MODERATION_COLLECTION).doc(propertyId)));
-    const privateSnap = goLive && privateRef ? await tx.get(privateRef) : null;
+    const privateSnap = privateRef ? await tx.get(privateRef) : null;
     if (!current.exists || current.get("owner_id") !== ownerId || moderation.hidden) return;
     if (goLive) {
       tx.set(ref, sanitizeForMarketplace(privateData, ownerId, propertyId, {
@@ -761,9 +809,11 @@ async function liftHold(db, propertyId, preHidePublished) {
         current: current.data(),
         moderation: NOT_MODERATED,
       }));
-      setPublicTextFiltered(tx, privateRef, privateSnap, filteredTextFields(privateData));
+      setPublicTextFiltered(tx, privateRef, privateSnap, filteredTextFields(privateData), moderationMirrorPatch(privateSnap, false));
     } else {
       tx.update(ref, { is_published: false, moderation_hidden: false, updated_at: FieldValue.serverTimestamp() });
+      // TAQ-482: lifting the hold is the only thing that clears the owner's mirror.
+      updatePrivateDoc(tx, privateRef, moderationMirrorPatch(privateSnap, false));
     }
   });
 }
