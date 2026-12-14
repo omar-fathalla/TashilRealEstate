@@ -33,7 +33,7 @@ class AppLocalizations {
       'settingsAboutWhatsApp': 'واتساب',
       'settingsAboutPhone': 'اتصل بنا',
       'settingsAboutWebsite': 'موقع الشركة',
-      'settingsAboutOpenFailed': 'مفيش تطبيق على جهازك يقدر يفتح الرابط ده',
+      'settingsAboutOpenFailed': 'لا يوجد تطبيق على جهازك يمكنه فتح هذا الرابط',
       'aiFillField_descriptionEn': 'الوصف بالإنجليزية',
       'aiFillField_descriptionAr': 'الوصف بالعربية',
       'aiFillField_titleEn': 'العنوان بالإنجليزية',
@@ -432,7 +432,7 @@ class AppLocalizations {
       'joinPlatform': 'انضم إلى المنصة',
       
       // Footer
-      'footerCopyright': '© 2026 Tashil Real Estate. جميع الحقوق محفوظة.',
+      'footerCopyright': '© 2026 Tashil Aqar. جميع الحقوق محفوظة.',
       'footerTerms': 'الشروط والأحكام',
       'footerPrivacy': 'سياسة الخصوصية',
       'legalHindiNotice': 'النص القانوني متاح بالعربية والإنجليزية.',
@@ -2980,7 +2980,7 @@ class AppLocalizations {
       'goToMyHome': 'Go to my home page',
       'roleSignedInUser': 'Signed-in user',
       // Branding
-      'appName': 'Tashil Real Estate',
+      'appName': 'Tashil Aqar',
       'appSlogan': 'Smart PropTech Rental Management',
       'verifiedBadge': 'Rental properties from owners and agencies on the platform',
       'heroTitle': 'Find Your Perfect Rental Home in Egypt',
@@ -3095,7 +3095,7 @@ class AppLocalizations {
       'joinPlatform': 'Join Platform',
       
       // Footer
-      'footerCopyright': '© 2026 Tashil Real Estate. All rights reserved.',
+      'footerCopyright': '© 2026 Tashil Aqar. All rights reserved.',
       'footerTerms': 'Terms & Conditions',
       'footerPrivacy': 'Privacy Policy',
       'legalHindiNotice': 'This legal text is available in Arabic and English. The English text is shown below.',
@@ -4452,7 +4452,7 @@ class AppLocalizations {
       'shareWhatsApp': 'WhatsApp',
       'shareFacebook': 'Facebook',
       'shareMessenger': 'Messenger',
-      'shareTextPrompt': 'Check out this property on Tashil Real Estate',
+      'shareTextPrompt': 'Check out this property on Tashil Aqar',
       'listingLinkUnavailable': 'This listing is no longer available',
       'propertyPublishedSuccessNotice': 'Property published successfully and now live on Marketplace',
       'authRequiredToSavePropertyTitle': 'Account Required to Save & Publish Property',
@@ -5643,7 +5643,7 @@ class AppLocalizations {
       'goToMyHome': 'मेरे होम पेज पर जाएँ',
       'roleSignedInUser': 'साइन-इन उपयोगकर्ता',
       // Branding
-      'appName': 'ताशिल रियल एस्टेट',
+      'appName': 'Tashil Aqar',
       'appSlogan': 'स्मार्ट रेंटल और प्रॉपर्टी मैनेजमेंट',
       'verifiedBadge': 'प्लेटफ़ॉर्म पर मालिकों और एजेंसियों की किराये की संपत्तियां',
       'heroTitle': 'किराये के लिए अपना आदर्श घर खोजें',
@@ -5758,7 +5758,7 @@ class AppLocalizations {
       'joinPlatform': 'प्लेटफ़ॉर्म से जुड़ें',
       
       // Footer
-      'footerCopyright': '© 2026 Tashil Real Estate. सर्वाधिकार सुरक्षित।',
+      'footerCopyright': '© 2026 Tashil Aqar. सर्वाधिकार सुरक्षित।',
       'footerTerms': 'नियम और शर्तें',
       'footerPrivacy': 'गोपनीयता नीति',
       'legalHindiNotice': 'यह कानूनी पाठ अरबी और अंग्रेज़ी में उपलब्ध है। नीचे अंग्रेज़ी पाठ दिखाया गया है।',
@@ -7140,7 +7140,7 @@ class AppLocalizations {
       'shareWhatsApp': 'व्हाट्सएप',
       'shareFacebook': 'फेसबुक',
       'shareMessenger': 'मैसेंजर',
-      'shareTextPrompt': 'तशिल रियल एस्टेट पर यह संपत्ति देखें',
+      'shareTextPrompt': 'Tashil Aqar पर यह संपत्ति देखें',
       'listingLinkUnavailable': 'यह लिस्टिंग अब उपलब्ध नहीं है',
       'propertyPublishedSuccessNotice': 'संपत्ति सफलतापूर्वक प्रकाशित हुई और अब बाज़ार में लाइव है',
       'authRequiredToSavePropertyTitle': 'संपत्ति सहेजने और प्रकाशित करने के लिए खाता आवश्यक है',

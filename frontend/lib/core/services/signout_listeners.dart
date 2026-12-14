@@ -9,10 +9,23 @@ class SignOutListeners {
 
   static final Set<Future<void> Function()> _active = {};
 
+  /// TAQ-519: true from [cancelAll] until [endSignOut]. A screen that rebuilds while the sign-out
+  /// runs (its stream just ended) must not open a new listener that the server then rejects with
+  /// permission-denied once auth is cleared, so a guarded stream listened to in that window ends at
+  /// once instead.
+  static bool _signingOut = false;
+
+  /// Whether a sign-out is in progress (TAQ-519).
+  static bool get signingOut => _signingOut;
+
   /// Open guarded listeners right now.
   static int get activeCount => _active.length;
 
   static Stream<T> guard<T>(Stream<T> source) => Stream<T>.multi((controller) {
+        if (_signingOut) {
+          controller.closeSync();
+          return;
+        }
         late final Future<void> Function() stop;
         final subscription = source.listen(
           controller.addSync,
@@ -39,12 +52,16 @@ class SignOutListeners {
 
   /// Cancels every open guarded listener; their streams end (done).
   static Future<void> cancelAll() async {
+    _signingOut = true;
     for (final stop in List.of(_active)) {
       try {
         await stop();
       } catch (_) {}
     }
   }
+
+  /// Ends the sign-out window opened by [cancelAll]; guarded streams can listen again (TAQ-519).
+  static void endSignOut() => _signingOut = false;
 }
 
 extension UntilSignOut<T> on Stream<T> {
