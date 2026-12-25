@@ -66,10 +66,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('مؤشرات الأداء المالي والعمولات للوكالة'), findsOneWidget);
-      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsOneWidget);
+      // TAQ-542: no real records here, so no executive report either.
+      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsNothing);
     });
 
-    testWidgets('Renders specific dashboard for SuperAdmin with Executive Report action', (tester) async {
+    testWidgets('Renders specific dashboard for SuperAdmin without role tabs', (tester) async {
       tester.view.physicalSize = const Size(1280, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -78,7 +79,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('مؤشرات الأداء المالي العام للمنصة'), findsOneWidget);
-      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsOneWidget);
+      // TAQ-542: no real records here, so no executive report either.
+      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsNothing);
     });
 
     testWidgets('PublicHeaderNavbar does NOT show Google AI Hub or Financials in public header', (tester) async {

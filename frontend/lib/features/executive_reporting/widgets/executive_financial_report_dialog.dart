@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/dividers/tashil_dividers.dart';
+import '../../../core/design_system/empty_state/tashil_empty_state.dart';
 import '../../../core/design_system/loading/tashil_loading.dart';
 import '../../../core/design_system/motion/tashil_motion.dart';
 import '../../../core/design_system/snackbars/tashil_snackbars.dart';
@@ -9,27 +10,23 @@ import '../../../core/localization/country_controller.dart';
 import '../../../core/localization/locale_controller.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/responsive_layout.dart';
+import '../../portfolio/services/portfolio_controller.dart';
 import '../models/executive_report_model.dart';
-import '../services/ai_executive_reporting_service.dart';
 
+/// The executive report over [portfolio]'s real leases and payments (TAQ-542).
 class ExecutiveFinancialReportDialog extends StatefulWidget {
-  final String? initialPeriod;
+  final PortfolioController portfolio;
 
-  const ExecutiveFinancialReportDialog({
-    super.key,
-    this.initialPeriod,
-  });
+  /// The day the report is made; today when null.
+  final DateTime? now;
 
-  static Future<void> show(
-    BuildContext context, {
-    String? initialPeriod,
-  }) {
+  const ExecutiveFinancialReportDialog({super.key, required this.portfolio, this.now});
+
+  static Future<void> show(BuildContext context, PortfolioController portfolio, {DateTime? now}) {
     return TashilTransitions.showM3Dialog(
       context: context,
       barrierDismissible: true,
-      builder: (_) => ExecutiveFinancialReportDialog(
-        initialPeriod: initialPeriod,
-      ),
+      builder: (_) => ExecutiveFinancialReportDialog(portfolio: portfolio, now: now),
     );
   }
 
@@ -40,36 +37,9 @@ class ExecutiveFinancialReportDialog extends StatefulWidget {
 
 class _ExecutiveFinancialReportDialogState
     extends State<ExecutiveFinancialReportDialog> {
-  final _service = AiExecutiveReportingService();
-
-  String _selectedPeriod = 'Q3 2026';
-  bool _isLoading = true;
-  ExecutiveFinancialReport? _report;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialPeriod != null) {
-      _selectedPeriod = widget.initialPeriod!;
-    }
-    _loadReport();
-  }
-
-  Future<void> _loadReport() async {
-    setState(() => _isLoading = true);
-    final country = CountryController.countryCode;
-    final rpt = await _service.generateExecutiveReport(
-      countryCode: country,
-      period: _selectedPeriod,
-    );
-
-    if (mounted) {
-      setState(() {
-        _report = rpt;
-        _isLoading = false;
-      });
-    }
-  }
+  late final DateTime _now = widget.now ?? DateTime.now();
+  late final List<ReportPeriod> _periods = ReportPeriod.availableAt(_now);
+  late ReportPeriod _selectedPeriod = _periods.first;
 
   @override
   Widget build(BuildContext context) {
@@ -86,26 +56,37 @@ class _ExecutiveFinancialReportDialogState
         width: 1040,
         height: 780,
         padding: EdgeInsets.all(isMobile ? 16 : 24),
-        child: Column(
-          children: [
-            // Top Header
-            _buildHeader(loc),
-            const TashilDivider.fullWidth(),
-            const SizedBox(height: 14),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([widget.portfolio, CountryController.currentCountry]),
+          builder: (context, _) {
+            final snapshot = widget.portfolio.snapshot;
+            return Column(
+              children: [
+                // Top Header
+                _buildHeader(loc),
+                const TashilDivider.fullWidth(),
+                const SizedBox(height: 14),
 
-            // Content Area
-            Expanded(
-              child: _isLoading || _report == null
-                  ? _buildLoadingState(loc)
-                  : _buildReportContent(loc, lang),
-            ),
-            const TashilDivider.cardAction(),
-            const SizedBox(height: 12),
+                // Content Area
+                Expanded(
+                  child: snapshot.isReady
+                      ? _buildReportContent(snapshot, loc, lang)
+                      : snapshot.isLoading
+                          ? const Center(child: TashilLoadingIndicator(size: 48.0))
+                          : TashilEmptyState(
+                              icon: Icons.cloud_off_outlined,
+                              title: loc.tr('ovLoadFailedTitle'),
+                              message: loc.tr('ovLoadFailedMessage'),
+                            ),
+                ),
+                const TashilDivider.cardAction(),
+                const SizedBox(height: 12),
 
-            // Bottom Multi-Format Export Actions
-            if (_report != null && !_isLoading)
-              _buildBottomActionToolbar(loc, lang),
-          ],
+                // Bottom Multi-Format Export Actions
+                if (snapshot.isReady) _buildBottomActionToolbar(loc, lang),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -113,7 +94,6 @@ class _ExecutiveFinancialReportDialogState
 
   Widget _buildHeader(AppLocalizations loc) {
     final theme = Theme.of(context);
-    final periods = ['Q1 2026', 'Q2 2026', 'Q3 2026', '2026 Annual'];
 
     return Row(
       children: [
@@ -130,32 +110,13 @@ class _ExecutiveFinancialReportDialogState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    loc.tr('executiveReportTitle'),
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.3)),
-                    ),
-                    child: Text(
-                      'Gemini Pro Insights',
-                      style: TextStyle(color: theme.colorScheme.onPrimaryContainer, fontSize: 10.5, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
+              Text(
+                loc.tr('executiveReportTitle'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
@@ -174,34 +135,25 @@ class _ExecutiveFinancialReportDialogState
             borderRadius: BorderRadius.circular(10),
           ),
           child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
+            child: DropdownButton<ReportPeriod>(
               value: _selectedPeriod,
               dropdownColor: theme.colorScheme.surface,
-              items: periods
+              items: _periods
                   .map((p) => DropdownMenuItem(
                         value: p,
                         child: Text(
-                          p,
+                          p.label,
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
                         ),
                       ))
                   .toList(),
               onChanged: (val) {
-                if (val != null && val != _selectedPeriod) {
-                  setState(() => _selectedPeriod = val);
-                  _loadReport();
-                }
+                if (val != null) setState(() => _selectedPeriod = val);
               },
             ),
           ),
         ),
         const SizedBox(width: 8),
-        TashilIconButton.standard(
-          tooltip: loc.tr('regenerateReportBtn'),
-          onPressed: _loadReport,
-          icon: Icons.refresh_rounded,
-        ),
-        const SizedBox(width: 6),
         TashilIconButton.close(
           onPressed: () => Navigator.of(context).pop(),
           tooltip: loc.tr('close'),
@@ -210,55 +162,25 @@ class _ExecutiveFinancialReportDialogState
     );
   }
 
-  Widget _buildLoadingState(AppLocalizations loc) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const TashilLoadingIndicator(size: 48.0),
-          const SizedBox(height: 16),
-          Text(
-            loc.tr('generatingExecutiveReportProgress'),
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.onSurface),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            loc.tr('geminiAggregatingFinancialMetrics'),
-            style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-          ),
-        ],
-      ),
+  Widget _buildReportContent(PortfolioSnapshot snapshot, AppLocalizations loc, String lang) {
+    final countryCode = CountryController.countryCode;
+    final currency = countryCode == 'AE' ? loc.tr('currency_ae') : loc.tr('currency_eg');
+    final report = ExecutiveFinancialReport.compute(
+      snapshot,
+      countryCode: countryCode,
+      period: _selectedPeriod,
+      now: _now,
     );
-  }
-
-  Widget _buildReportContent(AppLocalizations loc, String lang) {
-    final report = _report!;
-    final isAE = report.countryCode == 'AE';
-    final currency = isAE ? loc.tr('currency_ae') : loc.tr('currency_eg');
 
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 4 Executive Financial KPI Cards
           _buildExecutiveKpiCards(report, loc, lang, currency),
           const SizedBox(height: 18),
-
-          // Gemini Executive Summary Box
-          _buildExecutiveSummaryBox(report, loc, lang),
-          const SizedBox(height: 18),
-
-          // Monthly Financial Breakdown
           _buildMonthlyBreakdownSection(report, loc, lang, currency),
           const SizedBox(height: 18),
-
-          // Lease Expiration Risk Alerts & Recommendations
-          _buildLeaseExpirationRisksSection(report, loc, lang, currency),
-          const SizedBox(height: 18),
-
-          // Strategic Growth Recommendations
-          _buildStrategicGrowthSection(report, loc, lang),
+          _buildExpiringLeasesSection(report, loc, lang, currency),
         ],
       ),
     );
@@ -271,6 +193,8 @@ class _ExecutiveFinancialReportDialogState
     String currency,
   ) {
     final theme = Theme.of(context);
+    final rate = report.collectionRate;
+    String amount(double value) => CurrencyFormatter.formatAmount(value, langCode: lang);
     return LayoutBuilder(builder: (context, constraints) {
       final isCompact = constraints.maxWidth < 650;
       final cardWidth = isCompact ? (constraints.maxWidth - 12) / 2 : (constraints.maxWidth - 36) / 4;
@@ -280,34 +204,34 @@ class _ExecutiveFinancialReportDialogState
         runSpacing: 12,
         children: [
           _buildKpiCard(
-            title: loc.tr('grossRentalIncomeLabel'),
-            value: '${CurrencyFormatter.formatAmount(report.grossRentalIncome, langCode: lang)} $currency',
-            subtitle: '${loc.tr('operatingExpensesShort')}: ${CurrencyFormatter.formatAmount(report.operatingExpenses, langCode: lang)}',
+            title: loc.tr('grossRentalCollected'),
+            value: '${amount(report.rentCollected)} $currency',
+            subtitle: '${loc.tr('execRentDue')}: ${amount(report.rentDue)}',
             icon: Icons.account_balance_wallet_rounded,
             accentColor: theme.colorScheme.primary,
             width: cardWidth,
           ),
           _buildKpiCard(
-            title: loc.tr('netOperatingIncomeNoi'),
-            value: '${CurrencyFormatter.formatAmount(report.netOperatingIncome, langCode: lang)} $currency',
-            subtitle: '${loc.tr('growthQuarterly')}: +14.2%',
-            icon: Icons.trending_up_rounded,
+            title: loc.tr('execNetToOwners'),
+            value: '${amount(report.netToOwners)} $currency',
+            subtitle: '${loc.tr('execFeesWithheld')}: ${amount(report.fees)}',
+            icon: Icons.payments_rounded,
             accentColor: theme.colorScheme.secondary,
             width: cardWidth,
           ),
           _buildKpiCard(
-            title: loc.tr('capRateLabel'),
-            value: '${report.capRatePercentage}%',
-            subtitle: '${loc.tr('cashOnCashReturn')}: ${report.cashOnCashReturnPercentage}%',
-            icon: Icons.pie_chart_rounded,
+            title: loc.tr('rentCollectionEfficiency'),
+            value: rate == null ? '—' : '${rate.toStringAsFixed(1)}%',
+            subtitle: '${loc.tr('totalOverdueArrearsKpi')}: ${amount(report.overdue)}',
+            icon: Icons.verified_user_rounded,
             accentColor: theme.colorScheme.tertiary,
             width: cardWidth,
           ),
           _buildKpiCard(
-            title: loc.tr('rentCollectionEfficiency'),
-            value: '${report.rentCollectionEfficiencyPercentage}%',
-            subtitle: '${loc.tr('occupancy')}: ${report.occupancyRatePercentage}% (${report.activeLeasesCount}/${report.totalManagedUnits})',
-            icon: Icons.verified_user_rounded,
+            title: loc.tr('activeLeases'),
+            value: '${report.activeLeases}',
+            subtitle: '${loc.tr('expectedMonthlyRent')}: ${amount(report.monthlyRent)}',
+            icon: Icons.description_rounded,
             accentColor: theme.colorScheme.primary,
             width: cardWidth,
           ),
@@ -385,75 +309,6 @@ class _ExecutiveFinancialReportDialogState
     );
   }
 
-  Widget _buildExecutiveSummaryBox(
-    ExecutiveFinancialReport report,
-    AppLocalizations loc,
-    String lang,
-  ) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primary,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: theme.shadowColor.withValues(alpha: 0.2),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.onPrimary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(Icons.auto_awesome, size: 16, color: theme.colorScheme.onPrimary),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                loc.tr('geminiExecutiveSummaryHeading'),
-                style: TextStyle(color: theme.colorScheme.onPrimary, fontWeight: FontWeight.bold, fontSize: 13.5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            report.getExecutiveSummary(lang),
-            style: TextStyle(color: theme.colorScheme.onPrimary.withValues(alpha: 0.9), fontSize: 12, height: 1.5),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.onPrimary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.insights_rounded, size: 16, color: theme.colorScheme.onPrimary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    report.getCashFlowOutlook(lang),
-                    style: TextStyle(color: theme.colorScheme.onPrimary, fontSize: 11.5),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildMonthlyBreakdownSection(
     ExecutiveFinancialReport report,
     AppLocalizations loc,
@@ -465,7 +320,7 @@ class _ExecutiveFinancialReportDialogState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          loc.tr('monthlyFinancialTrends'),
+          loc.tr('execMonthlyRent'),
           style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
         ),
         const SizedBox(height: 10),
@@ -477,7 +332,7 @@ class _ExecutiveFinancialReportDialogState
             border: Border.all(color: theme.colorScheme.outlineVariant),
           ),
           child: Column(
-            children: report.monthlyTrends.map((item) {
+            children: report.months.map((item) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
@@ -485,7 +340,7 @@ class _ExecutiveFinancialReportDialogState
                     SizedBox(
                       width: 100,
                       child: Text(
-                        item.getMonthLabel(lang),
+                        item.label(lang),
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
                       ),
                     ),
@@ -493,7 +348,7 @@ class _ExecutiveFinancialReportDialogState
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(4),
                         child: LinearProgressIndicator(
-                          value: (item.netIncome / item.grossIncome).clamp(0.0, 1.0),
+                          value: item.due <= 0 ? 0 : (item.collected / item.due).clamp(0.0, 1.0),
                           minHeight: 8,
                           backgroundColor: theme.colorScheme.surfaceContainerHighest,
                           valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
@@ -502,7 +357,7 @@ class _ExecutiveFinancialReportDialogState
                     ),
                     const SizedBox(width: 16),
                     Text(
-                      '${loc.tr('netOperatingIncomeNoi')}: ${CurrencyFormatter.formatAmount(item.netIncome, langCode: lang)} $currency',
+                      '${CurrencyFormatter.formatAmount(item.collected, langCode: lang)} / ${CurrencyFormatter.formatAmount(item.due, langCode: lang)} $currency',
                       style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
                     ),
                   ],
@@ -515,7 +370,7 @@ class _ExecutiveFinancialReportDialogState
     );
   }
 
-  Widget _buildLeaseExpirationRisksSection(
+  Widget _buildExpiringLeasesSection(
     ExecutiveFinancialReport report,
     AppLocalizations loc,
     String lang,
@@ -536,7 +391,13 @@ class _ExecutiveFinancialReportDialogState
           ],
         ),
         const SizedBox(height: 10),
-        ...report.leaseExpirationRisks.map((risk) {
+        if (report.expiringLeases.isEmpty)
+          Text(
+            loc.tr('execNoExpiringLeases'),
+            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ...report.expiringLeases.map((item) {
+          final lease = item.lease;
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
@@ -555,7 +416,7 @@ class _ExecutiveFinancialReportDialogState
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '${risk.daysRemaining} ${loc.tr('daysRemaining')}',
+                    '${item.daysRemaining} ${loc.tr('daysRemaining')}',
                     style: TextStyle(color: theme.colorScheme.onError, fontSize: 10.5, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -565,107 +426,23 @@ class _ExecutiveFinancialReportDialogState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${risk.getTitle(lang)} • ${loc.tr('tenantLabel')}: ${risk.tenantName}',
+                        [
+                          lease.propertyTitle.isEmpty ? lease.id : lease.propertyTitle,
+                          if (lease.tenantName.isNotEmpty) '${loc.tr('tenantLabel')}: ${lease.tenantName}',
+                        ].join(' • '),
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.error),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${loc.tr('recommendedAction')}: ${risk.getRecommendation(lang)}',
+                        '${loc.tr('leaseEndDate')}: ${lease.endDate.substring(0, 10)}',
                         style: TextStyle(fontSize: 11, color: theme.colorScheme.onErrorContainer),
                       ),
                     ],
                   ),
                 ),
                 Text(
-                  '${CurrencyFormatter.formatAmount(risk.currentMonthlyRent, langCode: lang)} $currency / ${loc.tr('perMonth')}',
+                  '${CurrencyFormatter.formatAmount(lease.monthlyRent, langCode: lang)} $currency / ${loc.tr('perMonth')}',
                   style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: theme.colorScheme.error),
-                ),
-              ],
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
-  Widget _buildStrategicGrowthSection(
-    ExecutiveFinancialReport report,
-    AppLocalizations loc,
-    String lang,
-  ) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.rocket_launch_rounded, size: 18, color: theme.colorScheme.primary),
-            const SizedBox(width: 6),
-            Text(
-              loc.tr('strategicGrowthOpportunitiesTitle'),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        ...report.strategicGrowthRecommendations.map((rec) {
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.4)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(Icons.trending_up_rounded, size: 18, color: theme.colorScheme.primary),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              rec.getTitle(lang),
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.tertiaryContainer,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              '+${rec.projectedRoiPercentage}% ROI',
-                              style: TextStyle(color: theme.colorScheme.onTertiaryContainer, fontSize: 10.5, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        rec.getDescription(lang),
-                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${loc.tr('targetRegion')}: ${rec.targetRegion} • ${loc.tr('capitalRequired')}: ${rec.estimatedCapitalRequired}',
-                        style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
                 ),
               ],
             ),
