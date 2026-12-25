@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design_system/buttons/tashil_buttons.dart';
 import '../../../core/design_system/dividers/tashil_dividers.dart';
 import '../../../core/design_system/empty_state/tashil_empty_state.dart';
@@ -8,10 +9,12 @@ import '../../../core/design_system/snackbars/tashil_snackbars.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/country_controller.dart';
 import '../../../core/localization/locale_controller.dart';
+import '../../../core/services/files/file_export.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../portfolio/services/portfolio_controller.dart';
 import '../models/executive_report_model.dart';
+import '../services/executive_report_export.dart';
 
 /// The executive report over [portfolio]'s real leases and payments (TAQ-542).
 class ExecutiveFinancialReportDialog extends StatefulWidget {
@@ -21,6 +24,18 @@ class ExecutiveFinancialReportDialog extends StatefulWidget {
   final DateTime? now;
 
   const ExecutiveFinancialReportDialog({super.key, required this.portfolio, this.now});
+
+  /// Opens the WhatsApp link; false when nothing could open it. Replaceable in tests.
+  @visibleForTesting
+  static Future<bool> Function(Uri uri) openLink = _openExternally;
+
+  static Future<bool> _openExternally(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Future<void> show(BuildContext context, PortfolioController portfolio, {DateTime? now}) {
     return TashilTransitions.showM3Dialog(
@@ -64,6 +79,7 @@ class _ExecutiveFinancialReportDialogState
               children: [
                 // Top Header
                 _buildHeader(loc),
+                const SizedBox(height: 8),
                 const TashilDivider.fullWidth(),
                 const SizedBox(height: 14),
 
@@ -83,7 +99,7 @@ class _ExecutiveFinancialReportDialogState
                 const SizedBox(height: 12),
 
                 // Bottom Multi-Format Export Actions
-                if (snapshot.isReady) _buildBottomActionToolbar(loc, lang),
+                if (snapshot.isReady) _buildBottomActionToolbar(snapshot, loc, lang),
               ],
             );
           },
@@ -162,15 +178,17 @@ class _ExecutiveFinancialReportDialogState
     );
   }
 
+  ExecutiveFinancialReport _reportOf(PortfolioSnapshot snapshot) => ExecutiveFinancialReport.compute(
+        snapshot,
+        countryCode: CountryController.countryCode,
+        period: _selectedPeriod,
+        now: _now,
+      );
+
   Widget _buildReportContent(PortfolioSnapshot snapshot, AppLocalizations loc, String lang) {
     final countryCode = CountryController.countryCode;
     final currency = countryCode == 'AE' ? loc.tr('currency_ae') : loc.tr('currency_eg');
-    final report = ExecutiveFinancialReport.compute(
-      snapshot,
-      countryCode: countryCode,
-      period: _selectedPeriod,
-      now: _now,
-    );
+    final report = _reportOf(snapshot);
 
     return SingleChildScrollView(
       child: Column(
@@ -287,21 +305,24 @@ class _ExecutiveFinancialReportDialogState
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
+          // Shrinks instead of cutting digits off a large amount.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurface,
+              ),
+              maxLines: 1,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
             style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -333,35 +354,47 @@ class _ExecutiveFinancialReportDialogState
           ),
           child: Column(
             children: report.months.map((item) {
+              final month = Text(
+                item.label(lang),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+              );
+              final amounts = Text(
+                '${CurrencyFormatter.formatAmount(item.collected, langCode: lang)} / ${CurrencyFormatter.formatAmount(item.due, langCode: lang)} $currency',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+              );
+              final bar = ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: item.due <= 0 ? 0 : (item.collected / item.due).clamp(0.0, 1.0),
+                  minHeight: 8,
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                ),
+              );
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 100,
-                      child: Text(
-                        item.label(lang),
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
+                // On a phone the bar goes under the amounts, so large ones still fit.
+                child: ResponsiveLayout.isMobile(context)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 12,
+                            children: [month, amounts],
+                          ),
+                          const SizedBox(height: 6),
+                          bar,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          SizedBox(width: 100, child: month),
+                          Expanded(child: bar),
+                          const SizedBox(width: 16),
+                          amounts,
+                        ],
                       ),
-                    ),
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: item.due <= 0 ? 0 : (item.collected / item.due).clamp(0.0, 1.0),
-                          minHeight: 8,
-                          backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                          valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Text(
-                      '${CurrencyFormatter.formatAmount(item.collected, langCode: lang)} / ${CurrencyFormatter.formatAmount(item.due, langCode: lang)} $currency',
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface),
-                    ),
-                  ],
-                ),
               );
             }).toList(),
           ),
@@ -384,9 +417,11 @@ class _ExecutiveFinancialReportDialogState
           children: [
             Icon(Icons.warning_amber_rounded, size: 18, color: theme.colorScheme.error),
             const SizedBox(width: 6),
-            Text(
-              loc.tr('leaseExpirationAlertsTitle'),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: theme.colorScheme.error),
+            Expanded(
+              child: Text(
+                loc.tr('leaseExpirationAlertsTitle'),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: theme.colorScheme.error),
+              ),
             ),
           ],
         ),
@@ -398,6 +433,11 @@ class _ExecutiveFinancialReportDialogState
           ),
         ...report.expiringLeases.map((item) {
           final lease = item.lease;
+          final isMobile = ResponsiveLayout.isMobile(context);
+          final rent = Text(
+            '${CurrencyFormatter.formatAmount(lease.monthlyRent, langCode: lang)} $currency / ${loc.tr('perMonth')}',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: theme.colorScheme.error),
+          );
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
@@ -434,16 +474,15 @@ class _ExecutiveFinancialReportDialogState
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${loc.tr('leaseEndDate')}: ${lease.endDate.substring(0, 10)}',
+                        // Isolated left to right, or Arabic shows the date reversed.
+                        '${loc.tr('leaseEndDate')}: \u2066${lease.endDate.substring(0, 10)}\u2069',
                         style: TextStyle(fontSize: 11, color: theme.colorScheme.onErrorContainer),
                       ),
+                      if (isMobile) ...[const SizedBox(height: 2), rent],
                     ],
                   ),
                 ),
-                Text(
-                  '${CurrencyFormatter.formatAmount(lease.monthlyRent, langCode: lang)} $currency / ${loc.tr('perMonth')}',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: theme.colorScheme.error),
-                ),
+                if (!isMobile) rent,
               ],
             ),
           );
@@ -452,53 +491,58 @@ class _ExecutiveFinancialReportDialogState
     );
   }
 
-  Widget _buildBottomActionToolbar(AppLocalizations loc, String lang) {
+  ExecutiveReportExport _exportOf(PortfolioSnapshot snapshot, AppLocalizations loc, String lang) => ExecutiveReportExport(
+        report: _reportOf(snapshot),
+        period: _selectedPeriod,
+        countryCode: CountryController.countryCode,
+        loc: loc,
+        lang: lang,
+      );
+
+  Future<void> _exportCsv(ExecutiveReportExport export, AppLocalizations loc) async {
+    final result = await FileExport.save(export.csvBytes(now: _now), name: export.fileName, mimeType: 'text/csv');
+    if (!mounted) return;
+    switch (result) {
+      case FileExportResult.downloaded:
+        TashilSnackBar.showSuccess(context: context, message: loc.tr('csvExportedNotification'));
+      case FileExportResult.shared:
+        break; // The share sheet was the answer.
+      case FileExportResult.failed:
+        TashilSnackBar.showError(context: context, message: loc.tr('execExportFailed'));
+    }
+  }
+
+  Future<void> _shareOnWhatsApp(ExecutiveReportExport export, AppLocalizations loc) async {
+    final opened = await ExecutiveFinancialReportDialog.openLink(export.whatsAppLink());
+    if (!opened && mounted) {
+      TashilSnackBar.showError(context: context, message: loc.tr('settingsAboutOpenFailed'));
+    }
+  }
+
+  Widget _buildBottomActionToolbar(PortfolioSnapshot snapshot, AppLocalizations loc, String lang) {
+    final csv = TashilButton(
+      onPressed: () => _exportCsv(_exportOf(snapshot, loc, lang), loc),
+      icon: Icons.table_chart_outlined,
+      label: loc.tr('exportCsvBtn'),
+      variant: TashilButtonVariant.filled,
+    );
+    final whatsApp = TashilButton.tonal(
+      onPressed: () => _shareOnWhatsApp(_exportOf(snapshot, loc, lang), loc),
+      icon: Icons.share_rounded,
+      label: loc.tr('shareWhatsAppDigestBtn'),
+    );
+    // Side by side the labels are cut off on a phone.
+    if (ResponsiveLayout.isMobile(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [csv, const SizedBox(height: 8), whatsApp],
+      );
+    }
     return Row(
       children: [
-        // Export PDF
-        Expanded(
-          child: TashilButton(
-            onPressed: () {
-              TashilSnackBar.showSuccess(
-                context: context,
-                message: loc.tr('pdfReportExportedNotification'),
-              );
-            },
-            icon: Icons.picture_as_pdf_outlined,
-            label: loc.tr('exportPdfReportBtn'),
-            variant: TashilButtonVariant.filled,
-          ),
-        ),
+        Expanded(child: csv),
         const SizedBox(width: 8),
-
-        // Export CSV
-        Expanded(
-          child: TashilButton.outlined(
-            onPressed: () {
-              TashilSnackBar.showSuccess(
-                context: context,
-                message: loc.tr('csvExportedNotification'),
-              );
-            },
-            icon: Icons.table_chart_outlined,
-            label: loc.tr('exportCsvBtn'),
-          ),
-        ),
-        const SizedBox(width: 8),
-
-        // Share WhatsApp
-        Expanded(
-          child: TashilButton.tonal(
-            onPressed: () {
-              TashilSnackBar.showSuccess(
-                context: context,
-                message: loc.tr('whatsAppDigestCopiedNotification'),
-              );
-            },
-            icon: Icons.share_rounded,
-            label: loc.tr('shareWhatsAppDigestBtn'),
-          ),
-        ),
+        Expanded(child: whatsApp),
       ],
     );
   }

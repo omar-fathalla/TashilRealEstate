@@ -131,7 +131,7 @@ void main() {
       expect(find.textContaining('Fees withheld: 400'), findsOneWidget);
       expect(find.text('Marina Tower 1204 • Tenant: Tenant l1'), findsOneWidget);
       expect(find.text('41 days remaining'), findsOneWidget);
-      expect(find.text('Lease End Date: 2026-09-30'), findsOneWidget);
+      expect(find.text('Lease End Date: \u20662026-09-30\u2069'), findsOneWidget);
 
       await tester.tap(find.text('Q3 2026'));
       await tester.pumpAndSettle();
@@ -161,11 +161,11 @@ void main() {
       await open(tester, c);
       expect(find.text('Could not load your data'), findsOneWidget);
       expect(find.text('Rent Collection Efficiency'), findsNothing);
-      expect(find.text('Export PDF Report'), findsNothing);
+      expect(find.text('Export Excel CSV'), findsNothing);
     });
 
     for (final (locale, texts) in [
-      (const Locale('ar'), ['كفاءة تحصيل الإيجار', 'صافي الملاك بعد الرسوم', 'مشاركة موجز واتساب', 'تحميل تقرير PDF', 'تصدير إكسل CSV']),
+      (const Locale('ar'), ['كفاءة تحصيل الإيجار', 'صافي الملاك بعد الرسوم', 'مشاركة موجز واتساب', 'تصدير إكسل CSV']),
       (const Locale('hi'), ['किराया संग्रह दक्षता', 'शुल्क के बाद मालिकों को शुद्ध राशि', 'व्हाट्सएप सारांश साझा करें']),
     ]) {
       testWidgets('is translated in ${locale.languageCode}, with no raw keys', (tester) async {
