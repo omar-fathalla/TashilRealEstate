@@ -148,59 +148,51 @@ class RentCollectionService {
     syncFromProperties();
   }
 
-  OwnerPayoutInfo _resolveOwnerPayoutInfo({required String countryCode}) {
+  /// The signed-in owner's own payout details; what the profile does not hold stays empty (TAQ-538).
+  OwnerPayoutInfo _profilePayoutInfo() {
     final profile = UserProfileService().profileNotifier.value;
-    final isAE = countryCode == 'AE';
-    final defaultName = isAE ? 'عبدالله راشد النعيمي' : 'محمد فتح الله';
-    final name = profile.hasFullName ? profile.fullName : defaultName;
-    final defaultBank = isAE ? 'Emirates NBD' : 'البنك الأهلي المصري (NBE)';
-    final bankName = profile.bankName.isNotEmpty ? profile.bankName : defaultBank;
-    final defaultIban = isAE ? 'AE250260001234567890123' : 'EG380003000012345678901234567';
-    final iban = profile.iban.isNotEmpty
-        ? profile.iban
-        : (profile.bankAccountNumber.isNotEmpty ? profile.bankAccountNumber : defaultIban);
-    final accountNumber = profile.bankAccountNumber.isNotEmpty ? profile.bankAccountNumber : '1234567890';
-    final walletOrVpa = isAE ? 'owner@enbd' : (profile.hasPhone ? profile.phone : 'owner@instapay');
-
     return OwnerPayoutInfo(
-      name: name,
-      bankName: bankName,
-      iban: iban,
-      accountNumber: accountNumber,
-      walletOrVpa: walletOrVpa,
+      name: profile.hasFullName ? profile.fullName : '',
+      bankName: profile.bankName,
+      iban: profile.iban,
+      accountNumber: profile.bankAccountNumber,
+    );
+  }
+
+  /// The made-up owner of the signed-out sample rows. Never used for a real property.
+  OwnerPayoutInfo _sampleOwner({required String countryCode}) {
+    final own = _profilePayoutInfo();
+    final isAE = countryCode == 'AE';
+    return OwnerPayoutInfo(
+      name: own.name.isNotEmpty ? own.name : (isAE ? 'عبدالله راشد النعيمي' : 'محمد فتح الله'),
+      bankName: own.bankName.isNotEmpty ? own.bankName : (isAE ? 'Emirates NBD' : 'البنك الأهلي المصري (NBE)'),
+      iban: own.iban.isNotEmpty ? own.iban : (isAE ? 'AE250260001234567890123' : 'EG380003000012345678901234567'),
+      accountNumber: own.accountNumber.isNotEmpty ? own.accountNumber : '1234567890',
+      walletOrVpa: isAE ? 'owner@enbd' : 'owner@instapay',
     );
   }
 
   void _onProfileChanged() {
-    final profile = UserProfileService().profileNotifier.value;
-    if (invoicesNotifier.value.isEmpty) return;
-    final updatedList = invoicesNotifier.value.map((inv) {
-      final isAE = inv.countryCode == 'AE';
-      final defaultName = isAE ? 'عبدالله راشد النعيمي' : 'محمد فتح الله';
-      final newName = profile.hasFullName ? profile.fullName : defaultName;
-      final defaultBank = isAE ? 'Emirates NBD' : 'البنك الأهلي المصري (NBE)';
-      final newBank = profile.bankName.isNotEmpty
-          ? profile.bankName
-          : (inv.owner.bankName.isNotEmpty ? inv.owner.bankName : defaultBank);
-      final newAccount = profile.bankAccountNumber.isNotEmpty ? profile.bankAccountNumber : inv.owner.accountNumber;
-      final newIban = profile.iban.isNotEmpty ? profile.iban : inv.owner.iban;
-
-      return inv.copyWith(
-        owner: inv.owner.copyWith(
-          name: newName,
-          bankName: newBank,
-          accountNumber: newAccount,
-          iban: newIban,
+    // Server rows carry the payout details of their own lease; the viewer may be an agency.
+    if (_serverMode || invoicesNotifier.value.isEmpty) return;
+    final own = _profilePayoutInfo();
+    invoicesNotifier.value = [
+      for (final inv in invoicesNotifier.value)
+        inv.copyWith(
+          owner: inv.owner.copyWith(
+            name: own.name.isNotEmpty ? own.name : null,
+            bankName: own.bankName.isNotEmpty ? own.bankName : null,
+            accountNumber: own.accountNumber.isNotEmpty ? own.accountNumber : null,
+            iban: own.iban.isNotEmpty ? own.iban : null,
+          ),
         ),
-      );
-    }).toList();
-    invoicesNotifier.value = updatedList;
+    ];
   }
 
   List<RentInvoiceModel> _generateSampleInvoices() {
     final now = DateTime.now();
-    final egOwner = _resolveOwnerPayoutInfo(countryCode: 'EG');
-    final aeOwner = _resolveOwnerPayoutInfo(countryCode: 'AE');
+    final egOwner = _sampleOwner(countryCode: 'EG');
+    final aeOwner = _sampleOwner(countryCode: 'AE');
 
     final rawSamples = <RentInvoiceModel>[
       // --- Egypt Invoices (EGP) ---
@@ -529,7 +521,7 @@ class RentCollectionService {
         final district = prop.locations['ar'] ?? prop.locations['en'] ?? 'المنطقة';
         final unitTitle = prop.titles['ar'] ?? prop.titles['en'] ?? 'وحدة عقارية';
         final tenantName = prop.tenantName ?? 'المستأجر الحالي';
-        final tenantPhone = prop.tenantPhone ?? '+201000000000';
+        final tenantPhone = prop.tenantPhone ?? '';
         final cleanPropId = prop.id.replaceAll('prop-', '').replaceAll('-', '');
 
         if (existingMap.containsKey(key)) {
@@ -571,10 +563,12 @@ class RentCollectionService {
             tenant: TenantInfo(
               name: tenantName,
               phone: tenantPhone,
-              email: '${tenantName.split(" ").first.toLowerCase()}@gmail.com',
-              idNumber: prop.countryCode == 'AE' ? '784-1990-1234567-1' : '29201011234567',
+              email: '',
+              idNumber: '',
             ),
-            owner: _resolveOwnerPayoutInfo(countryCode: prop.countryCode),
+            owner: PropertyLifecycleService.isMockPropertyId(prop.id)
+                ? _sampleOwner(countryCode: prop.countryCode)
+                : _profilePayoutInfo(),
             baseAmount: inst.amount,
             dueDate: inst.dueDate,
             gracePeriodDays: 5,
