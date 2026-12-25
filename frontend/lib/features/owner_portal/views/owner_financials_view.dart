@@ -289,7 +289,7 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
                     ),
                     const SizedBox(height: 14),
                     TashilButton(
-                      onPressed: () => CreateRentInvoiceDialog.show(context),
+                      onPressed: () => CreateRentInvoiceDialog.show(context, leases: _serverMode ? widget.portfolio!.snapshot.leases : null),
                       icon: Icons.add_rounded,
                       label: loc.tr('issueNewRentInvoice'),
                       variant: TashilButtonVariant.filled,
@@ -319,7 +319,7 @@ class _OwnerFinancialsViewState extends State<OwnerFinancialsView> {
                     ),
                     const SizedBox(width: 16),
                     TashilButton(
-                      onPressed: () => CreateRentInvoiceDialog.show(context),
+                      onPressed: () => CreateRentInvoiceDialog.show(context, leases: _serverMode ? widget.portfolio!.snapshot.leases : null),
                       icon: Icons.add_rounded,
                       label: loc.tr('issueNewRentInvoice'),
                       variant: TashilButtonVariant.filled,

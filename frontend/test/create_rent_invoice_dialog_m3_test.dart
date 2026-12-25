@@ -6,6 +6,7 @@ import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
 import 'package:tashil_real_estate/core/design_system/menus/tashil_menus.dart';
+import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
 import 'package:tashil_real_estate/features/rent_collection/widgets/create_rent_invoice_dialog.dart';
 
 void main() {
@@ -40,6 +41,9 @@ void main() {
       ),
     );
   }
+
+  // Signed out, the units are the app's own sample properties.
+  setUp(() => PropertyLifecycleService().resetToSampleData());
 
   group('CreateRentInvoiceDialog M3 Tests', () {
     testWidgets('Renders in Arabic with pure translations, no raw keys, and shortened button label', (tester) async {
@@ -84,36 +88,27 @@ void main() {
       await tester.pumpWidget(buildTestDialog(locale: const Locale('ar'), country: 'EG'));
       await tester.pumpAndSettle();
 
-      // Initial unit is "شقة فاخرة بالتجمع الخامس"
-      expect(find.text('شقة فاخرة بالتجمع الخامس'), findsOneWidget);
-      expect(find.text('EG-2026-CAI-7719'), findsOneWidget);
-      expect(find.text('302'), findsOneWidget);
-      expect(find.text('عمارة النرجس 88'), findsOneWidget);
-      expect(find.text('القاهرة الجديدة'), findsOneWidget);
-      expect(find.text('محمود عبدالحميد السعدني'), findsOneWidget);
-      expect(find.text('+201098765432'), findsOneWidget);
+      // The first rented property, with the tenant recorded on it. A contract number is not
+      // recorded on a property, so it is left for the user.
+      expect(find.text('شقة فاخرة بالتجمع الخامس - النرجس'), findsOneWidget);
+      expect(find.text('شقة 402'), findsOneWidget);
+      expect(find.text('أحمد محمود القاضي'), findsOneWidget);
+      expect(find.text('+20 101 234 5678'), findsOneWidget);
+      expect(find.textContaining('EG-2026-'), findsNothing);
 
-      // Open the registered units dropdown
-      final unitDropdown = find.byType(TashilDropdownMenu<String>);
-      await tester.tap(unitDropdown);
+      await tester.tap(find.byType(TashilDropdownMenu<String>));
+      await tester.pumpAndSettle();
+      // The vacant chalet has no tenant to invoice.
+      expect(find.text('شاليه بحري صف أول - أمواج'), findsNothing);
+      await tester.tap(find.text('فيلا مستقلة بحمام سباحة - بيفرلي هيلز').last);
       await tester.pumpAndSettle();
 
-      // Find the option "فيلا مستقلة بحمام سباحة" in the opened overlay menu
-      final villaOption = find.text('فيلا مستقلة بحمام سباحة').last;
-      await tester.tap(villaOption);
-      await tester.pumpAndSettle();
-
-      // Verify all fields are autofilled with the selected villa's details
-      expect(find.text('فيلا مستقلة بحمام سباحة'), findsOneWidget);
-      expect(find.text('EG-2026-ZAYED-1104'), findsOneWidget);
-      expect(find.text('Villa 12'), findsOneWidget);
-      expect(find.text('كمبوند الربوة'), findsOneWidget);
-      expect(find.text('الشيخ زايد'), findsOneWidget);
+      final villa = PropertyLifecycleService().propertiesNotifier.value.firstWhere((p) => p.id == 'prop-eg-102');
+      expect(find.text('فيلا مستقلة بحمام سباحة - بيفرلي هيلز'), findsOneWidget);
+      expect(find.text('فيلا 12'), findsOneWidget);
       expect(find.text('سارة خالد الدسوقي'), findsOneWidget);
-      expect(find.text('+201123456789'), findsOneWidget);
-      expect(find.text('sara.desouky@gmail.com'), findsOneWidget);
-      expect(find.text('55000'), findsOneWidget);
-      expect(find.text('100'), findsOneWidget);
+      expect(find.text('+20 112 345 6789'), findsOneWidget);
+      expect(find.text(villa.pricePerMonth.toStringAsFixed(0)), findsOneWidget);
     });
 
     testWidgets('Renders properly in English and UAE context', (tester) async {
@@ -132,10 +127,8 @@ void main() {
       expect(find.text('Grace Period'), findsOneWidget);
       expect(find.text('Issue & Authenticate Invoice'), findsOneWidget);
 
-      expect(find.text('Luxury Marina View 2BR'), findsOneWidget);
-      expect(find.text('AE-2026-DXB-9042'), findsOneWidget);
-      expect(find.text('Alexander Wright'), findsOneWidget);
-      expect(find.text('+971501234567'), findsOneWidget);
+      expect(find.text('طارق عبد الله المنصوري'), findsOneWidget);
+      expect(find.text('+971 50 123 4567'), findsOneWidget);
     });
 
     testWidgets('Renders properly in Hindi locale', (tester) async {

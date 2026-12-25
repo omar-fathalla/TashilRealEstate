@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/design_system/buttons/tashil_buttons.dart';
+import 'package:tashil_real_estate/core/design_system/empty_state/tashil_empty_state.dart';
 import 'package:tashil_real_estate/core/design_system/menus/tashil_menus.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 import 'package:tashil_real_estate/core/localization/country_controller.dart';
@@ -7,49 +8,56 @@ import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
 import 'package:tashil_real_estate/core/services/user_profile_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
+import 'package:tashil_real_estate/features/portfolio/models/portfolio_models.dart';
 import 'package:tashil_real_estate/features/rent_collection/models/rent_invoice_model.dart';
 import 'package:tashil_real_estate/features/rent_collection/services/rent_collection_service.dart';
 
+/// A unit the user can invoice. Every value comes from a real lease or property; what the record
+/// does not hold stays empty for the user to fill in, it is never made up (TAQ-538).
 class _RegisteredUnitOption {
   final String id;
+  final String propertyId;
   final String title;
+  final String supportingText;
   final String unitNumber;
   final String buildingName;
   final String district;
   final String contractNumber;
   final double baseRent;
-  final double dailyPenalty;
   final String tenantName;
   final String tenantPhone;
-  final String tenantEmail;
-  final String tenantId;
-  final String countryCode;
+
+  /// The payout details written in the lease, or null to use the signed-in owner's profile.
+  final OwnerPayoutInfo? leasePayout;
 
   const _RegisteredUnitOption({
     required this.id,
+    required this.propertyId,
     required this.title,
-    required this.unitNumber,
-    required this.buildingName,
-    required this.district,
-    required this.contractNumber,
+    required this.supportingText,
+    this.unitNumber = '',
+    this.buildingName = '',
+    this.district = '',
+    this.contractNumber = '',
     required this.baseRent,
-    required this.dailyPenalty,
-    required this.tenantName,
-    required this.tenantPhone,
-    required this.tenantEmail,
-    required this.tenantId,
-    required this.countryCode,
+    this.tenantName = '',
+    this.tenantPhone = '',
+    this.leasePayout,
   });
 }
 
 class CreateRentInvoiceDialog extends StatefulWidget {
-  const CreateRentInvoiceDialog({super.key});
+  /// The signed-in manager's leases. Null when the screen has no server data: the units then come
+  /// from the local properties.
+  final List<PortfolioLease>? leases;
 
-  static Future<void> show(BuildContext context) {
+  const CreateRentInvoiceDialog({super.key, this.leases});
+
+  static Future<void> show(BuildContext context, {List<PortfolioLease>? leases}) {
     return TashilTransitions.showM3Dialog(
       context: context,
       barrierDismissible: true,
-      builder: (_) => const CreateRentInvoiceDialog(),
+      builder: (_) => CreateRentInvoiceDialog(leases: leases),
     );
   }
 
@@ -62,7 +70,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
   final _service = RentCollectionService();
 
   late final List<_RegisteredUnitOption> _unitOptions;
-  late String _selectedUnitId;
+  String _selectedUnitId = '';
 
   late final TextEditingController _unitTitleCtrl;
   late final TextEditingController _unitNumberCtrl;
@@ -79,228 +87,99 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
   DateTime _dueDate = DateTime.now().add(const Duration(days: 5));
   int _graceDays = 5;
 
-  List<_RegisteredUnitOption> _buildUnitOptions(bool isUAE) {
-    final options = <_RegisteredUnitOption>[];
-    final targetCode = isUAE ? 'AE' : 'EG';
+  List<_RegisteredUnitOption> _buildUnitOptions(String countryCode) {
+    final leases = widget.leases;
+    if (leases != null) {
+      return [
+        for (final lease in leases)
+          if (lease.isActive && lease.countryCode == countryCode)
+            _RegisteredUnitOption(
+              id: lease.id,
+              propertyId: lease.propertyId,
+              title: lease.propertyTitle.isNotEmpty ? lease.propertyTitle : lease.id,
+              supportingText: lease.tenantName,
+              contractNumber: lease.id,
+              baseRent: lease.monthlyRent,
+              tenantName: lease.tenantName,
+              tenantPhone: lease.tenantPhone,
+              leasePayout: OwnerPayoutInfo(
+                name: '',
+                bankName: lease.payoutBankName,
+                iban: lease.payoutIban,
+                accountNumber: '',
+              ),
+            ),
+      ];
+    }
+    return [
+      for (final p in PropertyLifecycleService().propertiesNotifier.value)
+        if (p.isOccupied && p.countryCode == countryCode)
+          _RegisteredUnitOption(
+            id: p.id,
+            propertyId: p.id,
+            title: p.getTitle('ar').isNotEmpty ? p.getTitle('ar') : p.getTitle('en'),
+            supportingText: '${p.buildingName} - ${p.unitNumber} (${p.getLocation('ar')})',
+            unitNumber: p.unitNumber,
+            buildingName: p.buildingName,
+            district: p.getLocation('ar'),
+            baseRent: p.pricePerMonth,
+            tenantName: p.tenantName ?? '',
+            tenantPhone: p.tenantPhone ?? '',
+          ),
+    ];
+  }
 
-    // 1. Standard registered unit templates (preserves baseline defaults and test expectations)
-    final templateList = isUAE
-        ? [
-            const _RegisteredUnitOption(
-              id: 'unit_ae_1',
-              title: 'Luxury Marina View 2BR',
-              unitNumber: '1402',
-              buildingName: 'Marina Heights',
-              district: 'دبي مارينا',
-              contractNumber: 'AE-2026-DXB-9042',
-              baseRent: 12000,
-              dailyPenalty: 150,
-              tenantName: 'Alexander Wright',
-              tenantPhone: '+971501234567',
-              tenantEmail: 'alex.wright@email.ae',
-              tenantId: '784-1992-1234567-1',
-              countryCode: 'AE',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_ae_2',
-              title: 'Luxury 2BR Apartment with Marina View',
-              unitNumber: 'Unit 2204',
-              buildingName: 'Marina Gate 2',
-              district: 'دبي مارينا',
-              contractNumber: 'AE-2026-DXB-9021',
-              baseRent: 18000,
-              dailyPenalty: 150,
-              tenantName: 'James Arthur Wilson',
-              tenantPhone: '+971501234567',
-              tenantEmail: 'james.wilson@dubai.ae',
-              tenantId: '784-1990-1234567-1',
-              countryCode: 'AE',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_ae_3',
-              title: 'Executive 1BR Suite near Burj Khalifa',
-              unitNumber: 'Suite 1805',
-              buildingName: 'The Address Downtown',
-              district: 'وسط مدينة دبي',
-              contractNumber: 'AE-2026-DOWNTOWN-4412',
-              baseRent: 14500,
-              dailyPenalty: 100,
-              tenantName: 'Vikram Rajesh Sharma',
-              tenantPhone: '+971559876543',
-              tenantEmail: 'vikram.sharma@techdxb.com',
-              tenantId: '784-1988-7654321-2',
-              countryCode: 'AE',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_ae_4',
-              title: 'Beachfront 3BR Penthouse',
-              unitNumber: 'Penthouse 45',
-              buildingName: 'Rimal 1',
-              district: 'جميرا بيتش ريزيدنس (JBR)',
-              contractNumber: 'AE-2026-JBR-5510',
-              baseRent: 24000,
-              dailyPenalty: 200,
-              tenantName: 'Elena Rostova',
-              tenantPhone: '+971521122334',
-              tenantEmail: 'elena.rostova@consult.ae',
-              tenantId: '784-1994-3344556-3',
-              countryCode: 'AE',
-            ),
-          ]
-        : [
-            const _RegisteredUnitOption(
-              id: 'unit_eg_1',
-              title: 'شقة فاخرة بالتجمع الخامس',
-              unitNumber: '302',
-              buildingName: 'عمارة النرجس 88',
-              district: 'القاهرة الجديدة',
-              contractNumber: 'EG-2026-CAI-7719',
-              baseRent: 22000,
-              dailyPenalty: 50,
-              tenantName: 'محمود عبدالحميد السعدني',
-              tenantPhone: '+201098765432',
-              tenantEmail: 'm.elsadani@gmail.com',
-              tenantId: '29004051234567',
-              countryCode: 'EG',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_eg_2',
-              title: 'فيلا مستقلة بحمام سباحة',
-              unitNumber: 'Villa 12',
-              buildingName: 'كمبوند الربوة',
-              district: 'الشيخ زايد',
-              contractNumber: 'EG-2026-ZAYED-1104',
-              baseRent: 55000,
-              dailyPenalty: 100,
-              tenantName: 'سارة خالد الدسوقي',
-              tenantPhone: '+201123456789',
-              tenantEmail: 'sara.desouky@gmail.com',
-              tenantId: '29505051234568',
-              countryCode: 'EG',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_eg_3',
-              title: 'دوبلكس حديث بحديقة خاصة',
-              unitNumber: 'D-101',
-              buildingName: 'كمبوند بالم هيلز',
-              district: 'السادس من أكتوبر',
-              contractNumber: 'EG-2026-OCT-3391',
-              baseRent: 32000,
-              dailyPenalty: 60,
-              tenantName: 'كريم عصام الشناوي',
-              tenantPhone: '+201234567890',
-              tenantEmail: 'karim.chennawy@gmail.com',
-              tenantId: '28803031234569',
-              countryCode: 'EG',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_eg_4',
-              title: 'شقة مطلة على النيل - جاردن سيتي',
-              unitNumber: '701',
-              buildingName: 'برج النيل بلازا',
-              district: 'جاردن سيتي',
-              contractNumber: 'EG-2026-CAI-3301',
-              baseRent: 21000,
-              dailyPenalty: 50,
-              tenantName: 'أحمد محمود القاضي',
-              tenantPhone: '+201012345678',
-              tenantEmail: 'ahmed.kadi@gmail.com',
-              tenantId: '29201011234567',
-              countryCode: 'EG',
-            ),
-            const _RegisteredUnitOption(
-              id: 'unit_eg_5',
-              title: 'شاليه بحري صف أول - أمواج',
-              unitNumber: '104',
-              buildingName: 'قرية أمواج',
-              district: 'الساحل الشمالي',
-              contractNumber: 'EG-2026-SAH-5502',
-              baseRent: 25000,
-              dailyPenalty: 75,
-              tenantName: 'عمر فاروق الشريف',
-              tenantPhone: '+201009871234',
-              tenantEmail: 'omar.elcherif@gmail.com',
-              tenantId: '28907101234560',
-              countryCode: 'EG',
-            ),
-          ];
+  static String _rentText(double rent) {
+    if (rent <= 0) return '';
+    return rent == rent.roundToDouble() ? rent.toStringAsFixed(0) : rent.toStringAsFixed(2);
+  }
 
-    options.addAll(templateList);
+  /// The signed-in owner's own payout details; what the profile does not hold stays empty.
+  static OwnerPayoutInfo _profilePayout() {
+    final profile = UserProfileService().profileNotifier.value;
+    return OwnerPayoutInfo(
+      name: profile.hasFullName ? profile.fullName : '',
+      bankName: profile.bankName,
+      iban: profile.iban,
+      accountNumber: profile.bankAccountNumber,
+    );
+  }
 
-    // 2. Incorporate live real properties from PropertyLifecycleService
-    try {
-      final managedProps = PropertyLifecycleService().propertiesNotifier.value;
-      for (final p in managedProps) {
-        if (p.countryCode == targetCode) {
-          final title = p.getTitle('ar').isNotEmpty ? p.getTitle('ar') : p.getTitle('en');
-          final cleanCity = p.cityCode.toUpperCase().replaceAll('_', '');
-          final cleanPropId = p.id.replaceAll('prop-', '').replaceAll('-', '');
-          final contractNumber = '${p.countryCode}-2026-$cleanCity-${cleanPropId.length > 4 ? cleanPropId.substring(cleanPropId.length - 4) : cleanPropId}';
-
-          if (!options.any((o) => o.id == p.id || o.title == title)) {
-            options.add(_RegisteredUnitOption(
-              id: p.id,
-              title: title,
-              unitNumber: p.unitNumber,
-              buildingName: p.buildingName,
-              district: p.getLocation('ar'),
-              contractNumber: contractNumber,
-              baseRent: p.pricePerMonth,
-              dailyPenalty: isUAE ? 100 : 50,
-              tenantName: p.tenantName ?? (isUAE ? 'John Doe' : 'عميل مسجل'),
-              tenantPhone: p.tenantPhone ?? (isUAE ? '+971500000000' : '+201000000000'),
-              tenantEmail: isUAE ? 'tenant@example.ae' : 'tenant@example.eg',
-              tenantId: isUAE ? '784-1990-0000000-0' : '29000000000000',
-              countryCode: targetCode,
-            ));
-          }
-        }
-      }
-    } catch (_) {}
-
-    return options;
+  void _fillFrom(_RegisteredUnitOption unit) {
+    _selectedUnitId = unit.id;
+    _unitTitleCtrl.text = unit.title;
+    _unitNumberCtrl.text = unit.unitNumber;
+    _buildingNameCtrl.text = unit.buildingName;
+    _districtCtrl.text = unit.district;
+    _contractNumberCtrl.text = unit.contractNumber;
+    _baseRentCtrl.text = _rentText(unit.baseRent);
+    _penaltyRateCtrl.text = '0';
+    _tenantNameCtrl.text = unit.tenantName;
+    _tenantPhoneCtrl.text = unit.tenantPhone;
+    _tenantEmailCtrl.clear();
+    _tenantIdCtrl.clear();
   }
 
   void _onSelectUnit(String unitId) {
-    final unit = _unitOptions.firstWhere(
-      (u) => u.id == unitId,
-      orElse: () => _unitOptions.first,
-    );
-    setState(() {
-      _selectedUnitId = unit.id;
-      _unitTitleCtrl.text = unit.title;
-      _unitNumberCtrl.text = unit.unitNumber;
-      _buildingNameCtrl.text = unit.buildingName;
-      _districtCtrl.text = unit.district;
-      _contractNumberCtrl.text = unit.contractNumber;
-      _baseRentCtrl.text = unit.baseRent.toStringAsFixed(0);
-      _penaltyRateCtrl.text = unit.dailyPenalty.toStringAsFixed(0);
-      _tenantNameCtrl.text = unit.tenantName;
-      _tenantPhoneCtrl.text = unit.tenantPhone;
-      _tenantEmailCtrl.text = unit.tenantEmail;
-      _tenantIdCtrl.text = unit.tenantId;
-    });
+    setState(() => _fillFrom(_unitOptions.firstWhere((u) => u.id == unitId)));
   }
 
   @override
   void initState() {
     super.initState();
-    final isUAE = CountryController.isUAE;
-    _unitOptions = _buildUnitOptions(isUAE);
-    _selectedUnitId = _unitOptions.first.id;
-    final initial = _unitOptions.first;
-
-    _unitTitleCtrl = TextEditingController(text: initial.title);
-    _unitNumberCtrl = TextEditingController(text: initial.unitNumber);
-    _buildingNameCtrl = TextEditingController(text: initial.buildingName);
-    _districtCtrl = TextEditingController(text: initial.district);
-    _tenantNameCtrl = TextEditingController(text: initial.tenantName);
-    _tenantPhoneCtrl = TextEditingController(text: initial.tenantPhone);
-    _tenantEmailCtrl = TextEditingController(text: initial.tenantEmail);
-    _tenantIdCtrl = TextEditingController(text: initial.tenantId);
-    _baseRentCtrl = TextEditingController(text: initial.baseRent.toStringAsFixed(0));
-    _penaltyRateCtrl = TextEditingController(text: initial.dailyPenalty.toStringAsFixed(0));
-    _contractNumberCtrl = TextEditingController(text: initial.contractNumber);
+    _unitTitleCtrl = TextEditingController();
+    _unitNumberCtrl = TextEditingController();
+    _buildingNameCtrl = TextEditingController();
+    _districtCtrl = TextEditingController();
+    _tenantNameCtrl = TextEditingController();
+    _tenantPhoneCtrl = TextEditingController();
+    _tenantEmailCtrl = TextEditingController();
+    _tenantIdCtrl = TextEditingController();
+    _baseRentCtrl = TextEditingController();
+    _penaltyRateCtrl = TextEditingController();
+    _contractNumberCtrl = TextEditingController();
+    _unitOptions = _buildUnitOptions(CountryController.isUAE ? 'AE' : 'EG');
+    if (_unitOptions.isNotEmpty) _fillFrom(_unitOptions.first);
   }
 
   @override
@@ -329,13 +208,11 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
     final invId = 'inv_${isUAE ? "ae" : "eg"}_$randomSuffix';
     final invNumber = '$prefix-$randomSuffix';
 
-    final baseAmount = double.tryParse(_baseRentCtrl.text) ?? (isUAE ? 10000.0 : 20000.0);
-    final penaltyRate = double.tryParse(_penaltyRateCtrl.text) ?? (isUAE ? 100.0 : 50.0);
+    // The validators let only a positive rent and an empty or non-negative penalty through.
+    final baseAmount = double.parse(_baseRentCtrl.text.trim());
+    final penaltyRate = double.tryParse(_penaltyRateCtrl.text.trim()) ?? 0;
 
-    final selectedUnit = _unitOptions.firstWhere(
-      (u) => u.id == _selectedUnitId,
-      orElse: () => _unitOptions.first,
-    );
+    final selectedUnit = _unitOptions.firstWhere((u) => u.id == _selectedUnitId);
 
     final newInvoice = RentInvoiceModel(
       id: invId,
@@ -346,7 +223,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
       unitNumber: _unitNumberCtrl.text.trim(),
       buildingName: _buildingNameCtrl.text.trim(),
       district: _districtCtrl.text.trim(),
-      propertyId: selectedUnit.id,
+      propertyId: selectedUnit.propertyId,
       monthKey: '${_dueDate.year}-${_dueDate.month.toString().padLeft(2, '0')}',
       tenant: TenantInfo(
         name: _tenantNameCtrl.text.trim(),
@@ -354,27 +231,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
         email: _tenantEmailCtrl.text.trim(),
         idNumber: _tenantIdCtrl.text.trim(),
       ),
-      owner: () {
-        final profile = UserProfileService().profileNotifier.value;
-        final defaultOwnerName = isUAE ? 'عبدالله راشد النعيمي' : 'محمد فتح الله';
-        final ownerName = profile.hasFullName ? profile.fullName : defaultOwnerName;
-        final defaultBank = isUAE ? 'Emirates NBD' : 'البنك الأهلي المصري (NBE)';
-        final ownerBank = profile.bankName.isNotEmpty ? profile.bankName : defaultBank;
-        final defaultIban = isUAE ? 'AE400330005544332211009' : 'EG380003000012345678901234567';
-        final ownerIban = profile.iban.isNotEmpty
-            ? profile.iban
-            : (profile.bankAccountNumber.isNotEmpty ? profile.bankAccountNumber : defaultIban);
-        final ownerAcc = profile.bankAccountNumber.isNotEmpty ? profile.bankAccountNumber : '10994821';
-        final ownerWallet = isUAE ? 'abdullah@enbd' : (profile.hasPhone ? profile.phone : 'owner@instapay');
-
-        return OwnerPayoutInfo(
-          name: ownerName,
-          bankName: ownerBank,
-          iban: ownerIban,
-          accountNumber: ownerAcc,
-          walletOrVpa: ownerWallet,
-        );
-      }(),
+      owner: selectedUnit.leasePayout ?? _profilePayout(),
       baseAmount: baseAmount,
       dueDate: _dueDate,
       gracePeriodDays: _graceDays,
@@ -476,7 +333,15 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
 
                 // Form Fields (Scrollable)
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: _unitOptions.isEmpty
+                      ? SingleChildScrollView(
+                          child: TashilEmptyState(
+                            icon: Icons.apartment_rounded,
+                            title: loc.tr('invoiceNoUnitsTitle'),
+                            message: loc.tr('invoiceNoUnitsMessage'),
+                          ),
+                        )
+                      : SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -495,7 +360,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                                   return TashilDropdownMenuItem<String>(
                                     value: unit.id,
                                     label: unit.title,
-                                    supportingText: '${unit.buildingName} - ${unit.unitNumber} (${unit.district})',
+                                    supportingText: unit.supportingText,
                                     icon: Icons.apartment_rounded,
                                   );
                                 }).toList(),
@@ -512,7 +377,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                                 controller: _contractNumberCtrl,
                                 label: loc.tr('contractNumber'),
                                 isNumber: true,
-                                validator: (v) => v!.isEmpty ? loc.tr('requiredField') : null,
+                                validator: (v) => v!.trim().isEmpty ? loc.tr('requiredField') : null,
                               ),
                             ),
                           ],
@@ -554,7 +419,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                               child: _buildTextField(
                                 controller: _tenantNameCtrl,
                                 label: loc.tr('tenantFullName'),
-                                validator: (v) => v!.isEmpty ? loc.tr('requiredField') : null,
+                                validator: (v) => v!.trim().isEmpty ? loc.tr('requiredField') : null,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -564,7 +429,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                                 label: loc.tr('tenantPhoneNumber'),
                                 isPhone: true,
                                 keyboardType: TextInputType.phone,
-                                validator: (v) => v!.isEmpty ? loc.tr('requiredField') : null,
+                                validator: (v) => v!.trim().isEmpty ? loc.tr('requiredField') : null,
                               ),
                             ),
                           ],
@@ -603,7 +468,10 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                                 controller: _baseRentCtrl,
                                 label: '${loc.tr('monthlyRentAmount')} ($currency)',
                                 keyboardType: TextInputType.number,
-                                validator: (v) => v!.isEmpty ? loc.tr('requiredField') : null,
+                                validator: (v) {
+                                  final amount = double.tryParse(v!.trim());
+                                  return amount != null && amount.isFinite && amount > 0 ? null : loc.tr('invoiceAmountInvalid');
+                                },
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -612,6 +480,11 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                                 controller: _penaltyRateCtrl,
                                 label: '${loc.tr('dailyPenaltyRate')} ($currency/${loc.tr('day')})',
                                 keyboardType: TextInputType.number,
+                                validator: (v) {
+                                  if (v!.trim().isEmpty) return null;
+                                  final amount = double.tryParse(v.trim());
+                                  return amount != null && amount.isFinite && amount >= 0 ? null : loc.tr('invoiceAmountInvalid');
+                                },
                               ),
                             ),
                           ],
@@ -712,14 +585,16 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                if (_unitOptions.isNotEmpty) ...[
+                  const SizedBox(height: 16),
 
-                // Submit Button
-                TashilButton(
-                  onPressed: _submitInvoice,
-                  icon: Icons.verified_outlined,
-                  label: loc.tr('issueAndSendInvoiceBtn'),
-                ),
+                  // Submit Button
+                  TashilButton(
+                    onPressed: _submitInvoice,
+                    icon: Icons.verified_outlined,
+                    label: loc.tr('issueAndSendInvoiceBtn'),
+                  ),
+                ],
               ],
             ),
           ),
