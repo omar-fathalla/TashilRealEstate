@@ -23,6 +23,9 @@ class FinancialKpiService {
     {'ar': 'ديسمبر', 'en': 'Dec', 'hi': 'दिसंबर'},
   ];
 
+  /// The short name of [month] (1-12) in [lang].
+  static String monthName(int month, String lang) => _monthNames[month - 1][lang] ?? _monthNames[month - 1]['en']!;
+
   /// How many invoices the real-data summary would be built from, for the empty state.
   static int realInvoiceCount(PortfolioSnapshot snapshot, String countryCode, {DateTime? now}) =>
       RentScheduleBuilder.build(snapshot, now: now).where((i) => i.countryCode == countryCode).length;
