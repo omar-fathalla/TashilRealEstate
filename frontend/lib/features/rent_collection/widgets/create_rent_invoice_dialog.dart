@@ -8,56 +8,50 @@ import 'package:tashil_real_estate/core/utils/responsive_layout.dart';
 import 'package:tashil_real_estate/core/design_system/motion/tashil_motion.dart';
 import 'package:tashil_real_estate/core/services/user_profile_service.dart';
 import 'package:tashil_real_estate/features/owner_portal/services/property_lifecycle_service.dart';
-import 'package:tashil_real_estate/features/portfolio/models/portfolio_models.dart';
+import 'package:tashil_real_estate/features/portfolio/services/portfolio_controller.dart';
+import 'package:tashil_real_estate/features/portfolio/services/portfolio_data_service.dart';
 import 'package:tashil_real_estate/features/rent_collection/models/rent_invoice_model.dart';
 import 'package:tashil_real_estate/features/rent_collection/services/rent_collection_service.dart';
 
-/// A unit the user can invoice. Every value comes from a real lease or property; what the record
+/// A unit the user can invoice. Every value comes from the property's record; what it
 /// does not hold stays empty for the user to fill in, it is never made up (TAQ-538).
 class _RegisteredUnitOption {
   final String id;
-  final String propertyId;
   final String title;
   final String supportingText;
   final String unitNumber;
   final String buildingName;
   final String district;
-  final String contractNumber;
   final double baseRent;
   final String tenantName;
   final String tenantPhone;
 
-  /// The payout details written in the lease, or null to use the signed-in owner's profile.
-  final OwnerPayoutInfo? leasePayout;
-
   const _RegisteredUnitOption({
     required this.id,
-    required this.propertyId,
     required this.title,
     required this.supportingText,
     this.unitNumber = '',
     this.buildingName = '',
     this.district = '',
-    this.contractNumber = '',
     required this.baseRent,
     this.tenantName = '',
     this.tenantPhone = '',
-    this.leasePayout,
   });
 }
 
 class CreateRentInvoiceDialog extends StatefulWidget {
-  /// The signed-in manager's leases. Null when the screen has no server data: the units then come
-  /// from the local properties.
-  final List<PortfolioLease>? leases;
+  const CreateRentInvoiceDialog({super.key});
 
-  const CreateRentInvoiceDialog({super.key, this.leases});
+  /// Whether a screen may offer this dialog (TAQ-541). An invoice made here lives only in the app's
+  /// memory, so a signed-in user never gets it: their rent rows come from their active leases.
+  static bool isOffered(PortfolioController? portfolio) =>
+      !(portfolio?.data ?? PortfolioDataService.instance).isSignedIn;
 
-  static Future<void> show(BuildContext context, {List<PortfolioLease>? leases}) {
+  static Future<void> show(BuildContext context) {
     return TashilTransitions.showM3Dialog(
       context: context,
       barrierDismissible: true,
-      builder: (_) => CreateRentInvoiceDialog(leases: leases),
+      builder: (_) => const CreateRentInvoiceDialog(),
     );
   }
 
@@ -88,35 +82,11 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
   int _graceDays = 5;
 
   List<_RegisteredUnitOption> _buildUnitOptions(String countryCode) {
-    final leases = widget.leases;
-    if (leases != null) {
-      return [
-        for (final lease in leases)
-          if (lease.isActive && lease.countryCode == countryCode)
-            _RegisteredUnitOption(
-              id: lease.id,
-              propertyId: lease.propertyId,
-              title: lease.propertyTitle.isNotEmpty ? lease.propertyTitle : lease.id,
-              supportingText: lease.tenantName,
-              contractNumber: lease.id,
-              baseRent: lease.monthlyRent,
-              tenantName: lease.tenantName,
-              tenantPhone: lease.tenantPhone,
-              leasePayout: OwnerPayoutInfo(
-                name: '',
-                bankName: lease.payoutBankName,
-                iban: lease.payoutIban,
-                accountNumber: '',
-              ),
-            ),
-      ];
-    }
     return [
       for (final p in PropertyLifecycleService().propertiesNotifier.value)
         if (p.isOccupied && p.countryCode == countryCode)
           _RegisteredUnitOption(
             id: p.id,
-            propertyId: p.id,
             title: p.getTitle('ar').isNotEmpty ? p.getTitle('ar') : p.getTitle('en'),
             supportingText: '${p.buildingName} - ${p.unitNumber} (${p.getLocation('ar')})',
             unitNumber: p.unitNumber,
@@ -151,7 +121,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
     _unitNumberCtrl.text = unit.unitNumber;
     _buildingNameCtrl.text = unit.buildingName;
     _districtCtrl.text = unit.district;
-    _contractNumberCtrl.text = unit.contractNumber;
+    _contractNumberCtrl.clear();
     _baseRentCtrl.text = _rentText(unit.baseRent);
     _penaltyRateCtrl.text = '0';
     _tenantNameCtrl.text = unit.tenantName;
@@ -223,7 +193,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
       unitNumber: _unitNumberCtrl.text.trim(),
       buildingName: _buildingNameCtrl.text.trim(),
       district: _districtCtrl.text.trim(),
-      propertyId: selectedUnit.propertyId,
+      propertyId: selectedUnit.id,
       monthKey: '${_dueDate.year}-${_dueDate.month.toString().padLeft(2, '0')}',
       tenant: TenantInfo(
         name: _tenantNameCtrl.text.trim(),
@@ -231,7 +201,7 @@ class _CreateRentInvoiceDialogState extends State<CreateRentInvoiceDialog> {
         email: _tenantEmailCtrl.text.trim(),
         idNumber: _tenantIdCtrl.text.trim(),
       ),
-      owner: selectedUnit.leasePayout ?? _profilePayout(),
+      owner: _profilePayout(),
       baseAmount: baseAmount,
       dueDate: _dueDate,
       gracePeriodDays: _graceDays,
