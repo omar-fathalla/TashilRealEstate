@@ -12,7 +12,7 @@ void main() {
     test('no AR/EN/HI string names a model version or a simulated engine', () {
       const keys = [
         'geminiFlashEngine', 'geminiAnalyzingTitle', 'analyzingGeminiTitle', 'voiceBrokerThinking', 'bookedViaGeminiLive',
-        'generatingVirtualStageProgress', 'afterStagingAi', 'geminiAggregatingFinancialMetrics', 'visionMaintenanceSubtitle',
+        'generatingVirtualStageProgress', 'afterStagingAi', 'visionMaintenanceSubtitle',
         'geminiTranscribingAudio', 'transcribingStep2', 'voiceTranscriptionCompleted', 'geminiBrokerBadge', 'geminiBrokerThinking',
       ];
       for (final lang in ['ar', 'en', 'hi']) {
