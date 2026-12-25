@@ -15,7 +15,6 @@ import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/localization/locale_controller.dart';
 import 'package:tashil_real_estate/core/theme/theme_palette_controller.dart';
 import 'package:tashil_real_estate/core/utils/currency_formatter.dart';
-import 'package:tashil_real_estate/features/portfolio/models/portfolio_models.dart';
 import 'package:tashil_real_estate/features/portfolio/services/portfolio_controller.dart';
 import 'package:tashil_real_estate/features/portfolio/services/rent_schedule_builder.dart';
 import 'package:tashil_real_estate/features/rent_collection/models/rent_invoice_model.dart';
@@ -80,12 +79,6 @@ class _RentCollectionViewState extends State<RentCollectionView> {
     } else {
       _syncInvoices();
     }
-  }
-
-  /// The leases an invoice can be issued for, or null when this screen has no server data.
-  List<PortfolioLease>? get _serverLeases {
-    final snapshot = widget.portfolio?.snapshot;
-    return snapshot == null || snapshot.load == PortfolioLoad.signedOut ? null : snapshot.leases;
   }
 
   void _syncInvoices() {
@@ -407,6 +400,8 @@ class _RentCollectionViewState extends State<RentCollectionView> {
     );
 
     final showTrash = widget.showTrashButtonInHeader;
+    final offerInvoice = CreateRentInvoiceDialog.isOffered(widget.portfolio);
+    final hasActions = showTrash || offerInvoice;
 
     final actionsBlock = Wrap(
       spacing: 8,
@@ -419,11 +414,12 @@ class _RentCollectionViewState extends State<RentCollectionView> {
             icon: Icons.auto_delete_outlined,
             label: '${loc.tr('deletedInvoicesTitle')}${deletedCount > 0 ? ' ($deletedCount)' : ''}',
           ),
-        TashilButton(
-          onPressed: () => CreateRentInvoiceDialog.show(context, leases: _serverLeases),
-          icon: Icons.add_rounded,
-          label: loc.tr('generateInvoiceBtn'),
-        ),
+        if (offerInvoice)
+          TashilButton(
+            onPressed: () => CreateRentInvoiceDialog.show(context),
+            icon: Icons.add_rounded,
+            label: loc.tr('generateInvoiceBtn'),
+          ),
       ],
     );
 
@@ -436,8 +432,10 @@ class _RentCollectionViewState extends State<RentCollectionView> {
             const SizedBox(height: 12),
           ],
           titleBlock,
-          const SizedBox(height: 14),
-          actionsBlock,
+          if (hasActions) ...[
+            const SizedBox(height: 14),
+            actionsBlock,
+          ],
         ],
       );
     }
@@ -458,8 +456,10 @@ class _RentCollectionViewState extends State<RentCollectionView> {
             ],
           ),
         ),
-        const SizedBox(width: 16),
-        actionsBlock,
+        if (hasActions) ...[
+          const SizedBox(width: 16),
+          actionsBlock,
+        ],
       ],
     );
   }
