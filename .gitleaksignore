@@ -1,4 +1,0 @@
-# TAQ-544: public CocoaPods podspec checksums (AppAuth 3.0.0, GTMAppAuth 6.0.0) in Podfile.lock, not keys.
-# Each line ignores one finding in one commit; the scan still covers the rest of the file.
-d265e2ffd44f1ba4023fbfb0e12e5e2e0de66060:frontend/ios/Podfile.lock:generic-api-key:1630
-d265e2ffd44f1ba4023fbfb0e12e5e2e0de66060:frontend/ios/Podfile.lock:generic-api-key:1671
