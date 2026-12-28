@@ -103,6 +103,25 @@ App Check: debug builds use the Android debug provider. If App Check is enforced
 `tashil-aqar-dev`, register the debug token the app logs on first start in the Firebase console
 (App Check → Apps → Manage debug tokens) before using the app.
 
+### iOS builds (TAQ-544)
+
+iOS has one flavor, `prod`: the shared Xcode scheme `prod`, with the same bundle id
+(`com.tashil.realestate`) and the same `Debug` / `Profile` / `Release` configurations as `Runner`.
+`pubspec.yaml` sets `default-flavor: prod`, so no `--flavor` is needed:
+
+```sh
+cd frontend
+flutter build ios --simulator --debug   # build/ios/iphonesimulator/Runner.app
+flutter build ios --release --no-codesign
+```
+
+**These builds use the prod Firebase project.** There is no `dev` scheme yet: `tashil-aqar-dev` has
+no iOS app, and `FIREBASE_ENV=dev` stops at start-up on iOS on purpose. Register the app there and
+extend `firebase_options_dev.dart` before adding the scheme.
+
+After adding or removing a plugin, run `pod install` in `frontend/ios` and commit `Podfile.lock`;
+`test/taq_544_ios_build_setup_test.dart` fails when a plugin is missing from it.
+
 ### Google sign-in on Android (TAQ-526)
 
 Android uses the native account picker (`google_sign_in`, Credential Manager) and signs in with `signInWithCredential`. It never opens `<project>.firebaseapp.com`, which some networks reset. Web keeps the popup; iOS keeps the provider flow until its URL scheme is set up.
