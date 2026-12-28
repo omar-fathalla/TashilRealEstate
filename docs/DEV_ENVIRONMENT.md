@@ -119,6 +119,19 @@ flutter build ios --release --no-codesign
 no iOS app, and `FIREBASE_ENV=dev` stops at start-up on iOS on purpose. Register the app there and
 extend `firebase_options_dev.dart` before adding the scheme.
 
+**For the store, build with the script only** (TAQ-545):
+
+```sh
+cd frontend
+tool/build_ios_prod.sh --no-codesign   # unsigned archive in build/ios_prod/, to check a build
+tool/build_ios_prod.sh                 # signed archive and .ipa; needs the team's signing on this Mac
+```
+
+Flutter keeps dev dependencies in iOS release builds, so the plain commands above ship `patrol` and
+`CocoaAsyncSocket`. The script builds the last commit in a temporary copy without the test plugins, then
+`tool/verify_ios_prod_app.sh` checks the result (no test tools, prod bundle id and Firebase project).
+It never uploads. `patrol` stays in `pubspec.yaml` and `Podfile.lock` for the Android dev tests.
+
 After adding or removing a plugin, run `pod install` in `frontend/ios` and commit `Podfile.lock`;
 `test/taq_544_ios_build_setup_test.dart` fails when a plugin is missing from it.
 

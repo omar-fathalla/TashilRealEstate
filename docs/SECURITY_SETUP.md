@@ -35,7 +35,7 @@ web user. Sign-in and role checks apply whether or not App Check is enforced.
 
    ```bash
    tool/build_web.sh --release --dart-define=RECAPTCHA_SITE_KEY=<site key>   # in frontend/
-   flutter build ipa --release
+   tool/build_ios_prod.sh   # not `flutter build ipa`, which ships the test tools (TAQ-545)
    flutter build appbundle --release
    ```
 
