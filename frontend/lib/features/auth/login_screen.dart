@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:tashil_real_estate/features/auth/auth_error_messages.dart';
+import 'package:tashil_real_estate/features/auth/password_rules.dart';
 import 'package:tashil_real_estate/core/auth/role_session.dart';
 import 'package:tashil_real_estate/core/auth/trusted_role.dart';
 import 'package:tashil_real_estate/core/config/demo_data.dart';
@@ -249,6 +250,11 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         context: context,
         message: loc.tr('selectRoleToSignUp'),
       );
+      return;
+    }
+    // TAQ-501: the same rules as the Firebase password policy, checked for a new account only.
+    if (_isSignUpMode && !meetsPasswordRules(pass)) {
+      TashilSnackBar.showWarning(context: context, message: loc.tr('authErrorWeakPassword'));
       return;
     }
     if (_isSignUpMode && !_requireLegalConsent(loc)) return;
@@ -1052,6 +1058,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             autofillHints: [_isSignUpMode ? AutofillHints.newPassword : AutofillHints.password],
             decoration: InputDecoration(
               labelText: loc.tr('password'),
+              helperText: _isSignUpMode ? loc.tr('passwordRulesHint') : null, // TAQ-501
+              helperMaxLines: 3,
               prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
               suffixIcon: IconButton(
                 icon: Icon(

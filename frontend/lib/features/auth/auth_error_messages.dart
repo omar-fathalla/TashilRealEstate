@@ -7,6 +7,10 @@ import 'package:tashil_real_estate/core/localization/app_localizations.dart';
 /// so the screen never tells whether an account exists. Unknown errors get a generic message.
 String authErrorMessage(AppLocalizations loc, Object error) {
   final code = error is FirebaseAuthException ? error.code : '';
+  // TAQ-501: some platforms report a password policy refusal only in the message of a general error.
+  if (error is FirebaseAuthException && (error.message ?? '').contains('PASSWORD_DOES_NOT_MEET_REQUIREMENTS')) {
+    return loc.tr('authErrorWeakPassword');
+  }
   switch (code) {
     case 'invalid-credential':
     case 'wrong-password':
@@ -25,6 +29,7 @@ String authErrorMessage(AppLocalizations loc, Object error) {
     case 'email-already-in-use':
       return loc.tr('authErrorEmailInUse');
     case 'weak-password':
+    case 'password-does-not-meet-requirements': // TAQ-501: refused by the password policy
       return loc.tr('authErrorWeakPassword');
     case 'invalid-verification-code':
     case 'invalid-verification-id':

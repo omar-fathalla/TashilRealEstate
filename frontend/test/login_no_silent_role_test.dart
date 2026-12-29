@@ -121,11 +121,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> fillAndSubmit(WidgetTester tester, {required IconData submitIcon}) async {
+  // TAQ-501: a new account needs a password that meets the rules; sign-in never checks them.
+  Future<void> fillAndSubmit(WidgetTester tester, {required IconData submitIcon, String? password}) async {
+    password ??= submitIcon == Icons.person_add_rounded ? 'Not-a-real-passw0rd' : 'not-a-real-password';
     final fields = find.byType(TextField);
     final count = fields.evaluate().length;
     await tester.enterText(fields.at(count - 2), 'visitor@example.test');
-    await tester.enterText(fields.at(count - 1), 'not-a-real-password');
+    await tester.enterText(fields.at(count - 1), password);
     final submit = find.byIcon(submitIcon);
     await tester.ensureVisible(submit);
     await tester.tap(submit);
@@ -241,6 +243,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(auth.signUps, 0);
       expect(store.writtenRoles, isEmpty);
+    });
+
+    testWidgets('TAQ-501: sign-up explains the password rules and refuses a password that breaks them', (tester) async {
+      final auth = _FakeAuth();
+      final store = _FakeFirestore();
+      await pumpLogin(tester, auth, store);
+      expect(find.text(loc.tr('passwordRulesHint')), findsNothing, reason: 'not shown at sign-in');
+      await tapText(tester, loc.tr('dontHaveAccountSignUp'));
+      expect(find.text(loc.tr('passwordRulesHint')), findsOneWidget);
+      await tapText(tester, loc.tr('roleTenant'));
+      await acceptLegal(tester);
+      await fillAndSubmit(tester, submitIcon: Icons.person_add_rounded, password: 'not-a-real-password');
+      expect(find.text(loc.tr('authErrorWeakPassword')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(auth.signUps, 0);
+      expect(store.writtenRoles, isEmpty);
+    });
+
+    testWidgets('TAQ-501: an older account with a short password can still sign in', (tester) async {
+      final auth = _FakeAuth();
+      await pumpLogin(tester, auth, _FakeFirestore());
+      await fillAndSubmit(tester, submitIcon: Icons.login_rounded, password: 'abc123');
+      await tester.pumpAndSettle();
+      expect(auth.signIns, 1);
     });
 
     testWidgets('TAQ-260: email sign-in needs no consent box', (tester) async {
