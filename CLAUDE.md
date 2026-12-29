@@ -14,7 +14,7 @@ Product and design rules are in `AGENTS.md`, and the ticket rules are in `.curso
 ## Language
 - Code, comments, commit messages, PR titles and descriptions: **English**.
 - Linear comments and anything Mohamed reads: **Egyptian Arabic**. Technical terms, file names, commands and the protocol keywords below stay in English.
-- The protocol keywords (`READY FOR REVIEW`, `REVIEW: APPROVED`, `REVIEW: CHANGES`, `TASK FOR CLAUDE:`) are written exactly as shown, in English, at the start of a line.
+- The protocol keywords (`READY FOR REVIEW`, `REVIEW: APPROVED`, `REVIEW: CHANGES`, `PLAN v1 for TAQ-NN`, `PLAN: APPROVED`, `PLAN: CHANGES`, `TASK FOR CLAUDE:`) are written exactly as shown, in English, at the start of a line.
 
 ## Architecture
 | Part | Where | Notes |
@@ -53,11 +53,19 @@ Product and design rules are in `AGENTS.md`, and the ticket rules are in `.curso
 
 ## Checks before every handoff
 ```bash
-# frontend
+# frontend, from the repo root
 cd frontend && flutter pub get && flutter analyze && flutter test
-# backend (emulators, demo project, no credentials)
-cd backend && npm ci && npm test && npm run check:client-keys
+# prod web build: must not contain the dev Firebase project
+tool/build_web.sh --release && ! grep -q tashil-aqar-dev build/web/main.dart.js
+
+# backend, from the repo root (Node 22, emulators, demo project, no credentials)
+cd backend && node --version && npm ci && npm audit --audit-level=high && npm test && npm run check:client-keys
+# after the web build above: no AI keys in the built app
+npm run check:client-keys:build
 ```
+- **Node 22** is required in `backend/`: it is the version CI and the Cloud Functions runtime use (`engines` in `backend/package.json`). `node --version` must print `v22.x`.
+- These are the checks the CI jobs run. If one cannot run locally (for example, another project holds the emulator ports), say so in the handoff and rely on CI for it.
+
 CI on the PR must be green. Put the results in the handoff comment.
 
 ## Linear: team Tashil Aqar (TAQ)
@@ -108,6 +116,18 @@ Post a comment that ends with `READY FOR REVIEW` on its own line, then set statu
 READY FOR REVIEW
 ```
 
+### Plan review (proposals)
+For a proposal, or a large or risky change, the plan is reviewed before the code:
+
+| Keyword | Who writes it | When |
+|---|---|---|
+| `PLAN v1 for TAQ-NN` | Claude | First plan, posted as a comment that starts with this line. Claude waits for the answer. |
+| `PLAN: APPROVED` | Tashil Aqar | The named plan version is accepted; Claude starts the code. |
+| `PLAN: CHANGES` | Tashil Aqar | Numbered notes on the named plan version. |
+| `PLAN v2 for TAQ-NN`, `v3`, … | Claude | The full new plan after `PLAN: CHANGES`, with an answer to every numbered note. |
+
+A plan approval is not a code approval: the PR still needs its own `REVIEW: APPROVED`. Small fixes need no plan.
+
 ### Reviewer answers
 The reviewer's comment starts with `REVIEW: APPROVED` or `REVIEW: CHANGES` on its first line and names the reviewed head SHA. `REVIEW: CHANGES` lists numbered findings, each with `file:line`, the problem and the exact fix.
 
@@ -125,4 +145,4 @@ When the ticket is `In Progress` with `Review › Changes Requested`:
 ### Instructions from the reviewer
 A comment starting with `TASK FOR CLAUDE:` is an instruction from the reviewer to start or continue a ticket. Follow it.
 
-Claude never writes a comment that starts with `REVIEW:`, and never sets `Review › Review: Approved` or `Review › Changes Requested` itself.
+Claude never writes a comment that starts with `REVIEW:`, `PLAN: APPROVED` or `PLAN: CHANGES`, and never sets `Review › Review: Approved` or `Review › Changes Requested` itself.

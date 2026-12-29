@@ -53,10 +53,18 @@ In Progress + Review › Changes Requested      In Review (PR) + Review › Revi
 1. Claude reads the ticket, its comments, its sub-issues and `CLAUDE.md`.
 2. `git fetch origin` and branch from the latest `origin/dev`: `claude/taq-NN-short-slug`.
 3. Status **In Progress**, Stage **Building**, add `Agent › Claude`.
-4. For a large or risky change, or a proposal, Claude may post a short plan (`PLAN v1 for TAQ-NN`) and wait for the reviewer's answer. Small fixes can go straight to code.
+4. For a large or risky change, or a proposal, Claude posts a short plan first (3.1.1). Small fixes can go straight to code.
+
+#### 3.1.1 Plan review
+1. Claude posts a comment that starts with `PLAN v1 for TAQ-NN` and waits.
+2. The reviewer answers with a comment that starts with `PLAN: APPROVED` or `PLAN: CHANGES` and names the plan version. `PLAN: CHANGES` lists numbered notes.
+3. On `PLAN: CHANGES`, Claude posts the full next version (`PLAN v2 for TAQ-NN`, …) with an answer to every numbered note, and waits again.
+4. On `PLAN: APPROVED`, Claude starts the code. The PR still needs its own `REVIEW: APPROVED`.
+
+Only Claude writes `PLAN vN for TAQ-NN`; only the reviewer writes `PLAN: APPROVED` and `PLAN: CHANGES`. The ticket's status and Review label do not change during a plan review.
 
 ### 3.2 Deliver
-1. Run the checks in `CLAUDE.md` until green. Push the branch. Open a PR against `dev` titled `[TAQ-NN] …`.
+1. Run the checks in `CLAUDE.md` until green (Node 22 for the backend, `npm audit --audit-level=high`, and the prod web build included). Push the branch. Open a PR against `dev` titled `[TAQ-NN] …`.
 2. Status **In Review (PR)**, Stage **PR Open**.
 3. Post the handoff comment, ending with `READY FOR REVIEW`:
 
@@ -70,7 +78,8 @@ In Progress + Review › Changes Requested      In Review (PR) + Review › Revi
 - Checks:
   - flutter analyze: …
   - flutter test: … passed / … failed
-  - backend npm test: …
+  - prod web build: …
+  - backend npm test / npm audit: …
   - CI: …
 - Screenshots (UI changes): …
 - Open questions / needs approval: …
@@ -124,7 +133,7 @@ Non-blocking notes:
 4. Production release follows Mohamed's standing prod rule. Merge to `master` → **Done (on prod)**, Stage **On Prod**.
 
 ## 4. Rules for both sides
-- Claude never writes `REVIEW:` comments and never sets `Review › Review: Approved` or `Review › Changes Requested`.
+- Claude never writes `REVIEW:`, `PLAN: APPROVED` or `PLAN: CHANGES` comments and never sets `Review › Review: Approved` or `Review › Changes Requested`.
 - Nobody merges without `REVIEW: APPROVED` for the current head SHA.
 - Never `Fixes` / `Closes` / `Resolves` in PRs or commits.
 - Test findings stay `Test Finding` sub-issues of the original ticket.
