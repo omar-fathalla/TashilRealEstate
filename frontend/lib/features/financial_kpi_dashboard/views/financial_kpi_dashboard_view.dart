@@ -23,15 +23,16 @@ class FinancialKpiDashboardView extends StatelessWidget {
   final ScrollPhysics? physics;
   final EdgeInsetsGeometry? padding;
 
-  /// When given, every figure is computed from that portfolio's real leases and payments.
-  final PortfolioController? portfolio;
+  /// Every figure is computed from this portfolio's real leases and payments (TAQ-546: there are
+  /// no sample figures to fall back on).
+  final PortfolioController portfolio;
 
   const FinancialKpiDashboardView({
     super.key,
     this.role = FinancialPortalRole.owner,
     this.physics,
     this.padding,
-    this.portfolio,
+    required this.portfolio,
   });
 
   @override
@@ -93,14 +94,13 @@ class FinancialKpiDashboardView extends StatelessWidget {
                           children: [
                             // TAQ-542: the report is computed from real records, so it is
                             // offered only where there are some.
-                            if (portfolio != null &&
-                                portfolio!.snapshot.isReady &&
+                            if (portfolio.snapshot.isReady &&
                                 (role == FinancialPortalRole.superAdmin ||
                                     role == FinancialPortalRole.agency))
                               TashilButton.tonal(
                                 onPressed: () =>
                                     ExecutiveFinancialReportDialog.show(
-                                        context, portfolio!),
+                                        context, portfolio),
                                 icon: Icons.analytics_rounded,
                                 label: loc.tr('executiveReportTitle'),
                               ),
@@ -189,18 +189,10 @@ class FinancialKpiDashboardView extends StatelessWidget {
               );
             }
 
-            final live = portfolio;
-            if (live == null) {
-              return content(service.getFinancialSummary(
-                  role: role, countryCode: countryCode));
-            }
             return ListenableBuilder(
-              listenable: live,
+              listenable: portfolio,
               builder: (context, _) {
-                final snapshot = live.snapshot;
-                if (snapshot.load == PortfolioLoad.signedOut) {
-                  return content(service.getFinancialSummary(role: role, countryCode: countryCode));
-                }
+                final snapshot = portfolio.snapshot;
                 if (snapshot.isLoading) {
                   return const Center(child: TashilLoadingIndicator());
                 }
@@ -211,7 +203,7 @@ class FinancialKpiDashboardView extends StatelessWidget {
                     message: loc.tr('ovLoadFailedMessage'),
                     primaryActionLabel: loc.tr('ovRetry'),
                     primaryActionIcon: Icons.refresh_rounded,
-                    onPrimaryAction: live.start,
+                    onPrimaryAction: portfolio.start,
                   );
                 }
                 if (snapshot.load == PortfolioLoad.noAgency) {
@@ -221,9 +213,10 @@ class FinancialKpiDashboardView extends StatelessWidget {
                     message: loc.tr('ovNoAgencyMessage'),
                   );
                 }
-                if (FinancialKpiService.realInvoiceCount(
-                        snapshot, countryCode) ==
-                    0) {
+                if (snapshot.load == PortfolioLoad.signedOut ||
+                    FinancialKpiService.realInvoiceCount(
+                            snapshot, countryCode) ==
+                        0) {
                   return TashilEmptyState(
                     icon: Icons.insights_outlined,
                     title: loc.tr('fkEmptyTitle'),

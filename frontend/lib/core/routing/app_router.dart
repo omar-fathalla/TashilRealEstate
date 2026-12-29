@@ -21,7 +21,6 @@ import 'package:tashil_real_estate/features/image_moderation/image_moderation_sc
 import 'package:tashil_real_estate/features/market_index/market_index_screen.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/fast_onboarding_screen.dart';
 import 'package:tashil_real_estate/features/fast_onboarding/models/property_onboarding_model.dart';
-import 'package:tashil_real_estate/features/financial_kpi_dashboard/financial_kpi_screen.dart';
 import 'package:tashil_real_estate/features/rent_collection/tenant_checkout_screen.dart';
 import 'package:tashil_real_estate/features/admin/admin_dashboard.dart';
 import 'package:tashil_real_estate/features/owner_portal/payment_schedule_screen.dart';
@@ -30,6 +29,22 @@ import 'package:tashil_real_estate/features/legal/legal_page_screen.dart';
 
 /// TAQ-460: where the retired `/investor-dashboard` link goes (the owner's real portfolio).
 const String investorDashboardRedirect = '/owner?tab=portfolio';
+
+/// TAQ-546: where the retired `/financial-dashboard` link goes. That page showed sample figures to
+/// anyone; the real ones are inside each role's own workspace. An owner lands on Financials, other
+/// roles on their home, and a visitor signs in first and then follows the same link.
+String financialDashboardRedirect(RoleSessionStatus status, String role) {
+  const path = '/financial-dashboard';
+  switch (status) {
+    case RoleSessionStatus.loading:
+      return Uri(path: RouteAccess.authCheck, queryParameters: {'from': path}).toString();
+    case RoleSessionStatus.signedOut:
+      return Uri(path: RouteAccess.login, queryParameters: {'redirect': path}).toString();
+    case RoleSessionStatus.signedIn:
+      final home = RouteAccess.homeFor(role);
+      return home == '/owner' ? '/owner?tab=financials' : home;
+  }
+}
 
 /// Decides where a navigation to [uri] should go, using [RouteAccess]:
 /// - protected routes wait on `/auth-check` while the role is still loading,
@@ -138,7 +153,8 @@ GoRouter buildAppRouter({
           existingPropertyId: extra?['existingPropertyId'] as String?,
         );
       }),
-      route('/financial-dashboard', (_) => const FinancialKpiScreen()),
+      // TAQ-546: the page with sample figures is gone; old links open the role's real workspace.
+      GoRoute(path: '/financial-dashboard', redirect: (context, state) => financialDashboardRedirect(session.status, session.role)),
       route(LegalDocument.privacy.route, (_) => const LegalPageScreen(document: LegalDocument.privacy)),
       route(LegalDocument.terms.route, (_) => const LegalPageScreen(document: LegalDocument.terms)),
       route(AccountDeletionScreen.route, (_) => const AccountDeletionScreen()), // TAQ-347

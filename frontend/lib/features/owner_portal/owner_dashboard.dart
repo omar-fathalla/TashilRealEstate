@@ -49,11 +49,13 @@ class OwnerDashboard extends StatefulWidget {
   const OwnerDashboard({super.key, this.portfolio, this.initialView = 0});
 
   /// View indexes reachable by a link (TAQ-460: `/investor-dashboard` redirects to the portfolio).
+  static const int financialsViewIndex = 4;
   static const int portfolioViewIndex = 5;
   static const int pricingViewIndex = 9;
 
   /// The view for a `tab` query value; unknown values open the overview.
   static int viewForTab(String? tab) => switch (tab) {
+        'financials' => financialsViewIndex, // TAQ-546: `/financial-dashboard` redirects here
         'portfolio' => portfolioViewIndex,
         'pricing' => pricingViewIndex,
         _ => 0,
