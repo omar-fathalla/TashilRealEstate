@@ -49,8 +49,8 @@ function filteredTextFields(data) {
 // SuperAdmin has verified the licence (TAQ-154).
 const PLATFORM_AGENCY_NAMES = {
   ar: "تسهيل عقار",
-  en: "Tashil Real Estate",
-  hi: "ताशिल रियल एस्टेट",
+  en: "Tashil Aqar",
+  hi: "Tashil Aqar",
 };
 const PLATFORM_AGENCY_PHONE = "";
 const AGENCY_ORN_PATTERN = /^[A-Za-z0-9/ -]{1,40}$/;

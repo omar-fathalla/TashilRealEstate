@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:tashil_real_estate/core/utils/property_ids.dart';
 import 'package:tashil_real_estate/core/utils/location_text.dart';
 
@@ -31,6 +32,13 @@ class PropertyItem {
 
   /// The name a listing shows when no agency manages it: the platform itself.
   static const Map<String, String> platformAgencyNames = {
+    'ar': 'تسهيل عقار',
+    'en': 'Tashil Aqar',
+    'hi': 'Tashil Aqar',
+  };
+
+  /// TAQ-524: the platform's names before the rename. Listings published earlier still store them.
+  static const Map<String, String> _oldPlatformAgencyNames = {
     'ar': 'تسهيل عقار',
     'en': 'Tashil Real Estate',
     'hi': 'ताशिल रियल एस्टेट',
@@ -577,7 +585,8 @@ class PropertyItem {
       isFeatured: map['isFeatured'] == true || map['is_featured'] == true,
       agencyNames: () {
         final names = parseStringMap(map['agencyNames']);
-        return names.isEmpty ? platformAgencyNames : names;
+        // Only the exact old set is replaced, so an agency's own name is never changed.
+        return names.isEmpty || mapEquals(names, _oldPlatformAgencyNames) ? platformAgencyNames : names;
       }(),
       agencyPhone: map['agencyPhone']?.toString() ?? '',
       agencyOrn: map['agencyOrn'] is String ? map['agencyOrn'] as String : '',
