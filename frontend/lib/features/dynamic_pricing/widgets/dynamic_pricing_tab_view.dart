@@ -408,7 +408,7 @@ class _DynamicPricingTabViewState extends State<DynamicPricingTabView> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    loc.tr('loading') == 'loading' ? 'جاري تحليل التسعير الديناميكي...' : loc.tr('loading'),
+                    loc.tr('dynamicPricingAnalyzing'),
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                 ],
