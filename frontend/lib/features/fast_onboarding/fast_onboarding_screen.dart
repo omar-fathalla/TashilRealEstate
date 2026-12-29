@@ -1917,6 +1917,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
                   const SizedBox(height: 6),
                   TashilConnectedButtonGroup<BuildingAge>(
                     isFullWidth: true,
+                    stackWhenTight: true, // TAQ-497
                     height: 42,
                     selectedValue: _draft.buildingAge,
                     onSelectionChanged: (age) => setState(() => _draft.buildingAge = age),
@@ -1990,6 +1991,7 @@ class _FastOnboardingScreenState extends State<FastOnboardingScreen> {
           const SizedBox(height: 8),
           TashilConnectedButtonGroup<FurnishingStatus>(
             isFullWidth: true,
+            stackWhenTight: true, // TAQ-497
             height: 44,
             selectedValue: _draft.furnishingStatus,
             onSelectionChanged: (status) => setState(() => _draft.furnishingStatus = status),
