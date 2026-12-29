@@ -177,6 +177,73 @@ test("M-1: any rental status other than available takes a live listing offline (
   }
 });
 
+// --- TAQ-548: a failed write must not leave a listing public after the owner took it down ---
+
+const takeOfflineDeps = require("../take_offline").deps;
+
+/** Fails the first `failures` transactions `run` starts; `onWait` runs in place of each wait. */
+async function withFailingTransactions(failures, run, onWait = async () => {}) {
+  const realSleep = takeOfflineDeps.sleep;
+  let left = 0;
+  const realRun = db.runTransaction;
+  takeOfflineDeps.sleep = onWait;
+  db.runTransaction = function (fn, ...rest) {
+    // Only the marketplace write: claimOrCheckOwner runs its own transaction first.
+    const isMarketWrite = /moderationFromSnap/.test(fn.toString());
+    if (isMarketWrite && left < failures) {
+      left++;
+      return Promise.reject(new Error("14 UNAVAILABLE"));
+    }
+    return realRun.call(this, fn, ...rest);
+  };
+  try {
+    await run();
+  } finally {
+    delete db.runTransaction;
+    takeOfflineDeps.sleep = realSleep;
+  }
+  return left;
+}
+
+for (const [name, change] of [
+  ["unpublishing", privateListing({ isPublished: false })],
+  ["renting out", privateListing({ rentalStatus: "rented" })],
+  ["an invalid price", privateListing({ pricePerMonth: 0 })],
+  ["deleting", null],
+]) {
+  test(`TAQ-548: ${name} takes the listing offline even when the first writes fail`, async () => {
+    await ownerWrites("ownerA", "listing-a", privateListing());
+    assert.equal((await publicDoc("listing-a")).is_published, true);
+    const failed = await withFailingTransactions(2, () => ownerWrites("ownerA", "listing-a", change));
+    assert.equal(failed, 2);
+    const pub = await publicDoc("listing-a");
+    if (change) assert.equal(pub.is_published, false);
+    else assert.equal(pub, null);
+  });
+}
+
+test("TAQ-548: when every attempt fails, the trigger fails too", async () => {
+  await ownerWrites("ownerA", "listing-a", privateListing());
+  await withFailingTransactions(4, () =>
+    assert.rejects(ownerWrites("ownerA", "listing-a", privateListing({ isPublished: false })), /UNAVAILABLE/));
+});
+
+test("TAQ-548: a late retry does not undo the owner's newer publish", async () => {
+  await ownerWrites("ownerA", "listing-a", privateListing());
+  const ref = db.doc("Users/ownerA/properties/listing-a");
+  await withFailingTransactions(1, () => ownerWrites("ownerA", "listing-a", privateListing({ isPublished: false })),
+    async () => { await ref.set(privateListing()); });
+  assert.equal((await publicDoc("listing-a")).is_published, true);
+});
+
+test("TAQ-548: a late retry does not remove a listing the owner created again", async () => {
+  await ownerWrites("ownerA", "listing-a", privateListing());
+  const ref = db.doc("Users/ownerA/properties/listing-a");
+  await withFailingTransactions(1, () => ownerWrites("ownerA", "listing-a", null),
+    async () => { await ref.set(privateListing()); });
+  assert.equal((await publicDoc("listing-a")).is_published, true);
+});
+
 // --- TAQ-51: the trigger is the only writer of public listings ---
 
 test("TAQ-51: the trigger publishes a listing id nobody could claim first", async () => {
