@@ -12,6 +12,29 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'ar': {
+      // TAQ-547: used in the app but missing here, so the key itself was shown.
+      'fillAllFieldsValidation': 'يرجى إدخال البريد الإلكتروني وكلمة المرور',
+      'enterPhoneValidation': 'يرجى إدخال رقم الهاتف',
+      'otpCodeSentSuccess': 'تم إرسال رمز التحقق',
+      'send': 'إرسال',
+      'semanticMatchBadge': 'تطابق',
+      'propTypeCommercial': 'تجاري',
+      'paymentMethodOrangeCash': 'أورنج كاش',
+      'statusOverdueWithDays': 'متأخر عن السداد',
+      'countryFilter': 'تصفية حسب الدولة',
+      'dynamicPricingAnalyzing': 'جارٍ تحليل التسعير...',
+      'status': 'الحالة',
+      'closeBtn': 'إغلاق',
+      'confirmActionBtn': 'تأكيد',
+      'errorTitle': 'حدث خطأ',
+      'interactiveStates': 'الحالات التفاعلية',
+      'refreshDataBtn': 'تحديث البيانات',
+      'm3SystemTokens': 'ألوان نظام Material 3',
+      'search': 'بحث',
+      'results': 'النتائج',
+      'selected': 'المحدد',
+      'semanticSearchEnabled': 'تم تفعيل البحث الذكي',
+      'semanticSearchDisabled': 'تم إيقاف البحث الذكي',
       // TAQ-364: sign-in errors, never the raw Firebase text. TAQ-369: Settings legal links.
       'authErrorInvalidCredentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
       'authErrorNetwork': 'تعذّر الاتصال بالإنترنت. تحقّق من الاتصال وحاول مرة أخرى.',
@@ -2687,6 +2710,29 @@ class AppLocalizations {
       'legalConsentRequired': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لإنشاء حساب',
     },
     'en': {
+      // TAQ-547: used in the app but missing here, so the key itself was shown.
+      'fillAllFieldsValidation': 'Enter your email and password',
+      'enterPhoneValidation': 'Enter your phone number',
+      'otpCodeSentSuccess': 'Verification code sent',
+      'send': 'Send',
+      'semanticMatchBadge': 'match',
+      'propTypeCommercial': 'Commercial',
+      'paymentMethodOrangeCash': 'Orange Cash',
+      'statusOverdueWithDays': 'Overdue',
+      'countryFilter': 'Filter by country',
+      'dynamicPricingAnalyzing': 'Analyzing pricing...',
+      'status': 'Status',
+      'closeBtn': 'Close',
+      'confirmActionBtn': 'Confirm',
+      'errorTitle': 'Something went wrong',
+      'interactiveStates': 'Interactive states',
+      'refreshDataBtn': 'Refresh data',
+      'm3SystemTokens': 'Material 3 system tokens',
+      'search': 'Search',
+      'results': 'Results',
+      'selected': 'Selected',
+      'semanticSearchEnabled': 'Smart search is on',
+      'semanticSearchDisabled': 'Smart search is off',
       // TAQ-364: sign-in errors, never the raw Firebase text. TAQ-369: Settings legal links.
       'authErrorInvalidCredentials': 'The email or password is incorrect.',
       'authErrorNetwork': 'No internet connection. Check your connection and try again.',
@@ -5362,6 +5408,30 @@ class AppLocalizations {
       'legalConsentRequired': 'Please accept the Terms and the Privacy Policy to create an account',
     },
     'hi': {
+      // TAQ-547: used in the app but missing here, so the key itself was shown.
+      'fillAllFieldsValidation': 'कृपया अपना ईमेल और पासवर्ड दर्ज करें',
+      'enterPhoneValidation': 'कृपया अपना फ़ोन नंबर दर्ज करें',
+      'otpCodeSentSuccess': 'सत्यापन कोड भेज दिया गया है',
+      'send': 'भेजें',
+      'semanticMatchBadge': 'मिलान',
+      'propTypeCommercial': 'वाणिज्यिक',
+      'paymentMethodOrangeCash': 'ऑरेंज कैश',
+      'statusOverdueWithDays': 'विलंबित',
+      'countryFilter': 'देश के अनुसार फ़िल्टर करें',
+      'dynamicPricingAnalyzing': 'मूल्य निर्धारण का विश्लेषण हो रहा है...',
+      'status': 'स्थिति',
+      'closeBtn': 'बंद करें',
+      'confirmActionBtn': 'पुष्टि करें',
+      'errorTitle': 'कुछ गलत हो गया',
+      'interactiveStates': 'इंटरैक्टिव स्थितियाँ',
+      'refreshDataBtn': 'डेटा रीफ़्रेश करें',
+      'm3SystemTokens': 'Material 3 सिस्टम टोकन',
+      'search': 'खोज',
+      'results': 'परिणाम',
+      'selected': 'चयनित',
+      'semanticSearchEnabled': 'स्मार्ट खोज चालू है',
+      'semanticSearchDisabled': 'स्मार्ट खोज बंद है',
+      'secondsRemaining': 'सेकंड',
       // TAQ-364: sign-in errors, never the raw Firebase text. TAQ-369: Settings legal links.
       'authErrorInvalidCredentials': 'ईमेल या पासवर्ड गलत है।',
       'authErrorNetwork': 'इंटरनेट कनेक्शन नहीं है। कनेक्शन जांचें और फिर से कोशिश करें।',
@@ -8041,6 +8111,11 @@ class AppLocalizations {
     final lang = locale.languageCode;
     return _localizedValues[lang]?[key] ?? _localizedValues['en']?[key] ?? key;
   }
+
+  /// The keys defined for [languageCode]. [tr] hides a gap by falling back to English or to the key
+  /// itself, so tests check the tables directly (TAQ-547).
+  @visibleForTesting
+  static Set<String> keysFor(String languageCode) => {...?_localizedValues[languageCode]?.keys};
 
   static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
 }
