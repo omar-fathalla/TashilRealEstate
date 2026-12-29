@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:tashil_real_estate/core/utils/image_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/features/agency_mandates/services/mandate_service.dart';
@@ -229,13 +230,17 @@ Widget _buildPropertyTypeChip({
           color: style.textColor,
         ),
         const SizedBox(width: 4.5),
-        Text(
-          hasUnit ? '${style.label} (${prop.unitNumber.trim()})' : style.label,
-          style: TextStyle(
-            color: style.textColor,
-            fontSize: isFloatingBadge ? 11 : 10.5,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.1,
+        Flexible(
+          child: Text(
+            hasUnit ? '${style.label} (${prop.unitNumber.trim()})' : style.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: style.textColor,
+              fontSize: isFloatingBadge ? 11 : 10.5,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.1,
+            ),
           ),
         ),
       ],
@@ -1793,62 +1798,74 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        if (prop.unitNumber.trim().isNotEmpty) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: (typeStyle ?? _getPropertyTypeBadgeStyle(prop.propertyTypeCode, prop.unitNumber, loc, isDark)).backgroundColor,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: (typeStyle ?? _getPropertyTypeBadgeStyle(prop.propertyTypeCode, prop.unitNumber, loc, isDark)).borderColor,
-                                width: 1.0,
+                    LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          if (prop.unitNumber.trim().isNotEmpty) ...[
+                            Container(
+                              // At most 60%, so a long unit name leaves room for the title.
+                              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.6),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: (typeStyle ?? _getPropertyTypeBadgeStyle(prop.propertyTypeCode, prop.unitNumber, loc, isDark)).backgroundColor,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: (typeStyle ?? _getPropertyTypeBadgeStyle(prop.propertyTypeCode, prop.unitNumber, loc, isDark)).borderColor,
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Text(
+                                prop.unitNumber.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: (typeStyle ?? _getPropertyTypeBadgeStyle(prop.propertyTypeCode, prop.unitNumber, loc, isDark)).textColor,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
                             child: Text(
-                              prop.unitNumber.trim(),
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.bold,
-                                color: (typeStyle ?? _getPropertyTypeBadgeStyle(prop.propertyTypeCode, prop.unitNumber, loc, isDark)).textColor,
-                              ),
+                              title,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 6),
                         ],
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        _buildPropertyTypeChip(prop: prop, loc: loc, isDark: isDark),
-                        const SizedBox(width: 8),
-                        _buildLocationBadge(colorScheme, isDark, isSmall: true),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            prop.buildingName.trim().isNotEmpty
-                                ? '$location • ${prop.buildingName.trim()}'
-                                : location,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                    LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          ConstrainedBox(
+                            // 31 is the pin and the gaps beside it: a long type is shortened, not cut off.
+                            constraints: BoxConstraints(maxWidth: math.max(0, constraints.maxWidth - 31)),
+                            child: _buildPropertyTypeChip(prop: prop, loc: loc, isDark: isDark),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          _buildLocationBadge(colorScheme, isDark, isSmall: true),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              prop.buildingName.trim().isNotEmpty
+                                  ? '$location • ${prop.buildingName.trim()}'
+                                  : location,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -1866,39 +1883,48 @@ class _OwnerPropertiesViewState extends State<OwnerPropertiesView> {
           ),
           const SizedBox(height: 10),
 
-          // Mobile Actions Row
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: statusBorder ?? colorScheme.outlineVariant.withValues(alpha: 0.6),
-                    width: 1.0,
+          // Mobile actions: on one line where they fit, else the buttons go under the status. As a
+          // Row, a long status pushed the last buttons off a 360dp screen.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: statusBorder ?? colorScheme.outlineVariant.withValues(alpha: 0.6),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(statusIcon, color: statusFg, size: 11),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          statusLabel,
+                          style: TextStyle(color: statusFg, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(statusIcon, color: statusFg, size: 11),
-                    const SizedBox(width: 4),
-                    Text(
-                      statusLabel,
-                      style: TextStyle(color: statusFg, fontSize: 10, fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                _buildTableRowActionGroup(
+                  context,
+                  prop: prop,
+                  loc: loc,
+                  colorScheme: colorScheme,
                 ),
-              ),
-              const Spacer(),
-              _buildTableRowActionGroup(
-                context,
-                prop: prop,
-                loc: loc,
-                colorScheme: colorScheme,
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
