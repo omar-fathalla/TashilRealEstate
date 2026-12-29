@@ -24,6 +24,11 @@ test("TAQ-161: contactUpdate touches only the three contact fields and only when
   const DEL = Symbol("delete");
   const platform = listingContactFields(null);
   assert.equal(contactUpdate({ agencyNames: { ...PLATFORM_AGENCY_NAMES }, agencyPhone: "" }, platform, DEL), null);
+  // TAQ-524: a listing published under the old platform name gets the new one.
+  assert.deepEqual(
+    contactUpdate({ agencyNames: { ar: "تسهيل عقار", en: "Tashil Real Estate", hi: "ताशिल रियल एस्टेट" }, agencyPhone: "" }, platform, DEL),
+    { agencyNames: { ar: "تسهيل عقار", en: "Tashil Aqar", hi: "Tashil Aqar" } },
+  );
   assert.deepEqual(
     contactUpdate({ agencyNames: { ar: "تسهيل لإدارة الأملاك", en: "Tashil Property Management" }, agencyPhone: "+20 100 123 4567", title: "x" }, platform, DEL),
     { agencyNames: PLATFORM_AGENCY_NAMES, agencyPhone: "" },

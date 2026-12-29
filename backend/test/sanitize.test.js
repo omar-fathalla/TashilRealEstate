@@ -67,7 +67,7 @@ test("TAQ-18: nested localized maps keep only ar/en/hi strings", () => {
 test("TAQ-18/TAQ-150: owner-supplied contact data is replaced with the platform name and no phone", () => {
   const out = sanitizeForMarketplace(ownerProperty, "owner", "prop-1");
   assert.equal(out.agencyPhone, "");
-  assert.deepEqual(out.agencyNames, { ar: "تسهيل عقار", en: "Tashil Real Estate", hi: "ताशिल रियल एस्टेट" });
+  assert.deepEqual(out.agencyNames, { ar: "تسهيل عقار", en: "Tashil Aqar", hi: "Tashil Aqar" });
   assert.equal("agencyOrn" in out, false);
   assert.doesNotMatch(JSON.stringify(out), /100 123 4567|Tashil Property Management/);
 });
@@ -86,7 +86,7 @@ test("TAQ-150: an agency listing shows the agency's own name, and its ORN only o
 
   // Without an agency id the agency profile is ignored.
   out = sanitizeForMarketplace(ownerProperty, "owner", "prop-1", { agency: verified });
-  assert.equal(out.agencyNames.en, "Tashil Real Estate");
+  assert.equal(out.agencyNames.en, "Tashil Aqar");
   assert.equal("agencyOrn" in out, false);
 });
 
@@ -97,7 +97,7 @@ test("TAQ-150: agency names are contact-filtered and a nameless agency falls bac
   assert.equal(agencyListingIdentity({ orn: "123", verified_badge: true }), null);
   assert.equal(agencyListingIdentity(null), null);
   const out = sanitizeForMarketplace(ownerProperty, "owner", "prop-1", { agencyId: "agency-1", agency: null });
-  assert.equal(out.agencyNames.en, "Tashil Real Estate");
+  assert.equal(out.agencyNames.en, "Tashil Aqar");
 });
 
 test("TAQ-18: private storage paths and non-image references are dropped", () => {

@@ -9,7 +9,20 @@ void main() {
       expect(item.agencyPhone, isEmpty);
       expect(item.isVerifiedAgency, isFalse);
       expect(item.getAgencyName('ar'), 'تسهيل عقار');
-      expect(item.getAgencyName('en'), 'Tashil Real Estate');
+      expect(item.getAgencyName('en'), 'Tashil Aqar');
+      expect(item.getAgencyName('hi'), 'Tashil Aqar');
+    });
+
+    test('TAQ-524: a listing stored under the old platform name shows the new one', () {
+      final item = PropertyItem.fromMap({
+        'agencyNames': {'ar': 'تسهيل عقار', 'en': 'Tashil Real Estate', 'hi': 'ताशिल रियल एस्टेट'},
+      }, docId: 'p1');
+      expect(item.agencyNames, PropertyItem.platformAgencyNames);
+    });
+
+    test('TAQ-524: an agency name that only resembles the old platform name is kept', () {
+      const names = {'ar': 'تسهيل للعقارات', 'en': 'Tashil Real Estate', 'hi': 'Tashil Real Estate'};
+      expect(PropertyItem.fromMap({'agencyNames': names}, docId: 'p1').agencyNames, names);
     });
 
     test('an agency listing keeps the agency name, and only a verified one carries an ORN', () {

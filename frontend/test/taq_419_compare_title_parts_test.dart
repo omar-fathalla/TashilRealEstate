@@ -24,7 +24,7 @@ PropertyItem _p(String id, String title) => PropertyItem(
       imageUrls: const [],
       amenitiesMap: const {},
       isFurnished: false,
-      agencyNames: const {'en': 'Tashil Real Estate', 'ar': 'تسهيل عقار', 'hi': 'Tashil Real Estate'},
+      agencyNames: const {'en': 'Tashil Aqar', 'ar': 'تسهيل عقار', 'hi': 'Tashil Aqar'},
     );
 
 Future<void> _open(WidgetTester tester, String code, List<PropertyItem> listings, {double width = 360}) async {
