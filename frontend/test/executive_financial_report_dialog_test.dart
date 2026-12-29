@@ -182,7 +182,7 @@ void main() {
   group('the report button', () {
     final button = find.text('Executive Financial & Analytics Report');
 
-    Future<void> show(WidgetTester tester, FinancialPortalRole role, PortfolioController? c) async {
+    Future<void> show(WidgetTester tester, FinancialPortalRole role, PortfolioController c) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1400, 2000);
       addTearDown(tester.view.reset);
@@ -200,10 +200,8 @@ void main() {
       expect(find.text('Expected Monthly Rent: 8,000'), findsOneWidget);
     });
 
-    testWidgets('is not offered over sample figures', (tester) async {
+    testWidgets('is not offered without a signed-in manager', (tester) async {
       for (final role in [FinancialPortalRole.agency, FinancialPortalRole.superAdmin]) {
-        await show(tester, role, null);
-        expect(button, findsNothing);
         final signedOut = (await tester.runAsync(() => controller(FakePortfolioBackend(signedIn: false, agency: ''))))!;
         await show(tester, role, signedOut);
         expect(button, findsNothing);

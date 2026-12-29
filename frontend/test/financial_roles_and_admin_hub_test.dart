@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tashil_real_estate/core/localization/app_localizations.dart';
+import 'package:tashil_real_estate/core/localization/country_controller.dart';
 import 'package:tashil_real_estate/core/widgets/public_header_navbar.dart';
-import 'package:tashil_real_estate/features/financial_kpi_dashboard/financial_kpi_screen.dart';
 import 'package:tashil_real_estate/features/financial_kpi_dashboard/models/financial_kpi_model.dart';
 import 'package:tashil_real_estate/features/financial_kpi_dashboard/views/financial_kpi_dashboard_view.dart';
+import 'package:tashil_real_estate/features/portfolio/services/portfolio_controller.dart';
+import 'package:tashil_real_estate/features/portfolio/services/portfolio_data_service.dart';
+import 'package:tashil_real_estate/features/requests/services/requests_service.dart';
 import 'package:tashil_real_estate/features/super_admin/super_admin_dashboard.dart';
+
+import 'support/portfolio_fakes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -39,35 +44,40 @@ void main() {
     );
   }
 
-  group('Financial Roles & Admin Google AI Hub Suite Tests', () {
-    testWidgets('FinancialKpiScreen does NOT display public role selector tabs', (tester) async {
-      tester.view.physicalSize = const Size(1280, 1000);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(wrapWithApp(const FinancialKpiScreen(initialRole: FinancialPortalRole.owner)));
-      await tester.pumpAndSettle();
-
-      // Ensure NO role tabs exist at the top
-      expect(find.text('بوابة المالك'), findsNothing);
-      expect(find.text('الوكالة العقارية'), findsNothing);
-      expect(find.text('الإدارة العامة'), findsNothing);
-
-      // Verify it directly renders the Owner's financial dashboard
-      expect(find.text('الأداء المالي لمحفظة المالك'), findsOneWidget);
+  // TAQ-546: the dashboard is built from real records only, so these tests give it one lease.
+  Future<PortfolioController> withOneLease(WidgetTester tester, {bool platform = false}) async {
+    final c = PortfolioController(
+      data: PortfolioDataService(backend: FakePortfolioBackend()
+        ..superAdmin = platform
+        ..leases = [lease('l1', start: '2020-01-01', end: '2099-12-31')]),
+      requests: RequestsService(backend: FakeRequestsBackendForPortfolio()),
+      includeRequests: false,
+      platform: platform,
+    );
+    addTearDown(c.dispose);
+    await tester.runAsync(() async {
+      await c.start();
+      await Future<void>.delayed(Duration.zero);
     });
+    return c;
+  }
 
+  setUp(() => CountryController.setCountry('AE'));
+  tearDown(() => CountryController.setCountry('EG'));
+
+  group('Financial Roles & Admin Google AI Hub Suite Tests', () {
     testWidgets('Renders specific dashboard for Agency without role tabs', (tester) async {
       tester.view.physicalSize = const Size(1280, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(wrapWithApp(const FinancialKpiDashboardView(role: FinancialPortalRole.agency)));
+      final portfolio = await withOneLease(tester);
+      await tester.pumpWidget(wrapWithApp(FinancialKpiDashboardView(role: FinancialPortalRole.agency, portfolio: portfolio)));
       await tester.pumpAndSettle();
 
       expect(find.text('مؤشرات الأداء المالي والعمولات للوكالة'), findsOneWidget);
-      // TAQ-542: no real records here, so no executive report either.
-      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsNothing);
+      // TAQ-542: real records, so the executive report is offered.
+      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsOneWidget);
     });
 
     testWidgets('Renders specific dashboard for SuperAdmin without role tabs', (tester) async {
@@ -75,12 +85,13 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(wrapWithApp(const FinancialKpiDashboardView(role: FinancialPortalRole.superAdmin)));
+      final portfolio = await withOneLease(tester, platform: true);
+      await tester.pumpWidget(wrapWithApp(FinancialKpiDashboardView(role: FinancialPortalRole.superAdmin, portfolio: portfolio)));
       await tester.pumpAndSettle();
 
       expect(find.text('مؤشرات الأداء المالي العام للمنصة'), findsOneWidget);
-      // TAQ-542: no real records here, so no executive report either.
-      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsNothing);
+      // TAQ-542: real records, so the executive report is offered.
+      expect(find.text('التقرير المالي والتحليلي التنفيذي'), findsOneWidget);
     });
 
     testWidgets('PublicHeaderNavbar does NOT show Google AI Hub or Financials in public header', (tester) async {
