@@ -21,6 +21,7 @@ void main() {
     'invalid-email',
     'email-already-in-use',
     'weak-password',
+    'password-does-not-meet-requirements',
     'invalid-verification-code',
     'invalid-phone-number',
     'some-new-code',
@@ -43,6 +44,24 @@ void main() {
     test('$lang: a deleted account, an unknown email and a wrong password look the same', () {
       final messages = {for (final code in ['invalid-credential', 'wrong-password', 'user-not-found']) authErrorMessage(loc, _auth(code))};
       expect(messages, hasLength(1));
+    });
+
+    test('$lang: TAQ-501: a password policy refusal explains the rules, whichever way it is reported', () {
+      final weak = loc.tr('authErrorWeakPassword');
+      expect(weak, contains('10'));
+      expect(loc.tr('passwordRulesHint'), contains('10'));
+      expect(authErrorMessage(loc, _auth('weak-password')), weak);
+      expect(authErrorMessage(loc, _auth('password-does-not-meet-requirements')), weak);
+      expect(
+        authErrorMessage(
+          loc,
+          FirebaseAuthException(
+            code: 'internal-error',
+            message: 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS : Missing password requirements: [...]',
+          ),
+        ),
+        weak,
+      );
     });
 
     test('$lang: network, too many requests and disabled have their own messages; unknown is generic', () {
