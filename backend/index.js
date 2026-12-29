@@ -36,6 +36,7 @@ const {
   listingContactFields,
 } = require("./listing_contact");
 const { isDeepStrictEqual } = require("node:util");
+const { retryTakeOffline, sameOwnerState } = require("./take_offline");
 const { claimOrCheckOwner, registeredOwner } = require("./property_owners");
 const { loadSplitPercents, splitsFor } = require("./payments");
 
@@ -551,6 +552,9 @@ function onlyServerFieldsChanged(change) {
 /** Owner-private fields the public listing never carries (sanitizeForMarketplace drops them). */
 const PRIVATE_ONLY_FIELDS = ["purchasePrice"];
 
+/** TAQ-548: a write to only these fields starts no sync of its own (see the two helpers around this). */
+const FIELDS_WITHOUT_OWN_SYNC = [...SERVER_ONLY_PRIVATE_FIELDS, ...PRIVATE_ONLY_FIELDS, "updatedAt"];
+
 /**
  * TAQ-460: true when an owner edit changed only private fields (the purchase price) and `updatedAt`.
  * The public copy would not change, so the sync, the public text filter and moderation are skipped;
@@ -572,9 +576,10 @@ function onlyPrivateFieldsChanged(change) {
  * with someone else's listing id; without this check that owner could overwrite, conceal, or
  * delete the other owner's public listing. With `claimPlaceholder`, a real publish may also
  * replace an unpublished placeholder left by a non-owner, so it cannot block the real owner.
- * Returns false when the write was refused.
+ * With `retryOf` (the private doc's snapshot from the event, on a retry), nothing is written when the
+ * owner has changed the listing since (TAQ-548). Returns false when the write was refused.
  */
-async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlaceholder = false, privateRef = null } = {}) {
+async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlaceholder = false, privateRef = null, retryOf = null } = {}) {
   const marketDocRef = db.collection("Properties").doc(propertyId);
   const moderationRef = db.collection(MODERATION_COLLECTION).doc(propertyId);
   return db.runTransaction(async (tx) => {
@@ -582,6 +587,10 @@ async function writeOwnedMarketDoc(db, ownerId, propertyId, mutate, { claimPlace
     const moderation = moderationFromSnap(await tx.get(moderationRef));
     // TAQ-440: read with the others, so `mutate` can write the owner's notice in the same transaction.
     const privateSnap = privateRef ? await tx.get(privateRef) : null;
+    if (retryOf && !sameOwnerState(retryOf, privateSnap, FIELDS_WITHOUT_OWN_SYNC)) {
+      logger.info(`Not retrying [${propertyId}] of owner [${ownerId}]: the listing changed since.`);
+      return false;
+    }
     const registered = await registeredOwner(tx, db, propertyId);
     if (registered && registered !== ownerId) {
       logger.warn(`Refusing to sync [${propertyId}] from owner [${ownerId}]: the id is registered to [${registered}].`);
@@ -636,6 +645,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
     const ownerId = event.params.ownerId;
     const propertyId = event.params.propertyId;
     const db = getFirestore();
+    const privateRef = db.doc(`Users/${ownerId}/properties/${propertyId}`);
+    const eventSnap = event.data && event.data.after;
 
     // 1. Handle document deletion in owner's tree. A doc flagged id_conflict never owned the
     // public listing, so deleting it changes nothing there.
@@ -643,8 +654,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       const was = event.data && event.data.before && event.data.before.exists ? event.data.before.data() || {} : {};
       if (was.id_conflict === true) return null;
       logger.info(`Property [${propertyId}] was deleted by owner [${ownerId}]. Removing from /Properties.`);
-      try {
-        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation) => {
+      await retryTakeOffline(`Removing deleted property [${propertyId}] from /Properties`, (isRetry) =>
+        writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation) => {
           if (!current.exists) return;
           // A listing under moderation hold is never deleted by an owner action: it stays,
           // unpublished, so recreating the private doc cannot bring it back.
@@ -653,10 +664,7 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
           } else {
             tx.delete(ref);
           }
-        });
-      } catch (err) {
-        logger.error(`Error deleting property [${propertyId}] from /Properties`, err);
-      }
+        }, { privateRef, retryOf: isRetry ? eventSnap || { exists: false } : null }));
       return null;
     }
 
@@ -672,7 +680,6 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
     const created = !event.data.before || !event.data.before.exists;
     // TAQ-482: every owner-tree sync also re-asserts the moderation mirror from the moderation doc it
     // reads in its transaction, so an owner publish, unpublish or edit never clears a hold.
-    const privateRef = db.doc(`Users/${ownerId}/properties/${propertyId}`);
     const ownership = await claimOrCheckOwner(ownerId, propertyId, { created, isPlaceholder: isClaimablePlaceholder });
     if (ownership.blocked) return null;
     const isPublished = Boolean(afterData.isPublished);
@@ -681,16 +688,13 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
 
     if (refusal) {
       logger.warn(`Not publishing [${propertyId}]: ${refusal}.`);
-      try {
-        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
+      await retryTakeOffline(`Concealing refused property [${propertyId}] in /Properties`, (isRetry) =>
+        writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
           if (current.exists) {
             tx.set(ref, { is_published: false, updated_at: FieldValue.serverTimestamp() }, { merge: true });
           }
           updatePrivateDoc(tx, privateRef, moderationMirrorPatch(privateSnap, moderation.hidden));
-        }, { privateRef });
-      } catch (err) {
-        logger.error(`Error concealing property [${propertyId}] in /Properties`, err);
-      }
+        }, { privateRef, retryOf: isRetry ? eventSnap : null }));
       return null;
     }
 
@@ -721,8 +725,8 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
       // Only an existing public doc of this owner is updated; an unpublished private doc must
       // never create one, or it would reserve the id against the real owner's later publish.
       logger.info(`Concealing property [${propertyId}] from /Properties (status: ${rentalStatus}, isPublished: ${isPublished})`);
-      try {
-        await writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
+      await retryTakeOffline(`Concealing property [${propertyId}] in /Properties`, (isRetry) =>
+        writeOwnedMarketDoc(db, ownerId, propertyId, (tx, ref, current, moderation, privateSnap) => {
           if (current.exists) {
             tx.set(ref, {
               is_published: false,
@@ -731,10 +735,7 @@ exports.syncOwnerPropertyToMarketplace = onDocumentWritten(
             }, { merge: true });
           }
           updatePrivateDoc(tx, privateRef, moderationMirrorPatch(privateSnap, moderation.hidden));
-        }, { privateRef });
-      } catch (err) {
-        logger.error(`Error updating concealed state for property [${propertyId}] in /Properties`, err);
-      }
+        }, { privateRef, retryOf: isRetry ? eventSnap : null }));
     }
 
     return null;
