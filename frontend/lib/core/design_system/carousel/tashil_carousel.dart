@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:tashil_real_estate/core/utils/image_utils.dart';
@@ -136,28 +137,63 @@ class _TashilCarouselState extends State<TashilCarousel> {
     return widget.imageUrls.length;
   }
 
-  void _next() {
-    if (_controller.hasClients) {
-      final max = _controller.position.maxScrollExtent;
-      final target = (_controller.offset + 280).clamp(0.0, max);
-      _controller.animateTo(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
-    }
+  /// The width of one item, set while building a carousel of equal items; null for a weighted one.
+  double? _extent;
+
+  /// Moves by one photo. TAQ-442: it used to move by a fixed 280 px, less than half of a photo on a
+  /// wide card, so the snapping took the carousel straight back and the arrow seemed dead.
+  void _moveBy(int step) {
+    if (!_controller.hasClients) return;
+    final extent = _extent;
+    final offset = _controller.offset;
+    final target = extent == null ? offset + step * 280 : ((offset / extent).round() + step) * extent;
+    _controller.animateTo(
+      target.clamp(0.0, _controller.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
   }
 
-  void _previous() {
-    if (_controller.hasClients) {
-      final max = _controller.position.maxScrollExtent;
-      final target = (_controller.offset - 280).clamp(0.0, max);
-      _controller.animateTo(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
-    }
+  /// A 32dp round arrow inside a 48dp tap target.
+  Widget _buildArrow(ColorScheme colorScheme, {required bool next}) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final localizations = MaterialLocalizations.of(context);
+    return PositionedDirectional(
+      top: 0,
+      bottom: 0,
+      start: next ? null : 0,
+      end: next ? 0 : null,
+      child: Center(
+        child: Semantics(
+          button: true,
+          label: next ? localizations.nextPageTooltip : localizations.previousPageTooltip,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () => _moveBy(next ? 1 : -1),
+              customBorder: const CircleBorder(),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.85),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      next != isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+                      color: colorScheme.onSurface,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -194,27 +230,25 @@ class _TashilCarouselState extends State<TashilCarousel> {
         );
       }
 
-      final clipped = ClipRRect(
+      return ClipRRect(
         borderRadius: radius,
         child: childWidget,
       );
-
-      if (widget.onTap != null) {
-        return InkWell(
-          onTap: widget.onTap,
-          borderRadius: radius,
-          child: clipped,
-        );
-      }
-      return clipped;
     });
+
+    // TAQ-442: CarouselView draws its own ink layer above each item, so a tap handler inside the
+    // item never ran and tapping a listing's photo did nothing. The tap belongs to CarouselView.
+    final ValueChanged<int>? onItemTap = widget.onTap == null ? null : (_) => widget.onTap!();
 
     Widget carousel;
 
     // Use CarouselView.weighted if flexWeights provided, otherwise CarouselView
     if (widget.flexWeights != null && widget.flexWeights!.isNotEmpty) {
+      _extent = null;
       carousel = CarouselView.weighted(
         controller: _controller,
+        onTap: onItemTap,
+        enableSplash: onItemTap != null,
         flexWeights: widget.flexWeights!,
         itemSnapping: widget.itemSnapping,
         shape: RoundedRectangleBorder(borderRadius: radius),
@@ -224,10 +258,13 @@ class _TashilCarouselState extends State<TashilCarousel> {
       carousel = LayoutBuilder(
         builder: (context, constraints) {
           // If itemExtent not specified, hero mode takes 90% of width to create standard M3 end-peek
-          final calculatedExtent = widget.itemExtent ?? (constraints.maxWidth * 0.92);
+          final calculatedExtent = min(widget.itemExtent ?? constraints.maxWidth * 0.92, constraints.maxWidth);
+          _extent = calculatedExtent;
 
           return CarouselView(
             controller: _controller,
+            onTap: onItemTap,
+            enableSplash: onItemTap != null,
             itemExtent: calculatedExtent,
             shrinkExtent: 40,
             itemSnapping: widget.itemSnapping,
@@ -237,8 +274,6 @@ class _TashilCarouselState extends State<TashilCarousel> {
         },
       );
     }
-
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -254,67 +289,13 @@ class _TashilCarouselState extends State<TashilCarousel> {
               child: carousel,
             ),
 
-            // 2. Navigation Arrow: Previous (Start side)
+            // 2. Navigation arrows, where there is a photo to go to
             if (widget.showArrows && count > 1 && (_isHovered || _currentIndex > 0))
-              PositionedDirectional(
-                top: 0,
-                bottom: 0,
-                start: 8,
-                child: Center(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
-                    opacity: _isHovered || _currentIndex > 0 ? 1.0 : 0.0,
-                    child: Material(
-                      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.85),
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        onTap: _previous,
-                        customBorder: const CircleBorder(),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(
-                            isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
-                            color: theme.colorScheme.onSurface,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // 3. Navigation Arrow: Next (End side)
+              _buildArrow(colorScheme, next: false),
             if (widget.showArrows && count > 1 && (_isHovered || _currentIndex < count - 1))
-              PositionedDirectional(
-                top: 0,
-                bottom: 0,
-                end: 8,
-                child: Center(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
-                    opacity: _isHovered || _currentIndex < count - 1 ? 1.0 : 0.0,
-                    child: Material(
-                      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.85),
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        onTap: _next,
-                        customBorder: const CircleBorder(),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(
-                            isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-                            color: theme.colorScheme.onSurface,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              _buildArrow(colorScheme, next: true),
 
-            // 4. Photo Count Badge & Dots Indicator (Bottom Start)
+            // 3. Photo Count Badge & Dots Indicator (Bottom Start)
             if (widget.showIndicator && count > 1)
               PositionedDirectional(
                 bottom: 10,
