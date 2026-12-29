@@ -91,12 +91,16 @@ class FinancialKpiDashboardView extends StatelessWidget {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            if (role == FinancialPortalRole.superAdmin ||
-                                role == FinancialPortalRole.agency)
+                            // TAQ-542: the report is computed from real records, so it is
+                            // offered only where there are some.
+                            if (portfolio != null &&
+                                portfolio!.snapshot.isReady &&
+                                (role == FinancialPortalRole.superAdmin ||
+                                    role == FinancialPortalRole.agency))
                               TashilButton.tonal(
                                 onPressed: () =>
                                     ExecutiveFinancialReportDialog.show(
-                                        context),
+                                        context, portfolio!),
                                 icon: Icons.analytics_rounded,
                                 label: loc.tr('executiveReportTitle'),
                               ),
